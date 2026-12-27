@@ -18,6 +18,7 @@ export interface Settings {
   alerts: "background" | "always" | "off"; // desktop alerts when an agent finishes or needs you
   sound: "off" | "chime" | "pop" | "bell";  // played with an alert
   askFeedback: boolean;                // now and then, Settings asks how the app is doing
+  askStar: boolean;                    // now and then, a small window asks for a star on GitHub
 }
 
 /** The colours a custom theme can change (CSS tokens), with their names in Settings. */
@@ -47,7 +48,7 @@ export const DEFAULT_SETTINGS: Settings = {
   displayName: "", theme: "system", skin: "agent", agentColors: AGENT_COLOR_DEFAULTS,
   textSize: "default", reduceMotion: false, showMascots: true, mascots: {}, defaultAgent: "last", claudeMode: "default",
   reopenLast: true,
-  alerts: "background", sound: "off", askFeedback: true,
+  alerts: "background", sound: "off", askFeedback: true, askStar: true,
   customTheme: CUSTOM_DEFAULT,
 };
 

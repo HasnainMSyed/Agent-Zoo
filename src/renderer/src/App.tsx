@@ -1,3 +1,4 @@
+import { REPO, shouldAskStar, StarPrompt } from "./components/StarPrompt";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AgentEvent, AgentId, PermissionOption, SessionCommand, SessionInfo } from "@shared/events";
 import { apply, newSession, type Session } from "./state";
@@ -146,14 +147,17 @@ function UpdatePrompt({ update, busy, extras, waiting, onUpdate, onCancel, onLat
           <strong>Updating once your agents finish</strong>
           <span>{busy} {busy === 1 ? "agent is" : "agents are"} still working. Agent Zoo restarts into {update.version} as soon as {busy === 1 ? "it's" : "they're"} done, and your sessions reopen.</span>
         </> : <>
-          <strong>Agent Zoo {update.version} is ready</strong>
+          <strong>Agent Zoo {update.version} is {update.status === "manual" ? "out" : "ready"}</strong>
+          {update.status === "manual" && <span>This downloads it. Then quit Agent Zoo, open the file and drag the new version over the old one.</span>}
+          {update.status === "ready" && <>
           <span>Restarts in a moment and reopens your sessions where they were.{busy ? ` It waits for ${busy === 1 ? "the agent that's" : `the ${busy} agents that are`} working.` : ""}</span>
           {extras.map((x) => <span key={x} className="update-extra">{x}</span>)}
+          </>}
         </>}
         <div className="update-actions">
           {waiting
             ? <><button className="btn-small" onClick={onCancel}>Cancel</button></>
-            : <><button className="btn-primary" onClick={onUpdate}>Update</button><button className="btn-ghost" onClick={onLater}>Later</button></>}
+            : <><button className="btn-primary" onClick={onUpdate}>{update.status === "manual" ? "Download" : "Update"}</button><button className="btn-ghost" onClick={onLater}>Later</button></>}
         </div>
       </div>
     </div>
@@ -454,6 +458,17 @@ export function App() {
     window.agents.updateInstall().catch((err) => { setUpdateWaiting(false); setStartError(err instanceof Error ? err.message : String(err)); });
   };
   useEffect(() => { if (updateWaiting && busyCount === 0) installNow(); }, [updateWaiting, busyCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  const updateOffered = update.status === "ready" || update.status === "manual";
+  // The star reminder comes a moment after the last working agent finishes, never in the middle of work.
+  const [starAsk, setStarAsk] = useState(false);
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (busyCount) { wasBusy.current = true; return; }
+    if (!wasBusy.current) return;
+    wasBusy.current = false;
+    const t = setTimeout(() => { if (settings.askStar && shouldAskStar()) setStarAsk(true); }, 3000);
+    return () => clearTimeout(t);
+  }, [busyCount]); // eslint-disable-line react-hooks/exhaustive-deps
   const updateExtras = [
     ...(Object.values(shells).some((x) => x.list.some((sh) => !sh.exited)) ? ["Open terminals in the Terminal pane will close."] : []),
     ...(list.some((x) => x.view === "terminal") ? ["Sessions in Terminal view reopen in Chat."] : []),
@@ -568,7 +583,7 @@ export function App() {
     act("left", layout.left ? "Hide the sessions panel" : "Show the sessions panel", () => setLayout({ left: !layout.left }), undefined, "sidebar");
     if (active) act("right", railOpen ? "Hide the details panel" : "Show the details panel", () => setLayout({ right: !railOpen }), undefined, "usage plan subagents rail");
     act("settings", "Settings", () => setShowSettings(true), undefined, "preferences options");
-    const tabWords: Record<SettingsTab, string> = { together: "mail helpers phone queue agents", general: "profile accounts sign in about version update feedback", appearance: "theme colours colors mascots text size", technical: "sessions alerts sound shortcuts keys reset", coffee: "support tip donate" };
+    const tabWords: Record<SettingsTab, string> = { together: "mail helpers phone queue agents", general: "profile accounts sign in about version update feedback star github", appearance: "theme colours colors mascots text size", technical: "sessions alerts sound shortcuts keys reset", coffee: "support tip donate" };
     for (const t of ["general", "appearance", "technical", "together", "coffee"] as const) act(`settings-${t}`, `Settings: ${t[0]!.toUpperCase()}${t.slice(1)}`, () => { setSettingsTab(t); setShowSettings(true); }, undefined, `preferences ${tabWords[t]}`);
     for (const t of ["system", "light", "dark"] as const) if (settings.theme !== t) act(`theme-${t}`, `Theme: ${t[0]!.toUpperCase()}${t.slice(1)}`, () => setSettings({ ...settings, theme: t }), undefined, "appearance mode");
     act("alerts", settings.alerts === "off" ? "Turn desktop alerts on" : "Turn desktop alerts off", () => setSettings({ ...settings, alerts: settings.alerts === "off" ? "background" : "off" }), undefined, "notifications");
@@ -609,6 +624,7 @@ export function App() {
             onResume={resumePast} onUnpin={(path) => setPinned(pinned.filter((p) => p !== path))} onDrop={onDropLoad}
             savedCount={past.filter((p) => !list.some((s) => s.info.agent === p.agent && (s.nativeId ?? s.info.nativeId) === p.id)).length}
             onSelect={selectSession} onClose={removeOpen} onRemove={(p) => forget(keyOf(p))} onBrowse={() => setBrowsing(!browsing)} />
+          {updateOffered && updateLater && <button className="btn-small primary update-again" onClick={() => setUpdateLater(false)}>↑ Update to {update.version}</button>}
           <button className={`profile-row ${showSettings ? "on" : ""}`} onClick={() => setShowSettings(!showSettings)} title="Settings">
             <span className="avatar" aria-hidden="true">{initials(settings.displayName || user)}</span>
             <span className="profile-name">{settings.displayName || user || "You"}</span>
@@ -649,7 +665,7 @@ export function App() {
           </div>
         )}
         {showSettings ? (
-          <SettingsPage settings={settings} onChange={setSettings} dark={dark} user={user} version={appVersion} usage={usage} onClose={() => setShowSettings(false)}
+          <SettingsPage settings={settings} onChange={setSettings} dark={dark} user={user} version={appVersion} update={updateOffered ? update.version : undefined} onUpdate={() => setUpdateLater(false)} usage={usage} onClose={() => setShowSettings(false)}
             tab={settingsTab} onTab={setSettingsTab} packs={packs} onPacksChanged={loadPacks}
             onMakeMascot={async (description) => {
               const folder = await window.agents.mascots.newFolder(description.split(/\s+/).slice(0, 4).join(" "));
@@ -802,11 +818,16 @@ export function App() {
       )}
       <MailCourier />
       {palette && <CommandPalette items={paletteItems()} onClose={() => setPalette(false)} />}
-      {update.status === "ready" && !updateLater && (
+      {updateOffered && !updateLater && (
         <UpdatePrompt update={update} busy={busyCount} extras={updateExtras} waiting={updateWaiting}
-          onUpdate={() => (busyCount ? setUpdateWaiting(true) : installNow())}
+          onUpdate={() => {
+            if (update.status === "manual") { window.open(`${REPO}/releases/download/v${update.version}/Agent-Zoo-${update.version}-arm64.dmg`, "_blank"); setUpdateLater(true); }
+            else if (busyCount) setUpdateWaiting(true);
+            else installNow();
+          }}
           onCancel={() => setUpdateWaiting(false)} onLater={() => setUpdateLater(true)} />
       )}
+      {starAsk && !(updateOffered && !updateLater) && <StarPrompt onClose={() => setStarAsk(false)} />}
       {elsewhere && (
         <ElsewhereDialog p={elsewhere} onCancel={() => setElsewhere(null)}
           onBring={() => { const p = elsewhere; setElsewhere(null); bringHere(p); }}

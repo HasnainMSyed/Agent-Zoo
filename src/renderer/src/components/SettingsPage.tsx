@@ -10,6 +10,7 @@ import { AGENT_COLOR_DEFAULTS, CUSTOM_DEFAULT, DEFAULT_SETTINGS, THEME_TOKENS, p
 import { packFor, type MascotPack } from "../mascots";
 import type { MascotState } from "../state";
 import { Mascot } from "./Mascot";
+import { openStar, REPO } from "./StarPrompt";
 import { FeedbackCard, feedbackCount, shouldAskFeedback } from "./Feedback";
 import { AGENT_NAMES, LimitBars } from "./Usage";
 import { TerminalView, clearTerminalBuffer } from "./TerminalView";
@@ -18,7 +19,6 @@ const AGENTS: AgentId[] = ["claude", "codex", "grok", "gemini"];
 /** Where "Buy me a coffee" goes (Buy Me a Coffee, Ko-fi or GitHub Sponsors). Empty until there's a page. */
 const COFFEE_URL = "";
 
-const REPO = "https://github.com/HasnainMSyed/Agent-Zoo";
 
 import { MailSettings } from "../together/MailSettings";
 import { HelperSettings } from "../together/HelperSettings";
@@ -153,7 +153,9 @@ function ThemeEditor({ theme, dark, onChange }: { theme: CustomTheme; dark: bool
   );
 }
 
-export function SettingsPage({ settings, onChange, dark, user, version, usage, onClose, packs, onMakeMascot, onPacksChanged, tab, onTab }: {
+export function SettingsPage({ update, onUpdate, settings, onChange, dark, user, version, usage, onClose, packs, onMakeMascot, onPacksChanged, tab, onTab }: {
+  /** The new version on offer, if any; onUpdate brings its window back. */
+  update?: string; onUpdate: () => void;
   settings: Settings; onChange: (s: Settings) => void; dark: boolean; user: string; version: string;
   usage: Partial<Record<AgentId, UsageLimits>>; onClose: () => void;
   packs: MascotPack[]; onMakeMascot: (description: string) => void; onPacksChanged: () => void;
@@ -239,13 +241,16 @@ export function SettingsPage({ settings, onChange, dark, user, version, usage, o
           <Row title="Ask me how it's going" hint="Now and then, a one-click question appears here in Settings. Never more than once a week.">
             <Toggle label="Ask me how it's going" on={settings.askFeedback} onChange={(v) => set("askFeedback", v)} />
           </Row>
+          <Row title="Star reminder" hint="Now and then, after an agent finishes, a small window asks for a star on GitHub. Four times at most.">
+            <Toggle label="Star reminder" on={settings.askStar} onChange={(v) => set("askStar", v)} />
+          </Row>
           <Row title="Tell us now" hint={given ? `You've given feedback ${given} time${given === 1 ? "" : "s"}. Thank you.` : "Bad, fine or good, with a note if you like"}>
             <button className="btn-small" onClick={() => { setAsk(true); bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}>Give feedback</button>
           </Row>
         </section>
 
         <section id="set-about" className="set-card">
-          <div className="set-card-head"><h2>About</h2><button className="btn-small" disabled={updateNote === "Checking…"} onClick={() => { setUpdateNote("Checking…"); window.agents.updateCheck().then(setUpdateNote, () => setUpdateNote("Couldn't check for updates.")); }}>Check for updates</button></div>
+          <div className="set-card-head"><h2>About</h2><span className="set-card-buttons">{update && <button className="btn-small primary" onClick={onUpdate}>Update to {update}</button>}<button className="btn-small" disabled={updateNote === "Checking…"} onClick={() => { setUpdateNote("Checking…"); window.agents.updateCheck().then(setUpdateNote, () => setUpdateNote("Couldn't check for updates.")); }}>Check for updates</button></span></div>
           {updateNote && <span className="muted small" role="status">{updateNote}</span>}
           <dl className="about">
             <dt>Agent Zoo</dt><dd>{version}</dd>
@@ -254,6 +259,7 @@ export function SettingsPage({ settings, onChange, dark, user, version, usage, o
             ))}
           </dl>
           <div className="about-links">
+            <button className="btn-small" onClick={openStar}>★ Star on GitHub</button>
             <button className="btn-small" onClick={() => window.open(REPO, "_blank")}>Source on GitHub</button>
             <button className="btn-small" onClick={() => window.open(`${REPO}/issues/new`, "_blank")}>Report a bug</button>
           </div>
