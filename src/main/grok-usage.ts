@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { spawn as spawnPty } from "node-pty";
+import { killPty, trackPty } from "./terminal";
 import type { UsageLimits } from "@shared/commands";
 import { agentEnv, program } from "./env";
 import { rpcSession, withGrok } from "./history-index";
@@ -50,11 +51,11 @@ async function readUsage(dataDir: string): Promise<Limits | null> {
     result = await new Promise<Limits | null>((resolve) => {
       let out = "", tries = 0, done = false, trustAnswered = false;
       let quiet: NodeJS.Timeout | undefined, retry: NodeJS.Timeout | undefined;
-      const p = spawnPty("grok", [], { name: "xterm-256color", cols: 120, rows: 40, cwd, env: agentEnv({ TERM: "xterm-256color" }) });
+      const p = trackPty(spawnPty(...program("grok", []), { name: "xterm-256color", cols: 120, rows: 40, cwd, env: agentEnv({ TERM: "xterm-256color" }) }));
       const finish = (r: Limits | null) => {
         if (done) return; done = true;
         clearTimeout(giveUp); clearTimeout(quiet); clearTimeout(retry); clearTimeout(fallback);
-        try { p.kill(); } catch { /* gone */ }
+        killPty(p);
         resolve(r);
       };
       // Keys typed while Grok is still drawing its start screen get lost, so type once it has been

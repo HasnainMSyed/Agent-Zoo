@@ -57,7 +57,8 @@ if (process.platform === "linux") {
   start("deb", "agent-zoo", ["xvfb-run", "-a"]);
 } else if (process.platform === "win32") {
   run(file(".exe"), "/S");
-  start("windows", join(process.env.LOCALAPPDATA, "Programs", "agent-zoo", "AgentZoo.exe"));
+  // Several times: quitting with open terminals once crashed here, but only now and then.
+  for (let i = 1; i <= 6; i++) start(`windows-${i}`, join(process.env.LOCALAPPDATA, "Programs", "agent-zoo", "AgentZoo.exe"));
 } else {
   const mount = join(out, "mount"), app = join(homedir(), "Applications", "Agent Zoo.app");
   run("hdiutil", "attach", file(".dmg"), "-nobrowse", "-mountpoint", mount);

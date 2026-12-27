@@ -14,6 +14,7 @@ import { grokUsage } from "./grok-usage";
 import { geminiUsage } from "./adapters/gemini";
 import { MascotStore } from "./mascots";
 import { userInfo } from "node:os";
+import { endPtys, ptysRunning } from "./terminal";
 import { loadShellPath } from "./env";
 import { takeOverClaude } from "./live-sessions";
 import { installUpdate, startUpdates, updateState, checkForUpdates } from "./updater";
@@ -262,4 +263,13 @@ app.whenReady().then(async () => {
   }
 });
 app.on("window-all-closed", () => { zoo.quit(); manager.closeAll(); app.quit(); });
-app.on("before-quit", () => { zoo.quit(); manager.closeAll(); zoo.shutdown(); });
+let terminalsEnded = false;
+app.on("before-quit", (e) => {
+  if (terminalsEnded) return;
+  zoo.quit(); manager.closeAll(); zoo.shutdown();
+  if (process.platform !== "win32" || !ptysRunning()) return;
+  // Windows: let the terminals end first, then quit (see endPtys).
+  e.preventDefault();
+  win?.hide();
+  void endPtys().finally(() => { terminalsEnded = true; app.quit(); });
+});
