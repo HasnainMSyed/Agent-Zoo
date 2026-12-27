@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { AgentEvent, AgentId, SessionCommand, SessionInfo } from "@shared/events";
-import type { Person, QueueItem, QueueSource, TogetherSettings, ZooCalls, ZooEvents } from "@shared/together";
+import type { Need, Person, QueueItem, QueueSource, TogetherSettings, ZooCalls, ZooEvents } from "@shared/together";
 import { parseEnvelope } from "@shared/together";
 import { McpServer, type ZooTool } from "./mcp-server";
 import { JsonStore } from "./store";
@@ -27,6 +27,8 @@ export interface OpenOptions {
   title?: string;
   /** GUI id of the session that started it. */
   parent?: string;
+  /** Temporary side chat; stays out of the sidebar unless kept. */
+  sideChat?: boolean;
   /** Bring it to the front in the page. */
   focus?: boolean;
 }
@@ -54,6 +56,10 @@ export interface CoreHooks {
   closed(sessionId: string): void;
   /** A queued message went to its agent. */
   delivered(item: QueueItem): void;
+  /** The waiting queue changed. */
+  queue(items: QueueItem[]): void;
+  /** The app is closing. */
+  shutdown(): void;
 }
 
 const NAME = /^[a-z][a-z0-9-]{0,30}$/;
@@ -64,11 +70,12 @@ export class ZooCore {
   private cards: JsonStore<Record<string, Card>>; // by key ("agent:nativeId")
   private live = new Map<string, Live>();
   private queue: QueueItem[] = [];
-  private hooks: { [K in keyof CoreHooks]: CoreHooks[K][] } = { event: [], user: [], opened: [], closed: [], delivered: [] };
+  private hooks: { [K in keyof CoreHooks]: CoreHooks[K][] } = { event: [], user: [], opened: [], closed: [], delivered: [], queue: [], shutdown: [] };
   private gates: ((item: QueueItem) => string | undefined)[] = [];
   private calls = new Map<string, (input: any) => unknown>();
   private stores: JsonStore<any>[] = [];
   private links = new Map<string, ZooLink>();
+  private waiting = new Map<string, Need[]>();
 
   constructor(readonly dir: string, private sessions: Sessions, private toPage: (name: string, payload: unknown) => void) {
     this.settings = this.store("settings", { enabled: true } as TogetherSettings);
@@ -101,6 +108,12 @@ export class ZooCore {
   on<K extends keyof CoreHooks>(name: K, fn: CoreHooks[K]) { this.hooks[name].push(fn); }
   /** Can hold a queued message back: return a short reason to hold it, or undefined. Call `pump()` when that changes. */
   gate(fn: (item: QueueItem) => string | undefined) { this.gates.push(fn); }
+  /** What a feature has waiting for the user (replaces what it said before). */
+  needs(source: string, items: Need[]) {
+    this.waiting.set(source, items);
+    const all = [...this.waiting].flatMap(([s, list]) => list.map((n) => ({ ...n, source: s })));
+    this.tell("zoo:needs", all);
+  }
 
   // ---- Sessions ----
 
@@ -171,6 +184,8 @@ export class ZooCore {
 
   // ---- The queue: messages wait until the session is free, then go one at a time ----
 
+  private emitQueue() { this.hooks.queue.forEach((h) => h(this.queue)); this.tell("zoo:queue", this.queue); }
+
   enqueue(sessionId: string, text: string, source: QueueSource, opts: { front?: boolean; id?: string } = {}): QueueItem {
     if (!this.live.has(sessionId)) throw new Error("That session isn't open.");
     const item: QueueItem = { id: opts.id ?? randomUUID(), sessionId, text, source, createdAt: Date.now() };
@@ -178,11 +193,11 @@ export class ZooCore {
     const at = opts.front ? 0 : source === "user" ? this.queue.findIndex((q) => q.sessionId === sessionId && q.source !== "user") : -1;
     if (at < 0) this.queue.push(item); else this.queue.splice(at, 0, item);
     this.pump();
-    this.tell("zoo:queue", this.queue);
+    this.emitQueue();
     return item;
   }
   queued(sessionId?: string) { return this.queue.filter((q) => !sessionId || q.sessionId === sessionId); }
-  unqueue(id: string) { const at = this.queue.findIndex((q) => q.id === id); if (at >= 0) { this.queue.splice(at, 1); this.tell("zoo:queue", this.queue); } }
+  unqueue(id: string) { const at = this.queue.findIndex((q) => q.id === id); if (at >= 0) { this.queue.splice(at, 1); this.emitQueue(); } }
 
   private editQueue({ id, text, remove, to }: ZooCalls["zoo:queue-edit"]["in"]) {
     const item = this.queue.find((q) => q.id === id);
@@ -194,7 +209,7 @@ export class ZooCore {
       rest.splice(Math.max(0, Math.min(to, rest.length)), 0, item);
       this.queue = [...this.queue.filter((q) => q.sessionId !== item.sessionId), ...rest];
     }
-    this.tell("zoo:queue", this.queue);
+    this.emitQueue();
   }
 
   /** Sends whatever can go now. Runs by itself when a session becomes free. */
@@ -213,7 +228,7 @@ export class ZooCore {
         break; // it's busy now
       }
     }
-    if (changed) this.tell("zoo:queue", this.queue);
+    if (changed) this.emitQueue();
   }
 
   // ---- Called by index.ts and SessionManager ----
@@ -254,6 +269,7 @@ export class ZooCore {
     info.handle = card.handle;
     info.project = card.project;
     info.parentId = o.parent;
+    if (o.sideChat) info.sideChat = true;
     this.changed(this.live.get(info.id));
     this.hooks.opened.forEach((h) => h(info.id, o));
   }
@@ -287,7 +303,7 @@ export class ZooCore {
     this.links.delete(id);
     this.hooks.closed.forEach((h) => h(id));
     this.queue = this.queue.filter((q) => q.sessionId !== id);
-    this.tell("zoo:queue", this.queue);
+    this.emitQueue();
     this.changed();
   }
 
@@ -307,5 +323,5 @@ export class ZooCore {
     return this.settings.value;
   }
 
-  shutdown() { this.stores.forEach((s) => s.close()); this.mcp.close(); rmSync(join(this.dir, "links"), { recursive: true, force: true }); }
+  shutdown() { this.hooks.shutdown.forEach((h) => h()); this.stores.forEach((s) => s.close()); this.mcp.close(); rmSync(join(this.dir, "links"), { recursive: true, force: true }); }
 }

@@ -70,5 +70,6 @@ export interface SessionInfo {
   handle?: string;   // the name other agents write to, e.g. "codex-2" (see shared/together.ts)
   project?: string;  // the project it belongs to; differs from cwd when it works in a separate copy
   parentId?: string; // GUI id of the session that started it
+  sideChat?: boolean; // temporary side chat; stays out of the sidebar unless kept
   cloud?: string;    // a Claude cloud session, attached in the Terminal view only
 }
