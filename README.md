@@ -28,6 +28,17 @@ Agent Zoo drives the agent CLIs you already have installed, through their own ma
 
 The details are in [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md).
 
+### Agents working together
+
+- **Mail:** agents in the same project folder can write to each other and ask questions. Read every letter in the **Mailroom**, write as yourself, or choose to see each letter before it goes out.
+- **Helpers:** an agent can ask for a helper, and nothing starts until you allow it. Or type `@codex fix the tests` yourself. A helper never gets more permissions than the chat that sent it, can work in a separate copy of the code, and reports back when it's done.
+- **Second opinion:** have another agent check the last answer.
+- **Switch agent** in the middle of a conversation, or open a **side chat** that leaves the main one alone.
+- **Queue messages** while an agent works.
+- **Tasks, schedules and workflows:** a shared task board per project, prompts that run on a timer, and steps across several agents. Schedules run while Agent Zoo is open.
+- **Needs you:** one list of everything that waits for your answer.
+- **Terminal agents and your phone** (both off until you switch them on in Settings → Together): an agent in an ordinary terminal can join in, and a phone on the same network can watch and answer. The phone connection isn't encrypted, so use it only on a network you trust.
+
 ### Codex voice
 
 - **Dictate prompt** records up to a minute and adds the transcript to your editable draft. Launch Agent Zoo with `OPENAI_API_KEY` set to use OpenAI's audio transcription API. Dictation uses API billing.
@@ -35,7 +46,7 @@ The details are in [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md).
 
 ## Status
 
-Early but working. All three agents run end to end. Coming next: a **Terminal** tab for each session, so nothing from the agents' own terminal interfaces is ever out of reach; a `/` command menu; session history; and user mascot packs. See [`PLAN.md`](PLAN.md).
+Early but working. All four agents run end to end, on their own and together. See [`PLAN.md`](PLAN.md) for what's done and what's next, and [`docs/TOGETHER.md`](docs/TOGETHER.md) for how agents work together.
 
 ## Run it
 

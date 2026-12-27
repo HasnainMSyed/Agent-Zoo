@@ -7,6 +7,8 @@ Features are modules on top of `ZooCore` (`src/main/together/core.ts`). A module
 | Shared types, envelopes | `src/shared/together.ts` + one `src/shared/<feature>.ts` per feature |
 | Core: people, queue, tools, page calls | `src/main/together/core.ts`, `mcp-server.ts`, `store.ts` |
 | Features (main process) | `src/main/together/{mail,helpers,conversation,automation,remote}.ts` |
+| Parts of helpers | `limits.ts` (loop guard, plan limits), `tasks.ts` (task board), `worktrees.ts` (separate copies) |
+| Phone page | `src/main/together/phone/` |
 | Features (page) | `src/renderer/src/together/*.tsx`, one CSS file per feature |
 | Tests | `test/together/*.test.ts` on `fake.ts` (pretend agents) |
 
@@ -34,3 +36,9 @@ Main: `core.handle("mail:list", fn)`, `core.tell("mail:changed", x)`. Page: `win
 Checked live 2026-12-27: all four agents list and call the tools.
 
 **Rules from the user:** an agent may ask for a helper whenever it likes, but the user approves each one. Only sessions in the same project can write to each other. Mail is delivered by itself and readable in the Mailroom; a setting shows each letter first instead. Helpers can't be allowed more than their parent.
+
+**Side chats** are sessions with `info.sideChat`: left out of `people()`, the sidebar and the phone until the user keeps them.
+
+**Ports.** Terminal agents: 47821, phone: 47822. If one is taken, the next free one is used and remembered (`ports.json`), because both sides keep the address.
+
+**Hooks worth knowing:** `delivered` and `dropped` close the life of a queued message; anything that waits for a turn must handle `dropped` and `exited` as well as `turn.done`, or it waits forever. `core.needs(source, items)` fills the "Needs you" list.

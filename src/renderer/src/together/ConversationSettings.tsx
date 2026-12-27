@@ -1,25 +1,16 @@
-// Settings → Together: conversation.
-
+import { Row, Toggle } from "../components/SettingsPage";
 import "@shared/conversation";
 import { useZooSettings } from "./ui";
-import "./conversation.css";
 
 export function ConversationSettings() {
-  const [settings, update] = useZooSettings();
-  const keep = settings?.keepQueuedMessages !== false;
+  const [zoo, set] = useZooSettings();
+  if (!zoo) return null;
   return (
-    <section id="set-conversation" className="set-card">
+    <section className="set-card">
       <h2>Conversation</h2>
-      <div className="set-row">
-        <div>
-          <strong>Keep waiting messages when Agent Zoo closes</strong>
-          <p className="muted small">Saves queued messages you typed so you can restore them next time you open that conversation.</p>
-        </div>
-        <button role="switch" aria-checked={keep} className={`toggle ${keep ? "on" : ""}`}
-          onClick={() => update({ keepQueuedMessages: !keep })}>
-          <span />
-        </button>
-      </div>
+      <Row title="Keep waiting messages when Agent Zoo closes" hint="Messages you queued are offered again the next time you open that conversation.">
+        <Toggle label="Keep waiting messages" on={zoo.keepQueuedMessages !== false} onChange={(keepQueuedMessages) => set({ keepQueuedMessages })} />
+      </Row>
     </section>
   );
 }

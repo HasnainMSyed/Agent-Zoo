@@ -6,12 +6,12 @@
 .helper-actions input, .helper-settings input, .helper-actions select { background: var(--canvas); color: var(--text); font: inherit; border: 1px solid var(--line); padding: 5px 8px; border-radius: var(--r-sm); min-width: 0; }
 .helper-actions input { flex: 1 1 140px; }
 .helper-warning { color: var(--warn); }
-.helper-settings label { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; }
 .helper-settings input { width: 70px; }
 .helper-review { max-width: min(380px, 90vw); font-size: 14px; }
 .helper-review::backdrop { background: rgb(0 0 0 / 28%); }
 .helper-review button { margin: 3px; white-space: normal; }
 .helper-rail, .helper-needs { font-size: 13px; overflow-wrap: anywhere; padding: 8px; }
+.helper-rail { padding-inline: 0; }
 .helper-row { display: grid; gap: 5px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .helper-needs { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); max-height: 28vh; overflow: auto; }
 .helper-link, .helper-needs button { display: block; background: none; border: none; padding: 4px 0; font: inherit; text-align: left; max-width: 100%; overflow-wrap: anywhere; }
