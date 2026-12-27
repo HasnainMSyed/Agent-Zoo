@@ -12,6 +12,8 @@ export interface ZooTool {
   description: string;
   /** JSON Schema of the arguments (type "object"). */
   input: Json;
+  /** Also for agents in ordinary terminals that joined (src/main/together/remote.ts). */
+  guests?: boolean;
   /** Returns what the agent reads. Throw an Error with a plain sentence to refuse. */
   run(args: Json, ctx: ToolContext): Promise<string> | string;
 }

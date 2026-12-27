@@ -20,6 +20,7 @@ export interface ZooEvents {
   "zoo:people": Person[];
   "zoo:queue": QueueItem[]; // the whole queue, every session
   "zoo:settings": TogetherSettings;
+  "zoo:needs": (Need & { source: string })[];
 }
 /** Settings kept by the main process, because it acts on them. Features add theirs by merging. */
 export interface TogetherSettings {
@@ -39,8 +40,13 @@ export interface Person {
   status: "asleep" | "idle" | "running" | "waiting" | "terminal";
   /** Handle of the session that started it. */
   parent?: string;
+  /** An agent in an ordinary terminal that joined; it collects its mail itself. */
+  guest?: boolean;
   updatedAt: number;
 }
+
+/** Something waiting for the user, for the "Needs you" list. */
+export interface Need { id: string; sessionId?: string; title: string; detail?: string; pane?: "mail" | "work" | "automation" }
 
 export type QueueSource = "user" | "mail" | "helper" | "schedule" | "workflow";
 /** A message waiting for a session to be free. User messages go before the others. */

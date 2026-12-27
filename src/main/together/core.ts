@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { AgentEvent, AgentId, SessionCommand, SessionInfo } from "@shared/events";
-import type { Person, QueueItem, QueueSource, TogetherSettings, ZooCalls, ZooEvents } from "@shared/together";
+import type { Need, Person, QueueItem, QueueSource, TogetherSettings, ZooCalls, ZooEvents } from "@shared/together";
 import { parseEnvelope } from "@shared/together";
 import { McpServer, type ZooTool } from "./mcp-server";
 import { JsonStore } from "./store";
@@ -54,6 +54,8 @@ export interface CoreHooks {
   closed(sessionId: string): void;
   /** A queued message went to its agent. */
   delivered(item: QueueItem): void;
+  /** A queued message was taken off the queue without being delivered. */
+  dropped(item: QueueItem): void;
 }
 
 const NAME = /^[a-z][a-z0-9-]{0,30}$/;
@@ -64,10 +66,12 @@ export class ZooCore {
   private cards: JsonStore<Record<string, Card>>; // by key ("agent:nativeId")
   private live = new Map<string, Live>();
   private queue: QueueItem[] = [];
-  private hooks: { [K in keyof CoreHooks]: CoreHooks[K][] } = { event: [], user: [], opened: [], closed: [], delivered: [] };
+  private hooks: { [K in keyof CoreHooks]: CoreHooks[K][] } = { event: [], user: [], opened: [], closed: [], delivered: [], dropped: [] };
   private gates: ((item: QueueItem) => string | undefined)[] = [];
   private calls = new Map<string, (input: any) => unknown>();
   private stores: JsonStore<any>[] = [];
+  /** Agents in ordinary terminals that joined, by caller id. */
+  readonly guests = new Map<string, Person>();
   private links = new Map<string, ZooLink>();
 
   constructor(readonly dir: string, private sessions: Sessions, private toPage: (name: string, payload: unknown) => void) {
@@ -93,6 +97,12 @@ export class ZooCore {
   }
   /** Adds a settings default; a value the user already chose stays. */
   defaults(d: Partial<TogetherSettings>) { this.settings.value = { ...d, ...this.settings.value }; }
+  private waiting = new Map<string, Need[]>();
+  /** What a feature has waiting for the user (replaces what it said before). */
+  needs(source: string, items: Need[]) {
+    this.waiting.set(source, items);
+    this.tell("zoo:needs", [...this.waiting].flatMap(([s, list]) => list.map((n) => ({ ...n, source: s }))));
+  }
   tool(t: ZooTool) { this.mcp.add(t); }
   /** Answers a request from the page (ZooCalls). */
   handle<K extends keyof ZooCalls>(name: K, fn: (input: ZooCalls[K]["in"]) => ZooCalls[K]["out"] | Promise<ZooCalls[K]["out"]>) { this.calls.set(name, fn); }
@@ -126,10 +136,10 @@ export class ZooCore {
     const open = [...this.live].map(([id, l]) => this.person(l.card, l.key, id));
     const awake = new Set(open.map((p) => p.key));
     const asleep = Object.entries(this.cards.value).filter(([k]) => !awake.has(k)).map(([k, c]) => this.person(c, k));
-    return [...open, ...asleep.sort((a, b) => b.updatedAt - a.updatedAt)].filter((p) => !project || p.project === resolve(project));
+    return [...open, ...this.guests.values(), ...asleep.sort((a, b) => b.updatedAt - a.updatedAt)].filter((p) => !project || p.project === resolve(project));
   }
   /** The person an open session is. */
-  me(sessionId: string): Person | undefined { const l = this.live.get(sessionId); return l && this.person(l.card, l.key, sessionId); }
+  me(sessionId: string): Person | undefined { const l = this.live.get(sessionId); return l ? this.person(l.card, l.key, sessionId) : this.guests.get(sessionId); }
   find(project: string, handle: string): Person | undefined { return this.people(project).find((p) => p.handle === handle.replace(/^@/, "").toLowerCase()); }
   byKey(key: string): Person | undefined { return this.people().find((p) => p.key === key); }
 
@@ -182,7 +192,7 @@ export class ZooCore {
     return item;
   }
   queued(sessionId?: string) { return this.queue.filter((q) => !sessionId || q.sessionId === sessionId); }
-  unqueue(id: string) { const at = this.queue.findIndex((q) => q.id === id); if (at >= 0) { this.queue.splice(at, 1); this.tell("zoo:queue", this.queue); } }
+  unqueue(id: string) { const at = this.queue.findIndex((q) => q.id === id); if (at < 0) return; const [item] = this.queue.splice(at, 1); this.tell("zoo:queue", this.queue); this.hooks.dropped.forEach((h) => h(item!)); }
 
   private editQueue({ id, text, remove, to }: ZooCalls["zoo:queue-edit"]["in"]) {
     const item = this.queue.find((q) => q.id === id);
