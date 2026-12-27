@@ -66,9 +66,9 @@ export class CodexSession implements AgentSession {
     const list: Json[] = models.data ?? models.models ?? [];
     const visible = list.filter((m) => !m.hidden);
     const def = list.find((m) => m.isDefault);
-    const model = def?.id ?? list[0]?.id;
+    const model = this.model ?? def?.id ?? list[0]?.id;
     this.model = model;
-    this.effort = def?.defaultReasoningEffort;
+    this.effort ??= def?.defaultReasoningEffort;
     const options: ModelOption[] = visible.map((m) => ({
       id: m.id, label: m.displayName ?? m.id, description: m.description,
       efforts: (m.supportedReasoningEfforts ?? []).map((e: Json) => e.reasoningEffort),

@@ -2,11 +2,12 @@
 // and the wiring to the page. Features (mail, helpers, ...) are modules built on this class and
 // don't know about each other; see docs/TOGETHER.md.
 
+import type { UsageLimits } from "@shared/commands";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { AgentEvent, AgentId, SessionCommand, SessionInfo } from "@shared/events";
-import type { Person, QueueItem, QueueSource, TogetherSettings, ZooCalls, ZooEvents } from "@shared/together";
+import type { Need, Person, QueueItem, QueueSource, TogetherSettings, ZooCalls, ZooEvents } from "@shared/together";
 import { parseEnvelope } from "@shared/together";
 import { McpServer, type ZooTool } from "./mcp-server";
 import { JsonStore } from "./store";
@@ -54,6 +55,13 @@ export interface CoreHooks {
   closed(sessionId: string): void;
   /** A queued message went to its agent. */
   delivered(item: QueueItem): void;
+  /** A queued message was taken off the queue without being delivered. */
+  dropped(item: QueueItem): void;
+  /** The settings were read at launch, or changed. */
+  settings(): void;
+  shutdown(): void;
+  /** What waits for the user changed. */
+  needs(all: (Need & { source: string })[]): void;
 }
 
 const NAME = /^[a-z][a-z0-9-]{0,30}$/;
@@ -64,7 +72,7 @@ export class ZooCore {
   private cards: JsonStore<Record<string, Card>>; // by key ("agent:nativeId")
   private live = new Map<string, Live>();
   private queue: QueueItem[] = [];
-  private hooks: { [K in keyof CoreHooks]: CoreHooks[K][] } = { event: [], user: [], opened: [], closed: [], delivered: [] };
+  private hooks: { [K in keyof CoreHooks]: CoreHooks[K][] } = { event: [], user: [], opened: [], closed: [], delivered: [], dropped: [], settings: [], shutdown: [], needs: [] };
   private gates: ((item: QueueItem) => string | undefined)[] = [];
   private calls = new Map<string, (input: any) => unknown>();
   private stores: JsonStore<any>[] = [];
@@ -76,6 +84,7 @@ export class ZooCore {
     // Names of conversations nobody opened for a month are free again.
     for (const [k, c] of Object.entries(this.cards.value)) if (Date.now() - c.updatedAt > 30 * 86_400_000) delete this.cards.value[k];
     rmSync(join(dir, "links"), { recursive: true, force: true }); // tokens from an earlier run
+    this.handle("zoo:needs", () => [...this.waiting.values()].flat());
     this.handle("zoo:settings", (patch) => this.changeSettings(patch));
     this.handle("zoo:people", ({ project }) => this.people(project));
     this.handle("zoo:enqueue", ({ sessionId, text, front }) => this.enqueue(sessionId, text, "user", { front }));
@@ -85,6 +94,16 @@ export class ZooCore {
 
   // ---- For modules ----
 
+  usage: () => Partial<Record<AgentId, UsageLimits>> = () => ({});
+  userMode = (_id: string, _mode: string) => {};
+  prepareOpen = (_o: OpenOptions) => {};
+  /** A tool can be called before the first turn ends. Keep its caller addressable. */
+  remember(id: string) {
+    const l = this.live.get(id), native = this.state(id)?.nativeId;
+    if (l && native && !l.key) { l.key = `${l.card.agent}:${native}`; this.changed(l); }
+    return this.me(id);
+  }
+
   /** A JSON file in the app's data folder that survives restarts. */
   store<T>(name: string, initial: T): JsonStore<T> {
     const s = new JsonStore<T>(this.dir, name, initial);
@@ -93,6 +112,14 @@ export class ZooCore {
   }
   /** Adds a settings default; a value the user already chose stays. */
   defaults(d: Partial<TogetherSettings>) { this.settings.value = { ...d, ...this.settings.value }; }
+  private waiting = new Map<string, Need[]>();
+  /** What a feature has waiting for the user (replaces what it said before). */
+  needs(source: string, items: Need[]) {
+    this.waiting.set(source, items);
+    const all = [...this.waiting].flatMap(([s, list]) => list.map((n) => ({ ...n, source: s })));
+    this.tell("zoo:needs", all);
+    this.hooks.needs.forEach((h) => h(all));
+  }
   tool(t: ZooTool) { this.mcp.add(t); }
   /** Answers a request from the page (ZooCalls). */
   handle<K extends keyof ZooCalls>(name: K, fn: (input: ZooCalls[K]["in"]) => ZooCalls[K]["out"] | Promise<ZooCalls[K]["out"]>) { this.calls.set(name, fn); }
@@ -106,6 +133,7 @@ export class ZooCore {
 
   /** Opens a session from the main process; the page shows it in the sidebar. */
   open(o: OpenOptions): SessionInfo {
+    this.prepareOpen(o);
     const info = this.sessions.open(o);
     this.tell("zoo:session-opened", { info, focus: o.focus });
     return info;
@@ -182,7 +210,7 @@ export class ZooCore {
     return item;
   }
   queued(sessionId?: string) { return this.queue.filter((q) => !sessionId || q.sessionId === sessionId); }
-  unqueue(id: string) { const at = this.queue.findIndex((q) => q.id === id); if (at >= 0) { this.queue.splice(at, 1); this.tell("zoo:queue", this.queue); } }
+  unqueue(id: string) { const at = this.queue.findIndex((q) => q.id === id); if (at < 0) return; const [item] = this.queue.splice(at, 1); this.tell("zoo:queue", this.queue); this.hooks.dropped.forEach((h) => h(item!)); }
 
   private editQueue({ id, text, remove, to }: ZooCalls["zoo:queue-edit"]["in"]) {
     const item = this.queue.find((q) => q.id === id);
@@ -302,10 +330,11 @@ export class ZooCore {
       Object.assign(this.settings.value, patch);
       this.settings.save();
       this.tell("zoo:settings", this.settings.value);
+      this.hooks.settings.forEach((h) => h());
       this.pump();
     }
     return this.settings.value;
   }
 
-  shutdown() { this.stores.forEach((s) => s.close()); this.mcp.close(); rmSync(join(this.dir, "links"), { recursive: true, force: true }); }
+  shutdown() { this.hooks.shutdown.forEach((h) => h()); this.stores.forEach((s) => s.close()); this.mcp.close(); rmSync(join(this.dir, "links"), { recursive: true, force: true }); }
 }

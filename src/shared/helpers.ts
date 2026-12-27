@@ -1,0 +1,60 @@
+import type { AgentId } from "./events";
+import type { UsageLimits } from "./commands";
+import type { Need } from "./together";
+
+export const WAITING_FOR_SPOT = "Waiting for a helper spot.";
+export const agents: AgentId[] = ["claude", "codex", "grok", "gemini"];
+// Read and plan, ask, edit, run in the workspace, autonomous, unrestricted.
+// Unknown settings give no authority. A helper never needs full access by default.
+export const ranks: Record<AgentId, Record<string, number>> = {
+  claude: { plan: 0, dontAsk: 0, default: 1, acceptEdits: 2, auto: 4, bypassPermissions: 5 },
+  codex: { "read-only": 0, auto: 3, full: 5 },
+  grok: { plan: 0, dontAsk: 0, default: 1, acceptEdits: 2, auto: 4, bypassPermissions: 5 },
+  gemini: { plan: 0, default: 2, "accept-edits": 2, auto: 4 },
+};
+export function rank(agent: AgentId, mode = "default") {
+  const table = ranks[agent];
+  return Object.hasOwn(table, mode) ? table[mode]! : 0;
+}
+export function helperMode(agent: AgentId, ceiling: number) {
+  // grok agent stdio has no --permission-mode. Don't promise plan mode there.
+  if (agent === "grok") return ceiling >= 1 ? "default" : undefined;
+  if (agent === "codex") return ceiling >= 3 ? "auto" : "read-only";
+  if (agent === "gemini") return ceiling >= 2 ? "default" : "plan";
+  return ceiling >= 2 ? "acceptEdits" : ceiling >= 1 ? "default" : "plan";
+}
+export function usageWarning(usage: Partial<Record<AgentId, UsageLimits>>, agent: AgentId) {
+  const near = (a: AgentId) => usage[a]?.windows.find(w => w.usedPct >= 90 && (!w.resetsAt || w.resetsAt * 1000 > Date.now()));
+  const window = near(agent);
+  if (!window) return;
+  const other = agents.find(a => a !== agent && usage[a]?.windows.length && !near(a));
+  return `${window.usedPct}% of the ${window.label} limit used. Try ${other ? "@" + other : "another agent"}.`;
+}
+
+export interface Request {
+  id: string; project: string; from: string; parentKey?: string; agent: AgentId; task: string;
+  model?: string; effort?: string; separate: boolean; ceiling: number; review?: boolean;
+  phase: "approval" | "queued" | "starting"; warning?: string;
+}
+export interface Helper {
+  id: string; project: string; from: string; parentKey?: string; handle: string; key?: string;
+  agent: AgentId; task: string; cwd: string; branch?: string; review?: boolean; outcome?: string;
+  removed?: boolean; mode: string; model?: string; effort?: string;
+}
+export interface HelperState { requests: Request[]; helpers: Helper[] }
+
+declare module "./together" {
+  interface TogetherSettings { helperLimit: number; exchangeLimit: number }
+  interface ZooEvents { "helpers:state": HelperState }
+  interface ZooCalls {
+    "zoo:needs": { in: {}; out: Need[] };
+    "helpers:state": { in: {}; out: HelperState };
+    "helpers:decide": { in: { id: string; allow: boolean; agent?: AgentId; model?: string; reason?: string }; out: void };
+    "helpers:mention": { in: { sessionId: string; handle: string; text: string }; out: void };
+    "helpers:review": { in: { sessionId: string; agent: AgentId; question: string; answer: string }; out: void };
+    "helpers:open": { in: { id: string; parent?: boolean }; out: string };
+    "helpers:stop": { in: { id: string }; out: void };
+    "helpers:continue": { in: { id: string }; out: void };
+    "helpers:copy": { in: { id: string; action: "show" | "merge" | "remove" }; out: string };
+  }
+}

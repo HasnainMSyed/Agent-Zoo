@@ -51,6 +51,7 @@ const manager = new SessionManager({
 // Agents working together: mail, helpers and the rest (docs/TOGETHER.md).
 const zoo = createZoo(join(app.getPath("userData"), "together"), manager, (name, payload) => win?.webContents.send("zoo:event", name, payload));
 manager.together = zoo;
+zoo.usage = () => usage?.all() ?? {};
 ipcMain.handle("zoo:call", (_e, name: string, input: unknown) => zoo.onCall(name, input));
 
 /** A Claude API endpoint other than Anthropic's (e.g. a proxy) is worth showing next to billing. */
