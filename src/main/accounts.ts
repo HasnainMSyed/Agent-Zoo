@@ -8,12 +8,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AgentId } from "@shared/events";
 import type { AccountInfo } from "@shared/commands";
-import { agentEnv } from "./env";
+import { agentEnv, program } from "./env";
 import { AGY, geminiUsage } from "./adapters/gemini";
 
 function run(cmd: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, { env: agentEnv(), timeout: 15_000, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
+    execFile(...program(cmd, args), { windowsHide: true, env: agentEnv(), timeout: 15_000, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
       if (err && !stdout) reject(err); else resolve(String(stdout || stderr));
     });
   });

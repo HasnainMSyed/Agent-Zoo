@@ -44,7 +44,7 @@ function displayCommand(item: Json): string {
   return m ? m[1]!.replace(/\\"/g, '"') : String(item.command ?? "");
 }
 
-const basename = (p: string) => p.split("/").pop() || p;
+const basename = (p: string) => p.split(/[\\/]/).pop() || p;
 
 interface ToolInfo { kind: ToolKind; name: string; title: string; input: Json; diff?: DiffHunk[] }
 

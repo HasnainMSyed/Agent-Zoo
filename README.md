@@ -48,7 +48,11 @@ The details are in [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md).
 
 Early but working. All four agents run end to end, on their own and together. See [`PLAN.md`](PLAN.md) for what's done and what's next, and [`docs/TOGETHER.md`](docs/TOGETHER.md) for how agents work together.
 
-## Run it
+## Download
+
+Get the latest version for Ubuntu (`.deb` or AppImage), Windows or macOS (Apple Silicon) from the [releases page](https://github.com/HasnainMSyed/Agent-Zoo/releases/latest). You also need at least one agent CLI installed and logged in. The Windows and Mac packages have no paid certificate, so both systems warn you the first time.
+
+## Run it from source
 
 You need Node 20 or later and at least one of `claude`, `codex`, `grok` or `agy` (Antigravity, for Gemini) installed and logged in.
 

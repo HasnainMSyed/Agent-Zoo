@@ -1,6 +1,6 @@
-# Builds Agent Zoo for Linux, Windows and macOS.
-#  - Pushing a version tag (v0.3.0, …) publishes a GitHub release with every package; installed
-#    copies find it and offer the update.
+# Builds Agent Zoo for Linux, Windows and macOS, and starts every package on its own system.
+#  - Pushing a version tag (v0.4.0, …) publishes a GitHub release with every package, but only once
+#    all of them were built and started; installed copies find it and offer the update.
 #  - Running it by hand ("Run workflow") is a test build: nothing is published, and the packages
 #    are kept as downloadable files on the run for a week.
 name: Release
@@ -11,23 +11,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    # One release for the tag, made before the builds upload into it (so they don't race to create it).
-    if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
-    steps:
-      - run: gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$REPO" --title "Agent Zoo ${TAG#v}" --generate-notes
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-
   build:
-    needs: release
-    if: always() && (needs.release.result == 'success' || needs.release.result == 'skipped')
     strategy:
       fail-fast: false
       matrix:
@@ -50,21 +37,69 @@ jobs:
       - run: npm test
         if: runner.os == 'Linux'  # the tests use Linux things (/proc, symlinks)
       - run: npx electron-vite build
-      - name: Package (and publish, for a tag)
-        run: npx electron-builder ${{ matrix.target }} --publish ${{ github.event_name == 'push' && 'always' || 'never' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-      - name: Keep the test build
-        if: github.event_name != 'push'
-        uses: actions/upload-artifact@v4
+      - name: Package
+        run: npx electron-builder ${{ matrix.target }} --publish never
+      - uses: actions/upload-artifact@v4
         with:
           name: agent-zoo-${{ runner.os }}
           retention-days: 7
+          if-no-files-found: error
           path: |
             dist/*.deb
             dist/*.AppImage
             dist/*.exe
             dist/*.dmg
             dist/*.zip
+            dist/*.blockmap
             dist/latest*.yml
+
+  # Installs each package on a clean machine, the way a person would, and starts it.
+  start:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, from: Linux }
+          - { os: ubuntu-24.04, from: Linux }
+          - { os: windows-latest, from: Windows }
+          - { os: macos-latest, from: macOS }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-zoo-${{ matrix.from }}
+          path: dist
+      - run: npm install --global @openai/codex  # an agent to start; it isn't signed in
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+        if: runner.os == 'Linux'
+      - run: node tools/smoke.mjs dist
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: started-${{ matrix.os }}
+          retention-days: 7
+          path: smoke/
+
+  publish:
+    needs: start
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: agent-zoo-*
+          merge-multiple: true
+          path: dist
+      - run: gh release create "$TAG" dist/* --repo "$REPO" --title "Agent Zoo ${TAG#v}" --generate-notes --verify-tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}

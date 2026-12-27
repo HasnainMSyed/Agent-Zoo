@@ -1,6 +1,6 @@
 // Drives a live `claude` process in two-way stream-json mode (docs/PROTOCOLS.md).
 
-import { agentEnv } from "../env";
+import { agentEnv, program } from "../env";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { AgentEvent, PermissionOption } from "@shared/events";
@@ -32,7 +32,7 @@ export const claudeZooArgs = (zoo: ZooLink) => ["--mcp-config", zoo.configFile, 
 /** Plan limits from a short-lived Claude process when no session is open. Sends no message. */
 export function claudeUsageOnce(cwd: string, bin = "claude"): Promise<Record<string, any> | undefined> {
   return new Promise((resolve) => {
-    const proc = spawn(bin, ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"], { cwd, env: agentEnv(), stdio: ["pipe", "pipe", "ignore"] });
+    const proc = spawn(...program(bin, ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]), { windowsHide: true, cwd, env: agentEnv(), stdio: ["pipe", "pipe", "ignore"] });
     const done = (r?: Record<string, any>) => { clearTimeout(timer); resolve(r); proc.stdin.end(); setTimeout(() => proc.kill("SIGTERM"), 300).unref(); };
     const timer = setTimeout(() => done(), 20_000);
     proc.on("error", () => done());

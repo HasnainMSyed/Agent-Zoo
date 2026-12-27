@@ -11,7 +11,7 @@ function greeting() {
   const h = new Date().getHours();
   return h < 5 ? "Working late" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
-const folderName = (cwd: string) => cwd.split("/").filter(Boolean).pop() ?? cwd;
+const folderName = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
 const tidyPath = (cwd: string, home: string) => (home && cwd.startsWith(home) ? "~" + cwd.slice(home.length) : cwd);
 
 interface Project { cwd: string; sessions: PastSession[]; updatedAt: number }

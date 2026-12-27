@@ -18,7 +18,7 @@ export function toolKind(name: string): ToolKind {
   return "other";
 }
 
-const basename = (p: unknown) => (typeof p === "string" ? p.split("/").pop() || p : "");
+const basename = (p: unknown) => (typeof p === "string" ? p.split(/[\\/]/).pop() || p : "");
 
 export function toolTitle(name: string, input: Json): string {
   switch (toolKind(name)) {

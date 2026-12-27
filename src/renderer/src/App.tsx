@@ -384,7 +384,7 @@ export function App() {
       if (settings.alerts === "background" && !away) continue;
       playSound(settings.sound, kind);
       const id = s.info.id;
-      desktopAlert(kind, AGENT_NAMES[s.info.agent], `${sessionLabel(s)} · ${s.info.cwd.split("/").filter(Boolean).pop() ?? s.info.cwd}`, () => {
+      desktopAlert(kind, AGENT_NAMES[s.info.agent], `${sessionLabel(s)} · ${s.info.cwd.split(/[\\/]/).filter(Boolean).pop() ?? s.info.cwd}`, () => {
         window.agents.focusWindow();
         setActiveId(id); setShowSettings(false);
       });
@@ -547,7 +547,7 @@ export function App() {
     return () => window.removeEventListener("keydown", key);
   }, []);
   const paletteItems = (): PaletteItem[] => {
-    const folderOf = (cwd: string) => cwd.split("/").filter(Boolean).pop() ?? cwd;
+    const folderOf = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
     const items: PaletteItem[] = [];
     for (const x of list) items.push({ id: `s:${x.info.id}`, group: "Open sessions", label: sessionLabel(x), hint: `${AGENT_NAMES[x.info.agent]} · ${folderOf(x.info.cwd)}`, run: () => selectSession(x.info.id) });
     for (const p of dormant) items.push({ id: `k:${keyOf(p)}`, group: "Open sessions", label: p.title, hint: `${AGENT_NAMES[p.agent]} · ${folderOf(p.cwd)} · asleep`, run: () => resumePast(p) });

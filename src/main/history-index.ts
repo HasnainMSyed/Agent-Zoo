@@ -5,10 +5,10 @@
 import { execFile } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync, watch } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { PastSession, UsageLimits } from "@shared/commands";
 import type { AgentEvent, AgentId } from "@shared/events";
-import { agentEnv } from "./env";
+import { agentEnv, program } from "./env";
 import { liveClaudeElsewhere } from "./live-sessions";
 import { codexAccount, codexLimits } from "./adapters/codex-mapper";
 import { AGY } from "./adapters/gemini";
@@ -75,7 +75,7 @@ function claudeSessions(): PastSession[] {
       try {
         const head = readSlice(path, 0, 96_000);
         const tail = size > 96_000 ? readSlice(path, size - 64_000, 64_000) : "";
-        const p = parseClaudeSession(head, tail, path.split("/").pop()!.replace(/\.jsonl$/, ""));
+        const p = parseClaudeSession(head, tail, basename(path, ".jsonl"));
         parsed = p ? { ...p, updatedAt: mtime } : null;
       } catch { /* unreadable */ }
       hit = { mtime, size, s: parsed };
@@ -164,7 +164,7 @@ async function codexCloudTasks(): Promise<PastSession[]> {
     // Run from a private folder: Codex Cloud writes a debug log (with account details) into its working folder.
     const cwd = join(tmpdir(), "agent-zoo-codex-cloud");
     try { mkdirSync(cwd, { recursive: true }); } catch { /* exists */ }
-    execFile("codex", ["cloud", "list", "--json", "--limit", "20"], { cwd, env: agentEnv(), timeout: 15_000 }, (_err, stdout) => resolve(String(stdout ?? "")));
+    execFile(...program("codex", ["cloud", "list", "--json", "--limit", "20"]), { windowsHide: true, cwd, env: agentEnv(), timeout: 15_000 }, (_err, stdout) => resolve(String(stdout ?? "")));
   });
   try {
     const tasks: Json[] = JSON.parse(out).tasks ?? [];

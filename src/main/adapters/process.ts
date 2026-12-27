@@ -2,11 +2,11 @@
 // hit all four: a dead agent must never take the app down, no message may be lost to line
 // splitting, every request ends (answered, failed or timed out), and a closed agent really closes.
 
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { statSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 import type { Readable } from "node:stream";
-import { agentEnv } from "../env";
+import { agentEnv, program } from "../env";
 
 type Json = Record<string, any>;
 
@@ -61,7 +61,7 @@ export class AgentProcess {
   /** `name` is how messages call the agent, e.g. "Codex". */
   constructor(readonly name: string, private bin: string, args: string[], cwd: string, private on: ProcessHandlers, env: Record<string, string> = {}) {
     // Its own process group (not on Windows), so stopping a stuck agent also stops what it started.
-    this.proc = spawn(bin, args, { cwd, env: agentEnv(env), stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32" });
+    this.proc = spawn(...program(bin, args), { windowsHide: true, cwd, env: agentEnv(env), stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32" });
     // Writing to an agent that just died raises EPIPE here; unhandled, it would crash the app.
     this.proc.stdin.on("error", () => {});
     this.proc.stderr.on("data", (d) => { this.stderr = (this.stderr + d).slice(-4000); });
@@ -101,7 +101,9 @@ export class AgentProcess {
   private signal(sig: NodeJS.Signals) {
     const { pid } = this.proc;
     if (!pid || this.proc.exitCode !== null || this.proc.signalCode !== null) return;
-    try { if (process.platform === "win32") this.proc.kill(sig); else process.kill(-pid, sig); }
+    // Windows has no process groups; taskkill /T also stops what the agent started.
+    if (process.platform === "win32") { execFile("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true }, () => {}); return; }
+    try { process.kill(-pid, sig); }
     catch { try { this.proc.kill(sig); } catch { /* already gone */ } }
   }
 }

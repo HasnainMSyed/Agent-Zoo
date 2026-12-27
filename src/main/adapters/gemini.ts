@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import type { AgentEvent } from "@shared/events";
 import type { UsageLimits } from "@shared/commands";
-import { agentEnv } from "../env";
+import { agentEnv, program } from "../env";
 import { AcpSession } from "./acp";
 import { GeminiMapper } from "./gemini-mapper";
 import type { ZooLink } from "../together/core";
@@ -63,7 +63,7 @@ async function choose(rpc: RpcProcess, sessionId: string, mapper: GeminiMapper, 
 /** Plan limits from `agy usage`. It reads the account's quota; no message is sent. */
 export function geminiUsage(): Promise<{ signedIn: boolean; limits?: Partial<UsageLimits> & { agent: "gemini" } } | undefined> {
   return new Promise((resolve) => {
-    execFile(AGY, ["usage", "--json"], { cwd: homedir(), env: agentEnv(), timeout: 20_000, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
+    execFile(...program(AGY, ["usage", "--json"]), { windowsHide: true, cwd: homedir(), env: agentEnv(), timeout: 20_000, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
       const limits = parseGeminiUsage(String(stdout ?? ""));
       if (limits) resolve({ signedIn: true, limits });
       else resolve(err && /auth|sign.?in|log.?in/i.test(`${stdout}${stderr}`) ? { signedIn: false } : undefined);

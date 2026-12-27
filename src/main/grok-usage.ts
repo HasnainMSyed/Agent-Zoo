@@ -8,7 +8,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { spawn as spawnPty } from "node-pty";
 import type { UsageLimits } from "@shared/commands";
-import { agentEnv } from "./env";
+import { agentEnv, program } from "./env";
 import { rpcSession, withGrok } from "./history-index";
 
 type Limits = Partial<UsageLimits> & { agent: "grok" };
@@ -102,6 +102,6 @@ async function removeOwnSessions(cwd: string) {
     for (const s of res.sessions ?? []) if (norm(s.cwd) === norm(cwd) && !s.title && s.sessionId) ids.push(String(s.sessionId));
   });
   for (const id of ids) {
-    await new Promise<void>((resolve) => execFile("grok", ["sessions", "delete", id], { env: agentEnv(), timeout: 10_000 }, () => resolve()));
+    await new Promise<void>((resolve) => execFile(...program("grok", ["sessions", "delete", id]), { windowsHide: true, env: agentEnv(), timeout: 10_000 }, () => resolve()));
   }
 }

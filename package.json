@@ -1,6 +1,6 @@
 {
   "name": "agent-zoo",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "license": "MIT",
   "description": "A desktop app for Claude Code, Codex, Grok and Gemini, with mascots",
@@ -76,6 +76,9 @@
       "synopsis": "A desktop app for Claude Code, Codex, Grok and Gemini",
       "syncDesktopName": true
     },
+    "appImage": {
+      "artifactName": "Agent-Zoo-${version}.${ext}"
+    },
     "deb": {
       "depends": [
         "libgtk-3-0",
@@ -130,7 +133,8 @@
         }
       ],
       "category": "public.app-category.developer-tools",
-      "identity": null,
+      "identity": "-",
+      "hardenedRuntime": false,
       "artifactName": "Agent-Zoo-${version}-${arch}.${ext}"
     }
   },

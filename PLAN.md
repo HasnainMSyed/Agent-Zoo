@@ -139,7 +139,7 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 
 Rules: an agent may ask for a helper whenever it likes, but the user approves each one. Only sessions in the same project folder can write to each other. Mail is delivered by itself and readable in the Mailroom; a setting shows each letter to the user first instead. Not planned: compare mode.
 
-Website with one-click downloads (.deb, AppImage, Windows, macOS): built in `site/`, not published yet. Publishing: turn on GitHub Pages for the repository, then start the "Website" workflow by hand. The Mac build is unsigned.
+Website with one-click downloads (.deb, AppImage, Windows, macOS): `site/`, hosted on Vercel (project `agent-zoo`; publish a change with `vercel deploy --prod` from `site/`). Its buttons always point at the latest GitHub release. Linux is x64 only and tested on Ubuntu 22.04 and 24.04. The Mac build (Apple Silicon) is only signed ad hoc and the Windows one not at all, so both show a warning the first time.
 
 Known limits: Grok has no read-only mode, so it gives no second opinions and its side chats rely on its normal approvals. Gemini can only read as a helper of a chat that asks before every edit.
 

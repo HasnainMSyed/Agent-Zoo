@@ -59,7 +59,7 @@ function CodeEditor({ path, text, onChange, onSave }: { path: string; text: stri
 
   // The language loads on demand, from the file name.
   useEffect(() => {
-    const desc = LanguageDescription.matchFilename(languages, path.split("/").pop() ?? path);
+    const desc = LanguageDescription.matchFilename(languages, path.split(/[\\/]/).pop() ?? path);
     if (!desc) return;
     let live = true;
     desc.load().then((support) => { if (live) view.current?.dispatch({ effects: lang.current.reconfigure(support) }); }).catch(() => {});
@@ -159,7 +159,7 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
   };
 
   const current = doc && doc.key === docKey ? doc : null;
-  const name = v.file?.split("/").pop();
+  const name = v.file?.split(/[\\/]/).pop();
   return (
     <PaneFrame hidden={!visible} label="Files" width={width} setWidth={setWidth} head={<>
       <strong>Files</strong>
@@ -171,7 +171,7 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
       {!sessionId ? <p className="muted small pad">Open a session to see its files.</p> : (
         <div className={`files-split ${v.file ? "has-file" : ""} ${v.showTree ? "tree-on" : ""}`}>
           <div className="file-tree" role="tree" aria-label={`Files in ${folder}`}>
-            <div className="ft-root" title={folder}>{folder.split("/").filter(Boolean).pop() ?? folder}</div>
+            <div className="ft-root" title={folder}>{folder.split(/[\\/]/).filter(Boolean).pop() ?? folder}</div>
             {renderDir("", 0)}
           </div>
           {v.file && (

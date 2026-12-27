@@ -42,7 +42,7 @@
   var osHint = document.getElementById("os-hint");
   var detected = detectPlatform();
   var LABELS = {
-    deb: "Linux detected. Download the .deb package for Ubuntu and Debian, or AppImage for any distro.",
+    deb: "Linux detected. On Ubuntu or Mint, take the .deb. The AppImage runs without installing.",
     appimage: "Linux detected. Download the AppImage or .deb package below.",
     win: "Windows detected. Your installer is highlighted below.",
     mac: "macOS detected. The Apple Silicon disk image is highlighted below."

@@ -18,7 +18,7 @@ const AGENTS: AgentId[] = ["claude", "codex", "grok", "gemini"];
 
 interface Folder { key: string; name: string; path: string; open: Session[]; past: PastSession[]; latest: number }
 
-const folderName = (cwd: string) => cwd.split("/").filter(Boolean).pop() || cwd;
+const folderName = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() || cwd;
 const folderKey = (s: Session) => (s.info.cloud ? "cloud:claude" : s.info.project ?? s.info.cwd);
 
 /** Same conversation? Open sessions know their agent's own id once it's assigned. */

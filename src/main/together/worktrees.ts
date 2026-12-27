@@ -21,7 +21,7 @@ function run(cwd: string, args: string[]): Promise<Result> {
   const env = agentEnv({ LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" });
   for (const k of REDIRECTS) delete env[k];
   return new Promise((done, fail) => {
-    execFile("git", args, { cwd, env, timeout: 60_000, maxBuffer: 32 << 20, encoding: "utf8" }, (error, stdout, stderr) => {
+    execFile("git", args, { windowsHide: true, cwd, env, timeout: 60_000, maxBuffer: 32 << 20, encoding: "utf8" }, (error, stdout, stderr) => {
       if (!error) return done({ code: 0, out: stdout, err: stderr });
       if (typeof error.code === "number") return done({ code: error.code, out: stdout, err: stderr });
       fail(new Error((error as NodeJS.ErrnoException).code === "ENOENT" ? "Git isn't installed, or the folder is gone." : `Git didn't finish: ${error.message}`));
