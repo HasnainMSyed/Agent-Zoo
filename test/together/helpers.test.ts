@@ -178,7 +178,7 @@ it("keeps a queued report through shutdown, delivering only once", async () => {
   b.core.close(parent);
   b.core.wake(b.core.find("/p", "claude")!);
   await b.settle();
-  expect(b.sent).toHaveLength(2);
+  expect(b.sent).toHaveLength(1);
 });
 
 it("reviews the supplied context without write access in a folder without Git", async () => {

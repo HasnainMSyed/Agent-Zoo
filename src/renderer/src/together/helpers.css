@@ -1,4 +1,4 @@
-.helper-requests { width: min(100% - 48px, 772px); margin: auto; max-height: 34vh; overflow: auto; font-size: 13px; }
+.helper-requests { width: 100%; max-height: 34vh; overflow: auto; font-size: 13px; }
 .helper-request, .helper-review { padding: 14px; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); }
 .helper-request { display: grid; gap: 8px; margin-block: 4px; border-inline-start: 3px solid var(--accent); }
 .helper-task { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16vh; overflow: auto; user-select: text; }
@@ -18,3 +18,4 @@
 .helper-link, .helper-needs strong { color: var(--link); font-weight: 600; }
 .helper-link:hover, .helper-needs button:hover { text-decoration: underline; }
 .helper-needs small, .helper-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); font-size: 12px; }
+.helper-rail > strong { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
