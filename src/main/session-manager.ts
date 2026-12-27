@@ -15,6 +15,7 @@ import { CodexSession } from "./adapters/codex";
 import { CODEX_ACCESS } from "./adapters/codex-mapper";
 import { GrokSession } from "./adapters/grok";
 import { AGY, GeminiSession } from "./adapters/gemini";
+import { folderProblem } from "./adapters/process";
 import { TerminalSession } from "./terminal";
 import { AGENT_QUERIES, type ModelOption } from "@shared/commands";
 
@@ -256,6 +257,9 @@ export class SessionManager {
     if (entry.view === view) return;
     if (entry.info.cloud && view === "gui") throw new Error("Cloud sessions open in the Terminal view only.");
     if (process.env.AGENTS_GUI_REPLAY) throw new Error("The Terminal view isn't available while replaying a recording.");
+    // Checked before leaving Chat: the terminal would only flash open and close again.
+    const problem = view === "terminal" && folderProblem(entry.info.cwd);
+    if (problem) throw new Error(problem);
     entry.gen++;
     clearTimeout(entry.stopTimer);
     entry.stopTimer = undefined;

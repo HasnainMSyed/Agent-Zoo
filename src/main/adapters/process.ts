@@ -3,6 +3,7 @@
 // splitting, every request ends (answered, failed or timed out), and a closed agent really closes.
 
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { statSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 import type { Readable } from "node:stream";
 import { agentEnv } from "../env";
@@ -38,6 +39,13 @@ export function readJsonLines(stream: Readable, onMessage: (msg: Json) => void) 
   stream.on("error", () => { /* the exit handler reports it */ });
 }
 
+/** Why nothing can start in this folder, if that's the case. The system reports a missing folder
+ *  exactly like a missing program ("spawn agy ENOENT"), so it has to be checked separately. */
+export function folderProblem(cwd: string): string | undefined {
+  try { if (statSync(cwd).isDirectory()) return undefined; } catch { /* gone, or not reachable */ }
+  return `This conversation's folder can't be found: ${cwd}. It may have been moved or deleted. Put it back to continue here, or start a new session in another folder.`;
+}
+
 export interface ProcessHandlers {
   message(msg: Json): void;
   /** Called exactly once, after the last message. `error` is set unless the app closed it or it ended cleanly. */
@@ -59,7 +67,7 @@ export class AgentProcess {
     this.proc.stderr.on("data", (d) => { this.stderr = (this.stderr + d).slice(-4000); });
     this.proc.stderr.on("error", () => {});
     readJsonLines(this.proc.stdout, (msg) => { if (!this.ended) this.on.message(msg); });
-    this.proc.on("error", (err) => this.end(1, `Couldn't start ${name}: ${err.message}. Check that \`${bin}\` is on your PATH.`));
+    this.proc.on("error", (err) => this.end(1, folderProblem(cwd) ?? `Couldn't start ${name}: ${err.message}. Check that \`${bin}\` is on your PATH.`));
     // "close" comes after the last output. Something the agent started can hold the output open, so don't wait long.
     this.proc.on("close", (code) => this.end(code));
     this.proc.on("exit", (code) => { setTimeout(() => this.end(code), 500); });

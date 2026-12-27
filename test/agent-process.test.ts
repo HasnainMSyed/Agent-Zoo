@@ -46,6 +46,13 @@ describe("a live agent process", () => {
     expect(events).toEqual([{ kind: "error", message: expect.stringContaining("Couldn't start Gemini") }, { kind: "exited", code: 1 }]);
   });
 
+  it("blames the folder, not the agent, when the folder is gone", async () => {
+    const events: AgentEvent[] = [];
+    new GeminiSession("/no/such/folder", (e) => events.push(e), undefined, {}, process.execPath, [FAKE]);
+    for (let i = 0; i < 100 && !events.some((e) => e.kind === "exited"); i++) await new Promise((r) => setTimeout(r, 20));
+    expect(events).toEqual([{ kind: "error", message: expect.stringContaining("folder can't be found: /no/such/folder") }, { kind: "exited", code: 1 }]);
+  });
+
   it("closes a session that can't open, and points to signing in", async () => {
     const a = start("refuse");
     a.session.send("hi");
