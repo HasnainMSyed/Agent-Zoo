@@ -1,3 +1,55 @@
-// Above the message box: helpers an agent asked for, waiting for the user's yes.
+import { useEffect, useState } from "react";
+import { agents, helperMode, usageWarning, type Request, type HelperState } from "@shared/helpers";
+import { AGENT_LABEL, errorText, usePeople, useZoo } from "./ui";
+import "./helpers.css";
 
-export function HelperRequests() { return null; }
+export function useHelpers() {
+  const [state, set] = useState<HelperState>({ helpers: [], requests: [] });
+  useEffect(() => {
+    window.agents.zoo.call("helpers:state", {}).then(set).catch(() => {});
+    return window.agents.zoo.on("helpers:state", set);
+  }, []);
+  return state;
+}
+
+function Approval({ r }: { r: Request }) {
+  const { sessions, usage } = useZoo();
+  const [agent, choose] = useState(r.agent), [model, setModel] = useState(r.model ?? "");
+  const [reason, setReason] = useState(""), [error, setError] = useState("");
+  const mode = helperMode(agent, r.ceiling);
+  const warning = usageWarning(usage, agent) ?? (agent === r.agent && r.warning);
+  const models = Object.values(sessions).find(s => s.info.agent === agent && s.models.length)?.models ?? [];
+  const decide = (allow: boolean) => window.agents.zoo.call("helpers:decide", { id: r.id, agent, model: model.trim(), allow, reason: reason.trim() }).catch(e => setError(errorText(e)));
+  return <section className="helper-request">
+    <strong>@{r.from} wants a helper</strong>
+    <div className="helper-task" dir="auto">{r.task}</div>
+    <div className="helper-actions">
+      <select aria-label="Helper agent" value={agent} onChange={e => { choose(agents.find(a => a === e.target.value)!); setModel(""); }}>
+        {agents.map(a => <option key={a} value={a}>{AGENT_LABEL[a]}</option>)}
+      </select>
+      <input aria-label="Helper model" placeholder="Default model" value={model} list={r.id} onChange={e => setModel(e.target.value)} />
+      <datalist id={r.id}>{models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</datalist>
+      {r.agent === agent && r.effort && <span>{r.effort} effort</span>}
+    </div>
+    <div className="muted">{!mode ? "Grok can't work read only here. Choose another agent." :
+      mode === "plan" || mode === "read-only" ? "Read only" : mode === "auto" ? "Can edit and run commands in this folder" :
+      agent === "gemini" || mode === "acceptEdits" ? "Can edit files here. Asks before commands." : "Asks before edits and commands"}</div>
+    {r.separate && <div>Separate copy from the last commit. Uncommitted changes stay here.</div>}
+    {warning && <div className="helper-warning">{warning}</div>}
+    <div className="helper-actions">
+      <button className="btn-small primary" disabled={!mode} onClick={() => decide(true)}>Allow</button>
+      <button className="btn-small" onClick={() => decide(false)}>Decline</button>
+      <input placeholder="Reason if declining (optional)" aria-label="Reason for declining" maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} />
+    </div>
+    {error && <div role="alert">{error}</div>}
+  </section>;
+}
+
+export function HelperRequests() {
+  const { active } = useZoo(), { requests } = useHelpers();
+  const p = usePeople().find(p => p.sessionId === active?.info.id);
+  const here = requests.filter(r => p && r.project === p.project && (r.parentKey ? r.parentKey === p.key : r.from === p.handle));
+  return here.length ? <div className="helper-requests">{here.map(r => r.phase === "approval" ? <Approval key={r.id} r={r} /> :
+    <div className="helper-actions" key={r.id}>{AGENT_LABEL[r.agent]} {r.phase === "queued" ? "is waiting for a spot" : "is starting"}
+      <button className="btn-small" onClick={() => window.agents.zoo.call("helpers:stop", { id: r.id })}>Cancel</button></div>)}</div> : null;
+}

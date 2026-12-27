@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import type React from "react";
 import type { AgentId } from "@shared/events";
 import type { PastSession } from "@shared/commands";
+import { usePeople } from "../together/ui";
 import type { Session } from "../state";
 import { AGENT_NAMES, timeAgo } from "./Usage";
 import { TerminalView, clearTerminalBuffer } from "./TerminalView";
@@ -18,7 +19,7 @@ const AGENTS: AgentId[] = ["claude", "codex", "grok", "gemini"];
 interface Folder { key: string; name: string; path: string; open: Session[]; past: PastSession[]; latest: number }
 
 const folderName = (cwd: string) => cwd.split("/").filter(Boolean).pop() || cwd;
-const folderKey = (s: Session) => (s.info.cloud ? "cloud:claude" : s.info.cwd);
+const folderKey = (s: Session) => (s.info.cloud ? "cloud:claude" : s.info.project ?? s.info.cwd);
 
 /** Same conversation? Open sessions know their agent's own id once it's assigned. */
 const sameConversation = (s: Session, p: PastSession) => s.info.agent === p.agent && (s.nativeId ?? s.info.nativeId) === p.id;
@@ -102,6 +103,28 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
 }) {
   const [showAll, setShowAll] = useState<string[]>([]);
   const drop = useDropTarget(onDrop);
+  const people = usePeople();
+  function nested(rows: Session[]) {
+    const children = new Map<string | undefined, Session[]>();
+    const byHandle = new Map(rows.map(r => [r.info.handle, r.info.id]));
+    for (const s of rows) {
+      const name = people.find(p => p.sessionId === s.info.id)?.parent;
+      const parent = name ? byHandle.get(name) : s.info.parentId;
+      const list = children.get(parent) ?? [];
+      list.push(s);
+      children.set(parent, list);
+    }
+    const seen = new Set<Session>(), result: { s: Session; depth: number }[] = [];
+    function visit(s: Session, depth: number) {
+      if (seen.has(s)) return;
+      seen.add(s);
+      result.push({ s, depth });
+      for (const child of children.get(s.info.id) ?? []) visit(child, depth + 1);
+    }
+    for (const s of children.get(undefined) ?? []) visit(s, 0);
+    for (const s of rows) if (!seen.has(s)) visit(s, 0);
+    return result;
+  }
   const groups = useMemo(() => {
     const map = new Map<string, { name: string; path: string; pinned: boolean; items: Session[]; kept: PastSession[]; saved: PastSession[] }>();
     const get = (key: string, path: string, name: string) => {
@@ -111,7 +134,7 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
     };
     const keyOf = (p: PastSession) => `${p.agent}:${p.id}`;
     for (const path of pinned) get(path, path, folderName(path)).pinned = true;
-    for (const s of sessions) get(folderKey(s), s.info.cwd, s.info.cloud ? "Claude cloud" : folderName(s.info.cwd)).items.push(s);
+    for (const s of sessions) get(folderKey(s), s.info.project ?? s.info.cwd, s.info.cloud ? "Claude cloud" : folderName(s.info.project ?? s.info.cwd)).items.push(s);
     for (const p of dormant) get(p.cwd, p.cwd, folderName(p.cwd)).kept.push(p);
     const listed = new Set(dormant.map(keyOf));
     for (const p of past) {
@@ -144,7 +167,7 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
                 {g.pinned && <button className="unpin" onClick={() => onUnpin(g.path)} aria-label={`Unpin ${g.name}`} title="Unpin this folder">×</button>}
               </div>
               <div className="fold" data-open={!isFolded}><div className="fold-inner">
-                {g.items.map((s) => <OpenRow key={s.info.id} s={s} active={s.info.id === activeId} label={label(s)} onSelect={() => onSelect(s.info.id)} onClose={() => onClose(s.info.id)} />)}
+                {nested(g.items).map(({ s, depth }) => <div key={s.info.id} style={{ paddingInlineStart: Math.min(4, depth) * 12 }}><OpenRow s={s} active={s.info.id === activeId} label={depth ? s.info.title : label(s)} onSelect={() => onSelect(s.info.id)} onClose={() => onClose(s.info.id)} /></div>)}
                 {g.kept.map((p) => <SavedRow key={`${p.agent}-${p.id}`} p={p} kept onResume={() => onResume(p)} onRemove={() => onRemove(p)} />)}
                 {saved.map((p) => <SavedRow key={`${p.agent}-${p.id}`} p={p} kept={false} onResume={() => onResume(p)} onRemove={() => onRemove(p)} />)}
                 {saved.length < g.saved.length && <button className="show-all" onClick={() => setShowAll([...showAll, key])}>Show all ({g.saved.length})</button>}
