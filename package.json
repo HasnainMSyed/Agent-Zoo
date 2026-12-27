@@ -76,6 +76,9 @@
       "synopsis": "A desktop app for Claude Code, Codex, Grok and Gemini",
       "syncDesktopName": true
     },
+    "toolsets": {
+      "appimage": "1.0.3"
+    },
     "appImage": {
       "artifactName": "Agent-Zoo-${version}.${ext}"
     },
