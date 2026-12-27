@@ -24,6 +24,8 @@ export type View = "gui" | "terminal";
 
 /** Agent Zoo's own tools for agents (src/main/together); absent in tests that don't need them. */
 interface Together {
+  userMode?(id: string, mode: string): void;
+  prepareOpen?(o: OpenOptions): void;
   onOpen(info: SessionInfo, o: OpenOptions): void;
   onClose(id: string): void;
   link(id: string): ZooLink | undefined;
@@ -78,6 +80,7 @@ export class SessionManager {
   }
 
   open(o: OpenOptions): SessionInfo {
+    this.together?.prepareOpen?.(o);
     const { agent, cwd, resumeId, permissionMode, cloud, fork } = o;
     if (fork && (!resumeId || agent === "grok")) throw new Error(agent === "grok" ? "Grok can't copy a conversation yet." : "Nothing to copy.");
     if (cloud !== undefined && (agent !== "claude" || !/^[\w:/.?=&%-]{4,300}$/.test(cloud))) throw new Error("That doesn't look like a cloud session link or ID.");
@@ -87,7 +90,7 @@ export class SessionManager {
       // A copy gets its own id: Claude's is chosen here; Codex's and Gemini's arrive when the copy is made.
       nativeId: fork ? (agent === "claude" ? randomUUID() : undefined) : resumeId ?? (agent === "claude" ? randomUUID() : undefined),
       forkFrom: fork ? resumeId : undefined,
-      permissionMode: permissionMode && permissionMode !== "default" ? permissionMode : undefined,
+      permissionMode,
       codexAccessOverride: agent === "codex" ? permissionMode : undefined,
       model: o.model, effort: o.effort,
     };
@@ -208,7 +211,7 @@ export class SessionManager {
     const { model, effort } = entry;
     if (entry.info.cloud) return ["claude", ["--cloud", entry.info.cloud]];
     if (agent === "claude") {
-      const mode = entry.permissionMode && entry.permissionMode !== "default" ? ["--permission-mode", entry.permissionMode] : [];
+      const mode = entry.permissionMode ? ["--permission-mode", entry.permissionMode] : [];
       const flags = [...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...mode];
       const idArgs = claudeHasHistory(cwd, id!) ? ["--resume", id!]
         : entry.forkFrom && claudeHasHistory(cwd, entry.forkFrom) ? ["--resume", entry.forkFrom, "--fork-session", "--session-id", id!]
@@ -379,6 +382,7 @@ export class SessionManager {
     if (subtype === "set_permission_mode" && gen === s.gen) {
       const mode = String((result as { mode?: string })?.mode ?? payload.mode);
       s.permissionMode = mode;
+      this.together?.userMode?.(id, mode);
       if (s.info.agent === "codex") s.codexAccessOverride = mode;
       this.sink.event(id, { kind: "mode", mode });
     }

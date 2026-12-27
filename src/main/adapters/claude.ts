@@ -55,7 +55,7 @@ export class ClaudeSession implements AgentSession {
       : ["--session-id", opts.sessionId];
     const modelArgs = [
       ...(opts.model ? ["--model", opts.model] : []), ...(opts.effort ? ["--effort", opts.effort] : []),
-      ...(opts.permissionMode && opts.permissionMode !== "default" ? ["--permission-mode", opts.permissionMode] : []),
+      ...(opts.permissionMode ? ["--permission-mode", opts.permissionMode] : []),
       ...(opts.zoo ? claudeZooArgs(opts.zoo) : []),
     ];
     this.proc = new AgentProcess("Claude Code", bin, [...CLAUDE_ARGS, ...idArgs, ...modelArgs], cwd, { message: (msg) => this.onMessage(msg), exit: (code, error) => {

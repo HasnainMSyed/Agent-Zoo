@@ -1,3 +1,4 @@
+import { useMentions } from "../together/useMentions";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ModelOption, SlashCommand } from "@shared/commands";
 import type { AgentVoice } from "../voice";
@@ -97,9 +98,11 @@ export function Composer({ running, disabled, onSend, onStop, mascot, status, co
     run(cmd, "");
   };
 
+  const mentions = useMentions(text, setValue, highlight, setHighlight, () => setDismissed(true), dismissed);
   const submit = () => {
     const t = text.trim();
     if (!t || disabled || recording.current) return;
+    if (mentions.submit(t)) { setValue(""); return; }
     const m = /^\/(\S+)\s*([\s\S]*)$/.exec(t);
     const cmd = m && commands.find((c) => c.name === m[1]);
     if (cmd) { if (!running || cmd.run === "terminal" || cmd.run === "panel" || cmd.run === "model" || cmd.run === "effort") run(cmd, m![2]!.trim()); return; }
@@ -147,6 +150,7 @@ export function Composer({ running, disabled, onSend, onStop, mascot, status, co
       if (e.key === "Escape" && recording.current) { e.preventDefault(); e.stopPropagation(); cancelDictation(); }
     }}>
       <div className="composer-mascot">{mascot}<span className="composer-status">{status}</span></div>
+      {mentions.menu}
       {menuOpen && (
         <div className="slash-menu" role="listbox" aria-label="Commands">
           {matches.map((c, i) => (
@@ -167,6 +171,7 @@ export function Composer({ running, disabled, onSend, onStop, mascot, status, co
           placeholder={running ? "Working… press Esc to stop" : "Ask for a change, a fix, or an explanation. Type / for commands"}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
+            if (mentions.key(e)) return;
             if (menuOpen) {
               if (e.key === "ArrowDown") { e.preventDefault(); setHighlight((h) => (h + 1) % matches.length); return; }
               if (e.key === "ArrowUp") { e.preventDefault(); setHighlight((h) => (h - 1 + matches.length) % matches.length); return; }

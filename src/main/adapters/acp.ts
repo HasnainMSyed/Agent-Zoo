@@ -29,6 +29,8 @@ export interface AcpAgent {
   resume?: string;
   /** Start as a copy of `resume` instead of continuing it. */
   fork?: boolean;
+  /** Fail closed if an explicit permission mode cannot be applied. */
+  requireSettings?: boolean;
   /** Applies saved choices (model, mode) once the conversation is open. */
   configure?(rpc: RpcProcess, sessionId: string): Promise<void>;
   /** Agent Zoo's own tools, offered as an MCP server. */
@@ -155,7 +157,8 @@ export class AcpSession implements AgentSession {
     }
     this.mapper.ready(sessionId, opened).forEach(this.emit);
     // A saved choice that no longer applies shouldn't keep the conversation from opening.
-    await configure?.(this.rpc, sessionId).catch((err: Error) => this.emit({ kind: "error", message: `${this.agent.name} didn't take the saved settings: ${err.message}` }));
+    if (this.agent.requireSettings) await configure?.(this.rpc, sessionId);
+    else await configure?.(this.rpc, sessionId).catch((err: Error) => this.emit({ kind: "error", message: `${this.agent.name} didn't take the saved settings: ${err.message}` }));
     this.sessionId = sessionId;
     return sessionId;
   }

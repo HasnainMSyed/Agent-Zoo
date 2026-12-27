@@ -25,9 +25,10 @@ export class GeminiSession extends AcpSession {
     const mapper = new GeminiMapper(cwd);
     super(cwd, emit, mapper, {
       name: "Gemini", bin, args, resume, fork: opts.fork, zoo: opts.zoo, ownTool: isZooTool, wakesItself: true,
+      requireSettings: Boolean(opts.mode),
       configure: async (rpc, sessionId) => {
         if (opts.model || opts.effort) await choose(rpc, sessionId, mapper, emit, opts.model, opts.effort);
-        if (opts.mode && mapper.offers("mode", opts.mode)) {
+        if (opts.mode && mapper.mode !== opts.mode) {
           await rpc.call("session/set_mode", { sessionId, modeId: opts.mode }, STARTUP_MS);
           emit({ kind: "mode", mode: opts.mode });
         }

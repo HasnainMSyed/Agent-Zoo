@@ -2,6 +2,7 @@
 // and the wiring to the page. Features (mail, helpers, ...) are modules built on this class and
 // don't know about each other; see docs/TOGETHER.md.
 
+import type { UsageLimits } from "@shared/commands";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -85,6 +86,7 @@ export class ZooCore {
     // Names of conversations nobody opened for a month are free again.
     for (const [k, c] of Object.entries(this.cards.value)) if (Date.now() - c.updatedAt > 30 * 86_400_000) delete this.cards.value[k];
     rmSync(join(dir, "links"), { recursive: true, force: true }); // tokens from an earlier run
+    this.handle("zoo:needs", () => [...this.waiting.values()].flat());
     this.handle("zoo:settings", (patch) => this.changeSettings(patch));
     this.handle("zoo:people", ({ project }) => this.people(project));
     this.handle("zoo:enqueue", ({ sessionId, text, front }) => this.enqueue(sessionId, text, "user", { front }));
@@ -93,6 +95,16 @@ export class ZooCore {
   }
 
   // ---- For modules ----
+
+  usage: () => Partial<Record<AgentId, UsageLimits>> = () => ({});
+  userMode = (_id: string, _mode: string) => {};
+  prepareOpen = (_o: OpenOptions) => {};
+  /** A tool can be called before the first turn ends. Keep its caller addressable. */
+  remember(id: string) {
+    const l = this.live.get(id), native = this.state(id)?.nativeId;
+    if (l && native && !l.key) { l.key = `${l.card.agent}:${native}`; this.changed(l); }
+    return this.me(id);
+  }
 
   /** A JSON file in the app's data folder that survives restarts. */
   store<T>(name: string, initial: T): JsonStore<T> {
@@ -123,6 +135,7 @@ export class ZooCore {
 
   /** Opens a session from the main process; the page shows it in the sidebar. */
   open(o: OpenOptions): SessionInfo {
+    this.prepareOpen(o);
     const info = this.sessions.open(o);
     this.tell("zoo:session-opened", { info, focus: o.focus });
     return info;

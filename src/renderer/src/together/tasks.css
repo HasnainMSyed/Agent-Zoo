@@ -1,0 +1,22 @@
+/* The task board in the side panel. */
+.tasks { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; font-size: 13px; }
+.tasks h3 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.tasks ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.tasks input:not([type="checkbox"]), .tasks select { min-width: 0; font: inherit; color: var(--text); background: var(--canvas); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 4px 8px; }
+.tasks input[type="checkbox"] { accent-color: var(--accent); margin: 3px 0 0; flex-shrink: 0; }
+.tasks-add { display: flex; gap: 6px; }
+.tasks-add input { flex: 1; }
+.tasks-row { display: flex; align-items: flex-start; gap: 8px; padding: 0 6px; border-radius: var(--r-sm); }
+.tasks-row:hover { background: var(--surface-2); }
+.tasks .tasks-row > input { margin-top: 7px; }
+.tasks-open { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; background: none; border: 0; padding: 4px 0; overflow-wrap: anywhere; }
+.tasks-title.done { color: var(--muted); text-decoration: line-through; }
+.tasks-waiting { color: var(--warn); }
+.tasks-edit { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.tasks-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tasks-fields label { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 12px; color: var(--muted); }
+.tasks-edit fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 140px; overflow-y: auto; min-width: 0; }
+.tasks-edit legend { font-size: 12px; color: var(--muted); padding: 0; }
+.tasks-edit fieldset label { display: flex; gap: 6px; align-items: flex-start; overflow-wrap: anywhere; }
+.tasks-actions { display: flex; gap: 6px; }
+.tasks-actions .danger { margin-left: auto; }
