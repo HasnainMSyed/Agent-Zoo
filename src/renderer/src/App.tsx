@@ -301,7 +301,10 @@ export function App() {
       setSessions((prev) => { const next = { ...prev }; delete next[id]; return next; });
       setActiveId((cur) => (cur === id ? null : cur));
     });
-    return () => { offOpened(); offClosed(); };
+    const offKept = window.agents.zoo.on("conv:side-kept", ({ sessionId }) => {
+      setSessions((prev) => (prev[sessionId] ? { ...prev, [sessionId]: { ...prev[sessionId]!, info: { ...prev[sessionId]!.info, sideChat: false } } } : prev));
+    });
+    return () => { offOpened(); offClosed(); offKept(); };
   }, [adopt]);
 
   const start = useCallback(async (agent: AgentId, opts: { cwd?: string; prompt?: string; resumeId?: string; cloud?: string; fork?: boolean; background?: boolean } = {}): Promise<string | undefined> => {
@@ -362,7 +365,8 @@ export function App() {
     if (activeId === id) setActiveId(null);
   };
 
-  const list = Object.values(sessions);
+  const allList = Object.values(sessions);
+  const list = allList.filter((s) => !s.info.sideChat);
 
   // Alerts: an agent finished, stopped with an error, or is waiting on you. "When I'm away" means the
   // window isn't focused, or you're looking at a different session.
@@ -442,7 +446,7 @@ export function App() {
   };
 
   // Updating: wait until no agent is mid-turn, note which sessions to reopen, then restart.
-  const busyCount = list.filter((x) => x.running).length;
+  const busyCount = allList.filter((x) => x.running).length;
   const installNow = () => {
     const keys = list.map(nativeKey).filter((k): k is string => Boolean(k));
     try { localStorage.setItem(REOPEN_KEY, JSON.stringify({ keys, active: active ? nativeKey(active) : null })); } catch { /* storage unavailable */ }
@@ -690,7 +694,9 @@ export function App() {
         {active && (
           <div className="composer-dock" ref={dockRef}>
           <div className="zoo-above"><HelperRequests /><MailReview /><QueueStrip /></div>
-          <Composer key={`${active.info.id}:${draftSeq}`} running={active.running} disabled={active.exited && Boolean(active.info.cloud)} onSend={send} onStop={stop}
+          <Composer key={`${active.info.id}:${draftSeq}`} running={active.running} disabled={active.exited && Boolean(active.info.cloud)} onSend={send}
+            onQueue={active.info.cloud ? undefined : (text) => { window.agents.zoo.call("zoo:enqueue", { sessionId: active.info.id, text }).catch((err) => showError(active.info.id, err)); }}
+            onStop={stop}
             commands={active.commands} models={active.models} model={active.model} effort={active.effort}
             onCommand={(cmd, args) => {
               const typed = `/${cmd.name}${args ? " " + args : ""}`;
