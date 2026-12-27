@@ -104,7 +104,7 @@ window.onhashchange = () => { if (!location.hash && open) { open = null; refresh
 $("back").onclick = () => { open = null; location.hash = ""; refresh(); };
 $("stop").onclick = act(async () => { await api("stop", { id: open }); });
 $("text").oninput = (e) => { e.target.style.height = "auto"; e.target.style.height = e.target.scrollHeight + 2 + "px"; };
-$("form").onsubmit = act(async (e) => { e.preventDefault(); const text = $("text").value; if (!text.trim()) return; await api("send", { id: open, text }); $("text").value = ""; $("text").style.height = "auto"; $("main").scrollTop = $("main").scrollHeight; await refresh(); });
+$("form").onsubmit = act(async (e) => { e.preventDefault(); const text = $("text").value, id = open; if (!text.trim()) return; await api("send", { id, text }); if (open !== id) return; if ($("text").value === text) { $("text").value = ""; $("text").style.height = "auto"; } $("main").scrollTop = $("main").scrollHeight; await refresh(); });
 
 function listen() {
   stream?.close();

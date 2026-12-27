@@ -39,6 +39,9 @@ export function addMail(core: ZooCore) {
     if (letters().length > KEEP) store.value.letters = letters().filter((l, i, all) => i >= all.length - KEEP || l.state === "waiting" || l.state === "review");
     store.save();
     core.tell("mail:changed", letters());
+    needs();
+  };
+  const needs = () => {
     core.needs("mail", letters().filter((l) => l.state === "review" || (l.unread && l.kind === "question")).map((l) => ({
       id: l.id, sessionId: person(l.from)?.sessionId, pane: "mail" as const,
       title: l.state === "review" ? `Letter from ${l.from.handle} to ${l.to.handle}` : `${l.from.handle} asks you`, detail: l.subject ?? l.body.slice(0, 80),
@@ -76,7 +79,6 @@ export function addMail(core: ZooCore) {
       return { ...base, id, thread: answered?.thread ?? batch ?? id, batch, group, to: p ? party(p) : { handle: "you" }, state: "waiting", unread: p ? undefined : true };
     });
     letters().push(...out);
-    if (answered?.kind === "question" && !answered.answered) answered.answered = "yes";
     for (const l of out) {
       const waiting = l.re ? waiters.get(l.re) : undefined;
       if (l.to.handle === "you" && !l.to.agent) { l.state = "delivered"; fly(l); }
@@ -85,6 +87,8 @@ export function addMail(core: ZooCore) {
       else if (waiting) { l.state = "delivered"; waiters.delete(l.re!); fly(l); waiting(l); }
       else deliver(l);
     }
+    // An answer that waits for the user's OK hasn't arrived yet.
+    if (answered?.kind === "question" && !answered.answered && out.some((l) => l.state !== "review")) answered.answered = "yes";
     changed();
     return out;
   }
@@ -113,14 +117,14 @@ export function addMail(core: ZooCore) {
     if (l.kind === "question") noAnswer(l, why);
   }
   /** The asker shouldn't wait for an answer that can't come. */
-  function noAnswer(q: Letter, why: string) {
+  function noAnswer(q: Letter, why: string, send = true) {
     if (q.answered) return;
     q.answered = "no";
     const note: Letter = { id: randomUUID().slice(0, 8), project: q.project, thread: q.thread, re: q.id, from: q.to, to: q.from, kind: "note", subject: q.subject, body: `No answer: ${why}`, at: Date.now(), state: "waiting", fromChat: true };
     letters().push(note);
     const waiting = waiters.get(q.id);
     if (waiting) { waiters.delete(q.id); note.state = "delivered"; waiting(note); }
-    else if (q.from.agent) deliver(note); else { note.state = "delivered"; note.unread = true; }
+    else if (q.from.agent) { if (send) deliver(note); } else { note.state = "delivered"; note.unread = true; }
   }
 
   const wrap = (l: Letter) => envelope("mail", {
@@ -136,7 +140,7 @@ export function addMail(core: ZooCore) {
     if (me) for (const l of letters().filter((x) => x.state === "waiting" && person(x.to)?.sessionId === id)) deliver(l);
   };
 
-  core.on("opened", (id) => { setTimeout(() => { if (core.isOpen(id)) waitingFor(id); }, 300); });
+  core.on("opened", (id) => { needs(); setTimeout(() => { if (core.isOpen(id)) waitingFor(id); }, 300); });
   core.on("delivered", (item) => {
     const l = item.source === "mail" ? byId(item.id) : undefined;
     if (!l) return;
@@ -160,13 +164,22 @@ export function addMail(core: ZooCore) {
     if (!q) return;
     if (e.kind === "exited" || !e.ok) { reading.delete(id); noAnswer(q, `${q.to.handle} was stopped before it answered.`); changed(); return; }
     reading.delete(id);
-    if (q.answered) return;
+    if (q.answered || answerInReview(q)) return;
     const words = lastWords.get(id);
     if (!words) { noAnswer(q, `${q.to.handle} finished without saying anything.`); changed(); return; }
     const [answer] = write(q.to, { project: q.project, to: address(q.from), body: words.slice(0, MAX_BODY), re: q.id }, core.me(id));
     if (answer) { answer.fromChat = true; changed(); }
   });
-  core.on("closed", (id) => { reading.delete(id); lastWords.delete(id); });
+  let closing = false;
+  core.on("shutdown", () => { closing = true; });
+  core.on("closed", (id) => {
+    const q = byId(reading.get(id));
+    reading.delete(id); lastWords.delete(id);
+    // While the app quits nobody may be woken: the next launch tells the asker instead.
+    if (q && !closing && !q.answered && !answerInReview(q)) { noAnswer(q, `${q.to.handle} was closed before it answered.`); changed(); }
+  });
+  /** Someone answered, but the user hasn't let the answer through yet. */
+  const answerInReview = (q: Letter) => letters().some((l) => l.re === q.id && l.state === "review");
 
   /** Once a new conversation has its lasting id, letters to and from it remember that. */
   function lasting(id: string) {
@@ -250,12 +263,14 @@ export function addMail(core: ZooCore) {
     run(args, ctx) {
       const me = caller(ctx);
       const l = byId(text(args.id, "id", 40, true));
-      if (!l || l.project !== me.project || (person(l.to)?.handle ?? l.to.handle) !== me.handle) throw new Error("You haven't received a letter with that id. zoo_read_mail lists yours.");
+      if (!l || l.project !== me.project || hidden(l, me) || (person(l.to)?.handle ?? l.to.handle) !== me.handle) throw new Error("You haven't received a letter with that id. zoo_read_mail lists yours.");
       paced(ctx);
       const [r] = write(party(me), { project: me.project, to: address(l.from), body: text(args.body, "body", MAX_BODY, true)!, re: l.id }, me);
       return `Your answer to ${r!.to.handle}: ${track(r!)}.`;
     },
   });
+  /** A letter the user hasn't let through is nobody's business but the sender's. */
+  const hidden = (l: Letter, me: Person) => (l.state === "review" || l.state === "stopped") && (person(l.from)?.handle ?? l.from.handle) !== me.handle;
   core.tool({
     name: "zoo_read_mail", guests: true,
     description: "Shows your recent letters, or one conversation in full. New letters are delivered to you by themselves, so there's no need to check for them.",
@@ -266,14 +281,14 @@ export function addMail(core: ZooCore) {
       const id = text(args.id, "id", 40);
       if (id) {
         const one = byId(id);
-        const list = one ? letters().filter((l) => l.thread === one.thread) : [];
+        const list = one ? letters().filter((l) => l.thread === one.thread && !hidden(l, me)) : [];
         if (!one || one.project !== me.project || !list.some((l) => mine(l) || l.state === "posted")) throw new Error("There is no letter of yours with that id.");
         return list.slice(-30).map(show).join("\n\n");
       }
       // A terminal agent has no other way to get its mail.
       const fresh = me.guest ? letters().filter((l) => l.state === "waiting" && person(l.to)?.key === me.key) : [];
       if (fresh.length) { fresh.forEach((l) => { l.state = "delivered"; fly(l); }); changed(); return fresh.map(show).join("\n\n"); }
-      const list = letters().filter((l) => mine(l) || (l.project === me.project && l.state === "posted")).slice(-15);
+      const list = letters().filter((l) => (mine(l) && !hidden(l, me)) || (l.project === me.project && l.state === "posted")).slice(-15);
       return list.length ? list.map((l) => `${show({ ...l, body: l.body.length > 300 ? `${l.body.slice(0, 300)}…` : l.body })}\n(${track(l)})`).join("\n\n") : "No letters yet.";
     },
   });
@@ -288,11 +303,16 @@ export function addMail(core: ZooCore) {
   core.handle("mail:review", ({ id, ok, reason }) => {
     const l = byId(id);
     if (l?.state !== "review") return;
+    const q = byId(l.re), open = q?.kind === "question" && !q.answered;
     if (ok) {
       const waiting = l.re ? waiters.get(l.re) : undefined;
+      if (open) q!.answered = "yes";
       if (waiting) { waiters.delete(l.re!); l.state = "delivered"; fly(l); waiting(l); }
       else { l.state = "waiting"; deliver(l); }
-    } else stop(l, `The user didn't let this letter through${reason?.trim() ? `: ${reason.trim().slice(0, 500)}` : "."}`);
+    } else {
+      stop(l, `The user didn't let this letter through${reason?.trim() ? `: ${reason.trim().slice(0, 500)}` : "."}`);
+      if (open) noAnswer(q!, "the user didn't let the answer through.");
+    }
     changed();
   });
   core.handle("mail:read", ({ thread }) => { let any = false; for (const l of letters()) if (l.thread === thread && l.unread) { l.unread = undefined; any = true; } if (any) changed(); });
@@ -302,4 +322,12 @@ export function addMail(core: ZooCore) {
     for (const l of gone) core.unqueue(l.id);
     changed();
   });
+
+  // Whoever was working on a question when the app closed won't answer it by itself any more.
+  // The asker reads that when it's opened again. Terminal agents may still answer.
+  let lost = false;
+  for (const q of letters().filter((l) => l.kind === "question" && l.state === "delivered" && !l.answered && l.to.agent && !l.to.key?.startsWith("guest:")))
+    if (!answerInReview(q)) { noAnswer(q, `Agent Zoo was closed before ${q.to.handle} answered.`, false); lost = true; }
+  if (lost) store.save();
+  needs();
 }

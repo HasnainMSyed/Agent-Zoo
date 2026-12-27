@@ -610,6 +610,10 @@ export function addAutomation(core: ZooCore) {
       const agent = args.agent === undefined ? me.agent : (AGENTS.includes(args.agent as AgentId) ? (args.agent as AgentId) : null);
       if (!agent) throw new Error("agent must be claude, codex, grok or gemini.");
 
+      if (args.continueSelf === true && agent !== me.agent) throw new Error("continueSelf goes on in this conversation, so it can't name another agent.");
+      const self = args.continueSelf === true ? core.remember(ctx.caller) : undefined;
+      if (args.continueSelf === true && (!self?.key || self.guest || core.isSide(ctx.caller))) throw new Error("This conversation can't be continued by a schedule. Leave out continueSelf.");
+
       const kind = args.kind;
       let rule: ScheduleRule;
       if (kind === "once") {
@@ -626,8 +630,8 @@ export function addAutomation(core: ZooCore) {
         throw new Error("kind must be once, interval, daily or weekdays.");
       }
 
-      const target: ScheduleTarget = args.continueSelf === true && me.key
-        ? { kind: "session", personKey: me.key, label: me.title }
+      const target: ScheduleTarget = self?.key
+        ? { kind: "session", personKey: self.key, label: self.title }
         : { kind: "new" };
       const reason = typeof args.reason === "string" ? args.reason.trim().slice(0, 300) || undefined : undefined;
 
@@ -663,16 +667,20 @@ export function addAutomation(core: ZooCore) {
     const prompt = (input.prompt ?? "").trim();
     if (!prompt) throw new Error("Write the prompt this schedule should send.");
     if (!AGENTS.includes(input.agent)) throw new Error("Choose an agent.");
-    const cwd = (input.cwd ?? "").trim();
+    const target = validateTarget(input.target);
+    // An existing conversation brings its own agent and folder.
+    const person = target.kind === "session" ? core.byKey(target.personKey) : undefined;
+    if (target.kind === "session" && (!person || person.guest)) throw new Error("That conversation can't be continued. Choose another one.");
+    const agent = person?.agent ?? input.agent;
+    const cwd = person?.cwd ?? (input.cwd ?? "").trim();
     if (!cwd) throw new Error("Choose a project folder.");
     const rule = validateRule(input.rule);
-    const target = validateTarget(input.target);
     const permissionMode = input.permissionMode && input.permissionMode !== "default" ? input.permissionMode : undefined;
 
     const existing = input.id ? store.value.schedules.find((s) => s.id === input.id) : undefined;
     if (existing) {
       existing.name = name;
-      existing.agent = input.agent;
+      existing.agent = agent;
       existing.cwd = cwd;
       existing.prompt = prompt;
       existing.rule = rule;
@@ -689,7 +697,7 @@ export function addAutomation(core: ZooCore) {
     const item: ScheduleItem = {
       id: randomUUID(),
       name,
-      agent: input.agent,
+      agent,
       cwd,
       prompt,
       rule,
@@ -857,7 +865,7 @@ export function addAutomation(core: ZooCore) {
       if (tr.kind !== "workflow" || tr.runId !== runId) continue;
       activeRuns.delete(qid);
       // Only our own turn is stopped, not something else the session is busy with.
-      if (tr.delivered) { if (core.state(tr.sessionId)?.running) core.command(tr.sessionId, { kind: "interrupt" }); }
+      if (tr.delivered) core.stop(tr.sessionId);
       else core.unqueue(qid);
     }
     emit();

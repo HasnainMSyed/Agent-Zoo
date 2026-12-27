@@ -103,6 +103,20 @@ describe("the phone page", () => {
     expect((await get("/api/state", cookie)).status).toBe(401);
   });
 
+  it("sends the user's message before letters that were held back", async () => {
+    const z = await zoo({ phone: true });
+    const s = z.core.open({ agent: "claude", cwd: "/tmp" }).id;
+    let held = true;
+    z.core.gate((q) => (held && q.source === "mail" ? "Held" : undefined));
+    z.core.on("user", () => { held = false; }); // as the loop guard does
+    z.core.enqueue(s, "a letter", "mail");
+    const { link } = await z.core.onCall("remote:pair", { address: "127.0.0.1" }) as { link: string };
+    const post = (path: string, body: object, cookie = "") => fetch(`http://127.0.0.1:${ports.phone}${path}`, { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body) });
+    const cookie = (await post("/api/pair", { code: link.split("#")[1] })).headers.get("set-cookie")!.split(";")[0]!;
+    await post("/api/send", { id: s, text: "me first" }, cookie);
+    expect(z.sent[0]).toEqual([s, "me first"]);
+  });
+
   it("throws a code away after five wrong tries", async () => {
     const z = await zoo({ phone: true });
     const { link } = await z.core.onCall("remote:pair", { address: "127.0.0.1" }) as { link: string };

@@ -49,6 +49,7 @@ export class PhoneServer {
 
   constructor(private core: ZooCore) {
     this.devices = core.store<{ list: Device[] }>("devices", { list: [] });
+    this.needs = core.allNeeds();
     // Kept from the start, so switching the phone on later shows what already happened.
     core.on("opened", (id) => { const s = core.state(id); if (s) this.views.set(id, newSession(s.info)); });
     core.on("closed", (id) => { this.views.delete(id); this.poke("*"); });
@@ -144,14 +145,14 @@ export class PhoneServer {
         if (!view || !text || text.length > 20_000) return send(400, { error: view ? "Write something first." : "That session is closed." });
         // An envelope typed here would look like it came from another agent.
         if (parseEnvelope(text)) return send(400, { error: "That can't be sent." });
-        this.core.onUser(id, { kind: "send", text });
+        // Queued first: onUser() lets held letters go, and the user's own message comes before those.
         this.core.enqueue(id, text, "user");
+        this.core.onUser(id, { kind: "send", text });
         return send(200, {});
       }
       case "POST /api/stop": {
         if (!view) return send(400, { error: "That session is closed." });
-        this.core.command(id, { kind: "interrupt" });
-        this.core.onUser(id, { kind: "interrupt" });
+        this.core.stop(id);
         return send(200, {});
       }
       case "POST /api/decide": {

@@ -385,6 +385,12 @@ export function addConversation(core: ZooCore) {
   });
 
   core.on("queue", () => syncLiveQueue());
+  // Switched off: what's saved would be offered again later, even though it was sent long ago.
+  const applyKeep = () => {
+    if (core.settings.value.keepQueuedMessages !== false) { syncLiveQueue(); return; }
+    if (Object.keys(savedStore.value.active).length) { savedStore.value.active = {}; savedStore.save(); }
+  };
+  core.on("settings", applyKeep);
 
   core.on("closed", (id) => {
     // Preserve any user-queued messages remaining on this session for next time it opens.
@@ -493,7 +499,7 @@ export function addConversation(core: ZooCore) {
     if (!me || !st) throw new Error("That session isn't open.");
     if (st.running) {
       if (!stopFirst) throw new Error("Wait for the current turn to finish, or stop it first.");
-      core.command(sessionId, { kind: "interrupt" });
+      core.stop(sessionId);
       await waitUntilStopped(sessionId);
     }
     const tr = transcripts.get(sessionId) ?? createTranscriptState();

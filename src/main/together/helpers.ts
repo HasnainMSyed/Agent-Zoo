@@ -98,8 +98,9 @@ export function addHelpers(core: ZooCore) {
     changed();
   }
   function request(id: string, agent: AgentId, task: string, approved: boolean, separate = false, model?: string, effort?: string, review = false) {
-    const p = core.remember(id);
+    const p = core.isSide(id) ? core.me(id) : core.remember(id);
     if (!p || p.guest) throw new Error("Open a local session first.");
+    if (core.isSide(id)) throw new Error("A side chat can't start helpers. Keep it as its own session first, or ask in the main chat.");
     const ceiling = review ? 0 : rank(p.agent, core.state(id)?.permissionMode);
     if (approved && !helperMode(agent, ceiling)) throw new Error("Grok can't start in read-only mode. Choose another agent.");
     const r: Request = { id: randomUUID(), from: p.handle, parentKey: p.key, project: p.project, agent, task, model, effort, separate, review, byUser: approved,

@@ -145,4 +145,62 @@ describe("mail between agents", () => {
       expect((await z.tool(a, "zoo_send_mail", bad)).isError, JSON.stringify(bad).slice(0, 60)).toBe(true);
     }
   });
+
+  const review = (z: ReturnType<typeof zoo>) => z.core.onCall("zoo:settings", { mailDelivery: "review" });
+
+  it("keeps a letter from its receiver until the user lets it through, however it looks", async () => {
+    const z = zoo(), { a, b } = pair(z);
+    await review(z);
+    await z.tool(a, "zoo_send_mail", { to: "codex", body: "secret plan" });
+    const [l] = await letters(z);
+    expect(words(await z.tool(b, "zoo_read_mail"))).not.toContain("secret plan");
+    expect((await z.tool(b, "zoo_read_mail", { id: l!.id })).isError).toBe(true);
+    expect((await z.tool(b, "zoo_reply", { id: l!.id, body: "x" })).isError).toBe(true);
+    expect(words(await z.tool(a, "zoo_read_mail"))).toContain("secret plan"); // its own letter
+    await z.core.onCall("mail:review", { id: l!.id, ok: false });
+    expect(words(await z.tool(b, "zoo_read_mail"))).not.toContain("secret plan");
+  });
+
+  it("tells the asker when the user doesn't let the answer through", async () => {
+    const z = zoo(), { a, b } = pair(z);
+    const asked = z.tool(a, "zoo_ask", { to: "codex", question: "?" });
+    await z.settle(); await review(z);
+    z.finish(b, "Forty-two.");
+    const reply = (await letters(z)).at(-1)!;
+    expect(reply).toMatchObject({ state: "review", body: "Forty-two." });
+    expect((await letters(z))[0]!.answered).toBeUndefined();
+    await z.core.onCall("mail:review", { id: reply.id, ok: false });
+    expect(words(await asked)).toMatch(/No answer: the user didn't let the answer through/);
+  });
+
+  it("tells the asker when the other one is closed, but wakes nobody while the app quits", async () => {
+    const z = zoo(), { a, b } = pair(z);
+    const asked = z.tool(a, "zoo_ask", { to: "codex", question: "?" });
+    await z.settle(); z.core.close(b);
+    expect(words(await asked)).toMatch(/No answer: codex was closed/);
+
+    const dir = mkdtempSync(join(tmpdir(), "zoo-mail-"));
+    try {
+      const y = zoo(dir), p = pair(y);
+      y.turn(p.a, "hello"); y.turn(p.b, "hello");
+      void y.tool(p.a, "zoo_ask", { to: "codex", question: "?" }); await y.settle();
+      const opened = y.opened.length;
+      y.core.quit(); y.core.close(p.a); y.core.close(p.b); y.core.shutdown();
+      expect(y.opened).toHaveLength(opened);
+      const again = zoo(dir);
+      expect(again.opened).toHaveLength(0);
+      again.core.wake(again.core.find("/p", "claude")!);
+      await new Promise((r) => setTimeout(r, 400));
+      expect(again.sent.map(([, t]) => t).join()).toMatch(/No answer: Agent Zoo was closed before codex answered/);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("still shows letters that wait for an OK after a restart", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "zoo-mail-"));
+    try {
+      const z = zoo(dir), { a } = pair(z);
+      await review(z); await z.tool(a, "zoo_send_mail", { to: "codex", body: "x" }); z.core.shutdown();
+      expect(zoo(dir).core.allNeeds()).toMatchObject([{ source: "mail", title: "Letter from claude to codex" }]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
 });

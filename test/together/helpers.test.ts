@@ -209,5 +209,5 @@ it("replaces each source's needs without clearing anyone else's", async () => {
   z.core.needs("a", [{ id: "a", title: "a" }]);
   z.core.needs("b", [{ id: "b", title: "b" }]);
   z.core.needs("a", []);
-  expect(await z.core.onCall("zoo:needs", {})).toEqual([{ id: "b", title: "b" }]);
+  expect(await z.core.onCall("zoo:needs", {})).toMatchObject([{ id: "b", title: "b" }]);
 });

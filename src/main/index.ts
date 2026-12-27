@@ -261,5 +261,5 @@ app.whenReady().then(async () => {
     setInterval(readGemini, 15 * 60_000).unref();
   }
 });
-app.on("window-all-closed", () => { manager.closeAll(); app.quit(); });
-app.on("before-quit", () => { manager.closeAll(); zoo.shutdown(); });
+app.on("window-all-closed", () => { zoo.quit(); manager.closeAll(); app.quit(); });
+app.on("before-quit", () => { zoo.quit(); manager.closeAll(); zoo.shutdown(); });

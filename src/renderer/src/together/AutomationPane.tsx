@@ -126,7 +126,7 @@ export function AutomationPane(_: { visible: boolean }) {
             <ScheduleForm
               initial={editingSchedule === "new" ? undefined : editingSchedule}
               defaultCwd={defaultCwd}
-              people={people.filter((p) => Boolean(p.key))}
+              people={people.filter((p) => p.key && !p.guest)}
               onCancel={() => setEditingSchedule(null)}
               onSave={(input) => act(async () => {
                 await window.agents.zoo.call("auto:schedule-save", input);

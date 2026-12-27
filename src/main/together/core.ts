@@ -90,7 +90,7 @@ export class ZooCore {
     // Names of conversations nobody opened for a month are free again.
     for (const [k, c] of Object.entries(this.cards.value)) if (Date.now() - c.updatedAt > 30 * 86_400_000) delete this.cards.value[k];
     rmSync(join(dir, "links"), { recursive: true, force: true }); // tokens from an earlier run
-    this.handle("zoo:needs", () => [...this.waiting.values()].flat());
+    this.handle("zoo:needs", () => this.allNeeds());
     this.handle("zoo:settings", (patch) => this.changeSettings(patch));
     this.handle("zoo:people", ({ project }) => this.people(project));
     this.handle("zoo:enqueue", ({ sessionId, text, front }) => this.enqueue(sessionId, text, "user", { front }));
@@ -106,7 +106,7 @@ export class ZooCore {
   /** A tool can be called before the first turn ends. Keep its caller addressable. */
   remember(id: string) {
     const l = this.live.get(id), native = this.state(id)?.nativeId;
-    if (l && native && !l.key) { l.key = `${l.card.agent}:${native}`; this.changed(l); }
+    if (l && native && !l.key) { l.key = `${l.card.agent}:${native}`; this.changed(l, this.isSide(id)); }
     return this.me(id);
   }
 
@@ -119,10 +119,11 @@ export class ZooCore {
   /** Adds a settings default; a value the user already chose stays. */
   defaults(d: Partial<TogetherSettings>) { this.settings.value = { ...d, ...this.settings.value }; }
   private waiting = new Map<string, Need[]>();
+  allNeeds() { return [...this.waiting].flatMap(([s, list]) => list.map((n) => ({ ...n, source: s }))); }
   /** What a feature has waiting for the user (replaces what it said before). */
   needs(source: string, items: Need[]) {
     this.waiting.set(source, items);
-    const all = [...this.waiting].flatMap(([s, list]) => list.map((n) => ({ ...n, source: s })));
+    const all = this.allNeeds();
     this.tell("zoo:needs", all);
     this.hooks.needs.forEach((h) => h(all));
   }
@@ -146,6 +147,8 @@ export class ZooCore {
   }
   close(id: string) { this.sessions.close(id); this.tell("zoo:session-closed", { id }); }
   command(id: string, cmd: SessionCommand) { this.sessions.command(id, cmd); }
+  /** Stops a session the way the user's Stop button does: its helpers stop too. */
+  stop(id: string) { if (this.state(id)?.running) this.command(id, { kind: "interrupt" }); this.onUser(id, { kind: "interrupt" }); }
   state(id: string) { return this.sessions.state(id); }
   isOpen(id: string) { return this.live.has(id); }
   isIdle(id: string) {
@@ -178,7 +181,7 @@ export class ZooCore {
   /** Reopens a sleeping session (or returns the open one's id). */
   wake(p: Person): string {
     if (p.sessionId && this.isOpen(p.sessionId)) return p.sessionId;
-    const id = p.key?.slice(p.agent.length + 1);
+    const id = p.guest ? undefined : p.key?.slice(p.agent.length + 1);
     if (!id) throw new Error(`${p.handle} can't be reopened.`);
     return this.open({ agent: p.agent, cwd: p.cwd, project: p.project, resumeId: id, title: p.title }).id;
   }
@@ -349,5 +352,8 @@ export class ZooCore {
     return this.settings.value;
   }
 
-  shutdown() { this.hooks.shutdown.forEach((h) => h()); this.stores.forEach((s) => s.close()); this.mcp.close(); rmSync(join(this.dir, "links"), { recursive: true, force: true }); }
+  private quitting = false;
+  /** Call before closing the agents: from here on nobody is woken or written to. */
+  quit() { if (this.quitting) return; this.quitting = true; this.hooks.shutdown.forEach((h) => h()); }
+  shutdown() { this.quit(); this.stores.forEach((s) => s.close()); this.mcp.close(); rmSync(join(this.dir, "links"), { recursive: true, force: true }); }
 }
