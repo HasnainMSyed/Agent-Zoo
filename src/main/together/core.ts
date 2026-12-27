@@ -28,6 +28,8 @@ export interface OpenOptions {
   title?: string;
   /** GUI id of the session that started it. */
   parent?: string;
+  /** Temporary side chat; stays out of the sidebar unless kept. */
+  sideChat?: boolean;
   /** Bring it to the front in the page. */
   focus?: boolean;
 }
@@ -62,6 +64,8 @@ export interface CoreHooks {
   shutdown(): void;
   /** What waits for the user changed. */
   needs(all: (Need & { source: string })[]): void;
+  /** The waiting queue changed. */
+  queue(items: QueueItem[]): void;
 }
 
 const NAME = /^[a-z][a-z0-9-]{0,30}$/;
@@ -72,7 +76,7 @@ export class ZooCore {
   private cards: JsonStore<Record<string, Card>>; // by key ("agent:nativeId")
   private live = new Map<string, Live>();
   private queue: QueueItem[] = [];
-  private hooks: { [K in keyof CoreHooks]: CoreHooks[K][] } = { event: [], user: [], opened: [], closed: [], delivered: [], dropped: [], settings: [], shutdown: [], needs: [] };
+  private hooks: { [K in keyof CoreHooks]: CoreHooks[K][] } = { event: [], user: [], opened: [], closed: [], delivered: [], dropped: [], settings: [], shutdown: [], needs: [], queue: [] };
   private gates: ((item: QueueItem) => string | undefined)[] = [];
   private calls = new Map<string, (input: any) => unknown>();
   private stores: JsonStore<any>[] = [];
@@ -153,11 +157,13 @@ export class ZooCore {
 
   /** Sessions in a project (or all), open ones first. */
   people(project?: string): Person[] {
-    const open = [...this.live].map(([id, l]) => this.person(l.card, l.key, id));
+    // A side chat is part of its main conversation, not someone to write to.
+    const open = [...this.live].filter(([id]) => !this.isSide(id)).map(([id, l]) => this.person(l.card, l.key, id));
     const awake = new Set(open.map((p) => p.key));
     const asleep = Object.entries(this.cards.value).filter(([k]) => !awake.has(k)).map(([k, c]) => this.person(c, k));
     return [...open, ...this.guests.values(), ...asleep.sort((a, b) => b.updatedAt - a.updatedAt)].filter((p) => !project || p.project === resolve(project));
   }
+  isSide(id: string) { return Boolean(this.sessions.state(id)?.info.sideChat); }
   /** The person an open session is. */
   me(sessionId: string): Person | undefined { const l = this.live.get(sessionId); return l ? this.person(l.card, l.key, sessionId) : this.guests.get(sessionId); }
   find(project: string, handle: string): Person | undefined { return this.people(project).find((p) => p.handle === handle.replace(/^@/, "").toLowerCase()); }
@@ -194,13 +200,15 @@ export class ZooCore {
     this.changed(l);
   }
 
-  private changed(l?: Live) {
-    if (l) { l.card.updatedAt = Date.now(); if (l.key) this.cards.value[l.key] = l.card; }
+  private changed(l?: Live, side = false) {
+    if (l && !side) { l.card.updatedAt = Date.now(); if (l.key) this.cards.value[l.key] = l.card; }
     this.cards.save();
     this.tell("zoo:people", this.people());
   }
 
   // ---- The queue: messages wait until the session is free, then go one at a time ----
+
+  private emitQueue() { this.hooks.queue.forEach((h) => h(this.queue)); this.tell("zoo:queue", this.queue); }
 
   enqueue(sessionId: string, text: string, source: QueueSource, opts: { front?: boolean; id?: string } = {}): QueueItem {
     if (!this.live.has(sessionId)) throw new Error("That session isn't open.");
@@ -209,11 +217,11 @@ export class ZooCore {
     const at = opts.front ? 0 : source === "user" ? this.queue.findIndex((q) => q.sessionId === sessionId && q.source !== "user") : -1;
     if (at < 0) this.queue.push(item); else this.queue.splice(at, 0, item);
     this.pump();
-    this.tell("zoo:queue", this.queue);
+    this.emitQueue();
     return item;
   }
   queued(sessionId?: string) { return this.queue.filter((q) => !sessionId || q.sessionId === sessionId); }
-  unqueue(id: string) { const at = this.queue.findIndex((q) => q.id === id); if (at < 0) return; const [item] = this.queue.splice(at, 1); this.tell("zoo:queue", this.queue); this.hooks.dropped.forEach((h) => h(item!)); }
+  unqueue(id: string) { const at = this.queue.findIndex((q) => q.id === id); if (at < 0) return; const [item] = this.queue.splice(at, 1); this.emitQueue(); this.hooks.dropped.forEach((h) => h(item!)); }
 
   private editQueue({ id, text, remove, to }: ZooCalls["zoo:queue-edit"]["in"]) {
     const item = this.queue.find((q) => q.id === id);
@@ -225,7 +233,7 @@ export class ZooCore {
       rest.splice(Math.max(0, Math.min(to, rest.length)), 0, item);
       this.queue = [...this.queue.filter((q) => q.sessionId !== item.sessionId), ...rest];
     }
-    this.tell("zoo:queue", this.queue);
+    this.emitQueue();
   }
 
   /** Sends whatever can go now. Runs by itself when a session becomes free. */
@@ -244,7 +252,7 @@ export class ZooCore {
         break; // it's busy now
       }
     }
-    if (changed) this.tell("zoo:queue", this.queue);
+    if (changed) this.emitQueue();
   }
 
   // ---- Called by index.ts and SessionManager ----
@@ -286,7 +294,8 @@ export class ZooCore {
     info.handle = card.handle;
     info.project = card.project;
     info.parentId = o.parent;
-    this.changed(this.live.get(info.id));
+    if (o.sideChat) info.sideChat = true;
+    this.changed(this.live.get(info.id), o.sideChat);
     this.hooks.opened.forEach((h) => h(info.id, o));
   }
 
@@ -301,7 +310,7 @@ export class ZooCore {
         const native = this.sessions.state(id)?.nativeId;
         if (native) l.key = `${l.card.agent}:${native}`;
       }
-      if (["user.message", "turn.started", "turn.done", "permission.request", "permission.resolved", "exited", "view"].includes(e.kind)) this.changed(l);
+      if (["user.message", "turn.started", "turn.done", "permission.request", "permission.resolved", "exited", "view"].includes(e.kind)) this.changed(l, this.isSide(id));
     }
     this.hooks.event.forEach((h) => h(id, e));
     // After the page and the agent have settled, so one event never starts another inside itself.
@@ -319,7 +328,7 @@ export class ZooCore {
     this.links.delete(id);
     this.hooks.closed.forEach((h) => h(id));
     this.queue = this.queue.filter((q) => q.sessionId !== id);
-    this.tell("zoo:queue", this.queue);
+    this.emitQueue();
     this.changed();
   }
 

@@ -5,11 +5,13 @@ import { Markdown } from "../components/Markdown";
 import { HelperCard } from "./HelperCard";
 import { MailCard } from "./MailCard";
 import { AutomationCard } from "./AutomationCard";
+import { HandoffCard } from "./SwitchAgent";
 
 export function EnvelopeCard({ env }: { env: Envelope }) {
   if (env.kind === "mail") return <MailCard env={env} />;
   if (env.kind.startsWith("helper")) return <HelperCard env={env} />;
   if (env.kind === "schedule" || env.kind === "workflow") return <AutomationCard env={env} />;
+  if (env.kind === "handoff") return <HandoffCard env={env} />;
   return <PlainEnvelope env={env} />;
 }
 

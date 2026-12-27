@@ -1,0 +1,90 @@
+/* Automation pane (schedules and workflows) and AutomationCard in Chat. */
+
+.auto-pane { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.auto-tabs { display: flex; gap: 2px; background: var(--surface-2); border-radius: 999px; padding: 3px; }
+.auto-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: none; color: var(--muted); border-radius: 999px; padding: 5px 10px; font-size: 12.5px; font-weight: 600; }
+.auto-tabs button[aria-selected="true"] { background: var(--canvas); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
+.auto-badge { font-size: 10.5px; padding: 0 6px; border-radius: 999px; background: var(--surface-2); color: var(--text); }
+.auto-badge.warn { background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn); }
+
+.auto-section { display: flex; flex-direction: column; gap: 12px; }
+.auto-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.auto-note { margin: 0; flex: 1; min-width: 180px; }
+.auto-empty { margin: 8px 0; }
+.auto-group { display: flex; flex-direction: column; gap: 8px; }
+.auto-group-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.auto-list { display: flex; flex-direction: column; gap: 8px; }
+
+.auto-item, .auto-run, .auto-form { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.auto-item.is-off { opacity: .76; }
+.auto-item.pending { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); background: color-mix(in srgb, var(--warn) 6%, var(--surface)); }
+.auto-item-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.auto-item-head strong { font-size: 13.5px; }
+.auto-toggle { margin-left: auto; }
+.auto-proposed { font-size: 12px; color: var(--muted); }
+.auto-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--muted); }
+.auto-prompt { margin: 0; font-size: 12.5px; background: var(--canvas); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 8px; white-space: pre-wrap; max-height: 76px; overflow: hidden; }
+.auto-desc { margin: 0; }
+.auto-times { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.auto-summary { margin: 0; font-size: 12px; color: var(--muted); white-space: pre-wrap; max-height: 54px; overflow: hidden; }
+.auto-missed { padding: 7px 9px; border-radius: var(--r-sm); border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--line)); background: color-mix(in srgb, var(--warn) 9%, var(--canvas)); font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
+.auto-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.auto-err { color: var(--bad); }
+
+.auto-pill { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-weight: 600; }
+.auto-pill.warn, .auto-pill.waiting_ok, .auto-pill.interrupted { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.auto-pill.running { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.auto-pill.done { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.auto-pill.failed { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+
+/* Workflow runs */
+.auto-run-del { margin-left: auto; }
+.auto-run-input { margin: 0; font-size: 12.5px; color: var(--muted); white-space: pre-wrap; max-height: 52px; overflow: hidden; }
+.auto-interrupted-note { margin: 0; font-size: 12px; color: var(--warn); }
+.auto-stages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.auto-stage { display: flex; flex-direction: column; gap: 4px; }
+.auto-stage.parallel { padding: 6px; border: 1px dashed var(--line); border-radius: var(--r-sm); background: color-mix(in srgb, var(--canvas) 55%, transparent); }
+.auto-parallel-tag { font-size: 10.5px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.auto-step-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--r-sm); background: var(--canvas); border: 1px solid var(--line); }
+.auto-step-row.st-running { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.auto-step-row.st-waiting_ok { border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
+.auto-step-row.st-failed { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); }
+.auto-step-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.auto-step-top { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 12.5px; }
+.auto-step-state { font-size: 11px; color: var(--muted); margin-left: auto; }
+.auto-step-state.st-done { color: var(--ok); }
+.auto-step-state.st-running { color: var(--accent); }
+.auto-step-state.st-waiting_ok, .auto-step-state.st-interrupted { color: var(--warn); }
+.auto-step-state.st-failed { color: var(--bad); }
+.auto-step-actions { display: flex; gap: 5px; flex-shrink: 0; }
+
+/* Workflow cards & quick run */
+.auto-wf-steps { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.auto-wf-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: var(--canvas); border: 1px solid var(--line); font-size: 11.5px; }
+.auto-wf-chip.parallel { border-style: dashed; }
+.auto-wf-step { display: inline-flex; align-items: center; gap: 4px; }
+.auto-run-box { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; border-top: 1px solid var(--line); }
+.auto-run-box textarea, .auto-form textarea { width: 100%; resize: vertical; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--canvas); color: var(--text); font: inherit; font-size: 12.5px; padding: 6px 8px; outline: none; }
+.auto-run-box textarea:focus, .auto-form textarea:focus { border-color: var(--accent); }
+.auto-folder-row { display: flex; align-items: center; gap: 6px; }
+.auto-folder-row .text-input { flex: 1; min-width: 0; }
+.auto-folder-path { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Forms */
+.auto-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.auto-field > span { color: var(--muted); font-weight: 500; }
+.auto-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.auto-steps-edit { display: flex; flex-direction: column; gap: 8px; }
+.auto-step-card { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--canvas); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.auto-step-card-head { display: flex; align-items: center; justify-content: space-between; }
+.auto-step-card-btns { display: flex; gap: 2px; }
+.auto-checks { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+.auto-checks label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.auto-hint { margin: 0; }
+
+/* AutomationCard inside Chat */
+.auto-card { display: flex; flex-direction: column; gap: 6px; }
+.auto-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.auto-card-badge { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.auto-card-toggle { margin-left: auto; }
+.auto-card-body { font-size: 13px; }

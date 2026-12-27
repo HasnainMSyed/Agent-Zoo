@@ -194,7 +194,7 @@ export class PhoneServer {
     const p = this.core.me(id);
     return { id, agent: v.info.agent, name: p?.handle ?? v.info.agent, title: p?.title ?? v.title ?? v.info.title, folder: v.info.cwd.split(/[\\/]/).filter(Boolean).pop() ?? "", status: p?.status ?? "idle", queued: this.core.queued(id).length };
   }
-  private list() { return [...this.views].map(([id, v]) => this.brief(id, v)).reverse(); }
+  private list() { return [...this.views].filter(([id]) => !this.core.isSide(id)).map(([id, v]) => this.brief(id, v)).reverse(); }
 }
 
 /** What the phone shows of one item in the chat. */

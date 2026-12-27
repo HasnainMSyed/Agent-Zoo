@@ -49,6 +49,8 @@ export interface Person {
 export interface Need { id: string; sessionId?: string; title: string; detail?: string; pane?: "mail" | "work" | "automation" }
 
 export type QueueSource = "user" | "mail" | "helper" | "schedule" | "workflow";
+/** Something waiting for the user, for the "Needs you" list. */
+export interface Need { id: string; sessionId?: string; title: string; detail?: string; pane?: "mail" | "work" | "automation" }
 /** A message waiting for a session to be free. User messages go before the others. */
 export interface QueueItem {
   id: string;
