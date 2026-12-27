@@ -45,7 +45,7 @@ export function RemoteSettings() {
         <Row title="Phone access" hint="Watch your agents, answer them and send messages from a browser on the same network. This computer has to stay on with Agent Zoo open.">
           <Toggle label="Phone access" on={zoo.phone} onChange={(phone) => { setError(""); set({ phone }); }} />
         </Row>
-        {(error || state.error) && <p className="mail-error" role="alert">{error || state.error}</p>}
+        {(error || state.errors?.phone) && <p className="mail-error" role="alert">{error || state.errors?.phone}</p>}
         {state.phone?.on && <>
           <p className="muted small">Use this only on a network you trust, such as your home Wi-Fi. The connection isn't encrypted, and a connected device can do everything you can do in a chat, including approving commands. To reach it from elsewhere, use a private network app such as Tailscale, never an open port on your router.</p>
           {where ? (
@@ -70,6 +70,10 @@ export function RemoteSettings() {
         <Row title="Let terminal agents join" hint="An agent you run in an ordinary terminal can write to the ones in here, when they work in the same folder. It collects its letters itself, so answers can take a while.">
           <Toggle label="Let terminal agents join" on={zoo.terminalAgents} onChange={(terminalAgents) => set({ terminalAgents })} />
         </Row>
+        {state.errors?.join && <>
+          <p className="mail-error" role="alert">{state.errors.join}</p>
+          <Row title="Use a new address" hint="Terminal agents have to be connected again afterwards."><button className="btn-small" onClick={() => window.agents.zoo.call("remote:new-join", {}).catch(() => {})}>Change it</button></Row>
+        </>}
         {state.join && <>
           <p className="muted small">Run one of these once in a terminal, then tell that agent to join Agent Zoo. The address holds a secret, so don't share it.</p>
           {JOIN(state.join).map(([name, cmd]) => (

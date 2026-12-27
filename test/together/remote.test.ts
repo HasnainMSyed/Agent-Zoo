@@ -1,3 +1,4 @@
+import { createServer } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { addMail } from "../../src/main/together/mail";
 import { addRemote } from "../../src/main/together/remote";
@@ -42,6 +43,26 @@ describe("agents in ordinary terminals", () => {
     expect((await z.tool(inside, "zoo_join", { agent: "claude", folder: "/tmp" }))).toBeUndefined();
     await z.core.onCall("zoo:settings", { terminalAgents: false }); await z.settle();
     await expect(fetch(join, { method: "POST", body: "{}" })).rejects.toThrow();
+  });
+});
+
+describe("when another program uses the port", () => {
+  it("takes the next free one, keeps it, and offers a new address if that gets taken later", async () => {
+    const blocker = createServer(); await new Promise<void>((r) => blocker.listen(ports.join, "127.0.0.1", r));
+    const z = await zoo({ terminalAgents: true });
+    const first = (await state(z)).join as string;
+    expect(first).toContain(`:${ports.join + 1}/join/`);
+    await z.core.onCall("zoo:settings", { terminalAgents: false }); await z.settle();
+    await new Promise((r) => blocker.close(r));
+    await z.core.onCall("zoo:settings", { terminalAgents: true }); await z.settle();
+    expect((await state(z)).join).toBe(first); // terminal agents have this one in their settings
+    await z.core.onCall("zoo:settings", { terminalAgents: false }); await z.settle();
+    const thief = createServer(); await new Promise<void>((r) => thief.listen(ports.join + 1, "127.0.0.1", r));
+    await z.core.onCall("zoo:settings", { terminalAgents: true }); await z.settle();
+    expect(await state(z)).toMatchObject({ join: undefined, errors: { join: expect.stringContaining("another program") } });
+    await z.core.onCall("remote:new-join", {});
+    expect((await state(z)).join).toContain(`:${ports.join}/join/`);
+    await new Promise((r) => thief.close(r));
   });
 });
 

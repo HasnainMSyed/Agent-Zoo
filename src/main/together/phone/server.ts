@@ -45,7 +45,9 @@ export class PhoneServer {
   private timer: NodeJS.Timeout | undefined;
   changed: () => void = () => {};
 
-  constructor(private core: ZooCore, private port: number) {
+  private port = 0;
+
+  constructor(private core: ZooCore) {
     this.devices = core.store<{ list: Device[] }>("devices", { list: [] });
     // Kept from the start, so switching the phone on later shows what already happened.
     core.on("opened", (id) => { const s = core.state(id); if (s) this.views.set(id, newSession(s.info)); });
@@ -63,8 +65,9 @@ export class PhoneServer {
 
   state() { return { addresses: addresses(), port: this.port, devices: this.devices.value.list.map(({ id, name, seen }) => ({ id, name, seen })) }; }
 
-  start(): Promise<void> {
+  start(port: number): Promise<void> {
     this.stop();
+    this.port = port;
     const s = (this.server = createServer((req, res) => { this.handle(req, res).catch(() => { if (!res.headersSent) res.writeHead(500); res.end(); }); }));
     s.headersTimeout = 10_000;
     s.maxConnections = 100;

@@ -12,24 +12,38 @@ import { PhoneServer } from "./phone/server";
 
 export const JOIN_PORT = 47821;
 export const PHONE_PORT = 47822;
+/** How many ports to try when another program already uses the usual one. */
+const PORTS = 20;
 /** A terminal agent that hasn't called for this long has probably left. */
 const GONE_MS = 45 * 60_000;
 
 export function addRemote(core: ZooCore, ports = { join: JOIN_PORT, phone: PHONE_PORT }) {
   core.defaults({ terminalAgents: false, phone: false });
   const secret = core.store<{ join: string }>("terminal-key", { join: "" });
-  const phone = new PhoneServer(core, ports.phone);
+  // The address is kept by terminal agents and phones, so the first port that worked is used from then on.
+  const kept = core.store<{ join?: number; phone?: number }>("ports", {});
+  const phone = new PhoneServer(core);
   const errors: { join?: string; phone?: string } = {};
   const on = { join: false, phone: false };
 
   const state = (): RemoteState => ({
-    join: on.join ? `http://127.0.0.1:${ports.join}/join/${secret.value.join}` : undefined,
+    join: on.join ? `http://127.0.0.1:${kept.value.join}/join/${secret.value.join}` : undefined,
     phone: { on: on.phone, ...phone.state() },
-    error: errors.join ?? errors.phone,
+    errors: { ...errors },
   });
   const tell = () => core.tell("remote:state", state());
   phone.changed = tell;
 
+  async function listen(what: "join" | "phone", start: (port: number) => Promise<void>) {
+    const saved = kept.value[what];
+    // Terminal agents have the exact address in their settings: moving would cut them off without a word.
+    if (saved && what === "join") return start(saved);
+    if (saved && await start(saved).then(() => true, () => false)) return;
+    for (let port = ports[what], last = port + PORTS - 1; ; port++) {
+      try { await start(port); kept.value[what] = port; kept.save(); return; }
+      catch (err) { if ((err as NodeJS.ErrnoException).code !== "EADDRINUSE" || port >= last) throw err; }
+    }
+  }
   const busy = (err: NodeJS.ErrnoException, what: string) => `${what} couldn't be switched on: ${err.code === "EADDRINUSE" ? "another program (or a second Agent Zoo) uses its port" : err.message}.`;
   async function apply() {
     const want = core.settings.value;
@@ -39,13 +53,13 @@ export function addRemote(core: ZooCore, ports = { join: JOIN_PORT, phone: PHONE
       if (on.join) {
         if (!secret.value.join) { secret.value.join = randomBytes(24).toString("base64url"); secret.save(); }
         core.mcp.guestKey = secret.value.join;
-        await core.mcp.openGuests(ports.join).catch((err) => { on.join = false; errors.join = busy(err, "Joining from a terminal"); });
+        await listen("join", (port) => core.mcp.openGuests(port)).catch((err) => { on.join = false; errors.join = busy(err, "Joining from a terminal"); });
       } else { core.mcp.guestKey = undefined; core.mcp.closeGuests(); core.guests.clear(); }
     }
     if (want.phone !== on.phone) {
       on.phone = want.phone;
       errors.phone = undefined;
-      if (on.phone) await phone.start().catch((err) => { on.phone = false; errors.phone = busy(err, "Phone access"); });
+      if (on.phone) await listen("phone", (port) => phone.start(port)).catch((err) => { on.phone = false; phone.stop(); errors.phone = busy(err, "Phone access"); });
       else phone.stop();
     }
     tell();
@@ -98,5 +112,9 @@ export function addRemote(core: ZooCore, ports = { join: JOIN_PORT, phone: PHONE
   core.handle("remote:state", state);
   core.handle("remote:pair", ({ address }) => phone.pair(address));
   core.handle("remote:forget", ({ id }) => { phone.forget(id); tell(); });
-  core.handle("remote:new-join", () => { secret.value.join = randomBytes(24).toString("base64url"); secret.save(); if (on.join) core.mcp.guestKey = secret.value.join; core.guests.clear(); tell(); });
+  core.handle("remote:new-join", async () => {
+    // Also the way out when another program took the port: the next free one is used.
+    if (errors.join) { kept.value.join = undefined; kept.save(); await later(); }
+    secret.value.join = randomBytes(24).toString("base64url"); secret.save(); if (on.join) core.mcp.guestKey = secret.value.join; core.guests.clear(); tell();
+  });
 }

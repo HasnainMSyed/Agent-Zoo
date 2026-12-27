@@ -12,7 +12,7 @@ export interface RemoteState {
     port: number;
     devices: { id: string; name: string; seen: number }[];
   };
-  error?: string;
+  errors?: { join?: string; phone?: string };
 }
 
 declare module "./together" {

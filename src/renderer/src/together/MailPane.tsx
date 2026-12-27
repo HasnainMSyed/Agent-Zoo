@@ -23,6 +23,9 @@ function merged(list: Letter[]): (Letter & { copies: Letter[] })[] {
   return out;
 }
 
+/** One line of a letter, without its formatting marks. */
+const plain = (text: string) => text.replace(/\*\*|__|`+|^#+ /gm, "").replace(/\s+/g, " ");
+
 export function MailPane({ visible }: { visible: boolean }) {
   const { active, select } = useZoo();
   const project = active ? active.info.project ?? active.info.cwd : "";
@@ -105,8 +108,8 @@ export function MailPane({ visible }: { visible: boolean }) {
                 <button className="mail-row" data-agent={l.from.agent} data-unread={t.list.some((x) => x.unread) || undefined} onClick={() => setOpen(t.id)}>
                   <Face agent={l.from.agent} />
                   <span className="mail-row-text">
-                    <span className="mail-row-top"><strong>{first.subject ?? first.body.replace(/\s+/g, " ").slice(0, 60)}</strong><time>{time(l.at)}</time></span>
-                    <span className="mail-row-sub">{l.from.agent ? l.from.handle : "You"} → {l.group ?? (l.to.agent ? l.to.handle : "you")}: {l.body.replace(/\s+/g, " ").slice(0, 90)}</span>
+                    <span className="mail-row-top"><strong>{first.subject ?? plain(first.body).slice(0, 60)}</strong><time>{time(l.at)}</time></span>
+                    <span className="mail-row-sub">{l.from.agent ? l.from.handle : "You"} → {l.group ?? (l.to.agent ? l.to.handle : "you")}: {plain(l.body).slice(0, 90)}</span>
                   </span>
                   {t.list.some((x) => x.state === "review") ? <span className="mail-tag urgent">Needs your OK</span> : merged(t.list).length > 1 && <span className="mail-tag">{merged(t.list).length}</span>}
                 </button>
