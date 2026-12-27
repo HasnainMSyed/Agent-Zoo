@@ -1,3 +1,43 @@
-// Above the message box: letters waiting for the user's OK.
+// Above the message box: letters waiting for the user's OK (Settings → Together → "Show me each letter first").
 
-export function MailReview() { return null; }
+import { useState } from "react";
+import { errorText, useZoo } from "./ui";
+import { useMail } from "./useMail";
+import { Face } from "./MailCard";
+
+export function MailReview() {
+  const { active } = useZoo();
+  const waiting = useMail(active ? active.info.project ?? active.info.cwd : undefined).filter((l) => l.state === "review");
+  const [refusing, setRefusing] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const l = waiting[0];
+  if (!active || !l) return null;
+  const decide = (ok: boolean, why?: string) => {
+    setError("");
+    window.agents.zoo.call("mail:review", { id: l.id, ok, reason: why }).then(() => { setRefusing(null); setReason(""); }).catch((e) => setError(errorText(e)));
+  };
+  return (
+    <section className="mail-review" data-agent={l.from.agent} aria-label="A letter waiting for your OK">
+      <header>
+        <Face agent={l.from.agent} />
+        <div className="mail-who"><strong>{l.from.handle} wants to write to {l.group ?? l.to.handle}</strong><small>{l.subject ?? (l.kind === "question" ? "A question" : "A letter")}{l.urgent ? " · urgent: it would interrupt" : ""}</small></div>
+        {waiting.length > 1 && <span className="mail-tag">{waiting.length - 1} more</span>}
+      </header>
+      <div className="mail-review-body">{l.body}</div>
+      {error && <p className="mail-error" role="alert">{error}</p>}
+      {refusing === l.id ? (
+        <form onSubmit={(e) => { e.preventDefault(); decide(false, reason); }}>
+          <input className="text-input" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why not? (optional, the sender sees it)" aria-label="Reason" />
+          <button className="btn-small">Don't send</button>
+          <button type="button" className="btn-ghost" onClick={() => setRefusing(null)}>Back</button>
+        </form>
+      ) : (
+        <div className="mail-actions">
+          <button className="btn-primary" onClick={() => decide(true)}>Send it</button>
+          <button className="btn-ghost" onClick={() => setRefusing(l.id)}>Don't send</button>
+        </div>
+      )}
+    </section>
+  );
+}

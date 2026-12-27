@@ -1,6 +1,12 @@
 /* Shared by every "agents together" part. Each feature keeps its own styles in its own file. */
 .zoo-envelope { align-self: stretch; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 10px 14px; }
 .zoo-envelope-head { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
-.zoo-above { display: flex; flex-direction: column; gap: 8px; }
+/* Same width as the message box. */
+.zoo-above { display: flex; flex-direction: column; gap: 8px; max-width: 820px; width: 100%; margin: 0 auto 10px; padding: 0 24px; box-sizing: border-box; max-height: 45vh; overflow-y: auto; }
 .zoo-above:empty { display: none; }
 .zoo-pane { flex: 1; min-height: 0; overflow-y: auto; }
+
+/* With a side panel open the top bar is short of room: what's also shown elsewhere goes first. */
+.main-col { container: main-col / inline-size; }
+@container main-col (max-width: 760px) { .topbar .chips > .chip, .topbar .chips > .ctx { display: none; } }
+@container main-col (max-width: 620px) { .topbar { padding-inline: 12px; } .topbar .title .muted { display: none; } .topbar .title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }

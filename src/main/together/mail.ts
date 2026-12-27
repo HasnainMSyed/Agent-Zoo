@@ -178,7 +178,7 @@ export function addMail(core: ZooCore) {
 
   // ---- What agents can do ----
 
-  const caller = (ctx: ToolContext): Person => { const me = core.me(ctx.caller); if (!me) throw new Error("This session isn't open in Agent Zoo any more."); return me; };
+  const caller = (ctx: ToolContext): Person => { const me = core.me(ctx.caller); if (!me) throw new Error(ctx.caller.startsWith("guest-") ? "Call zoo_join first, with the folder you work in." : "This session isn't open in Agent Zoo any more."); return me; };
   const paced = (ctx: ToolContext) => {
     const now = Date.now(), recent = (sent.get(ctx.caller) ?? []).filter((t) => now - t < 600_000);
     if (recent.length >= PER_10_MIN) throw new Error("You've sent a lot of letters in the last few minutes. Carry on with your own work and write again later.");

@@ -27,6 +27,7 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
   { id: "automation", label: "Automations", icon: <><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 2" /></> },
 ];
 import { ZooContext, type ZooPane, type ZooUi } from "./together/ui";
+import { MailBadge, MailCourier } from "./together/MailCourier";
 import { MailPane } from "./together/MailPane";
 import { WorkPane } from "./together/WorkPane";
 import { AutomationPane } from "./together/AutomationPane";
@@ -672,6 +673,7 @@ export function App() {
                     title={pane === t.id ? `Hide the ${t.label.toLowerCase()}` : t.id === "terminal" ? `Open a terminal in ${active.info.cwd}` : t.id === "files" ? `Files in ${active.info.cwd}` : t.id === "browser" ? "Open a browser beside the chat" : t.id === "mail" ? "Letters between the agents of this project" : t.id === "work" ? "Tasks and helpers" : "Scheduled work and workflows"}
                     aria-label={t.label}>
                     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{t.icon}</svg>
+                    {t.id === "mail" && <MailBadge />}
                   </button>
                 ))}
               </span>
@@ -792,6 +794,7 @@ export function App() {
           onPin={(path) => { setPinned([...new Set([...pinned, path])]); setNavFolded(navFolded.filter((k) => k !== path)); }} onOpenCloud={openCloud} onCloudTask={setCloudTask}
           onDismiss={() => setBrowsing(false)} />
       )}
+      <MailCourier />
       {palette && <CommandPalette items={paletteItems()} onClose={() => setPalette(false)} />}
       {update.status === "ready" && !updateLater && (
         <UpdatePrompt update={update} busy={busyCount} extras={updateExtras} waiting={updateWaiting}

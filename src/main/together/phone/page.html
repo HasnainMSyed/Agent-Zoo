@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<title>Agent Zoo</title>
+<style nonce="__NONCE__">
+:root { --bg: #faf9f7; --card: #fff; --line: #e4e1db; --text: #22201d; --muted: #716b63; --accent: #c4623d; --on: #fff; --bad: #c93a3f; --ok: #1f9a59; }
+@media (prefers-color-scheme: dark) { :root { --bg: #191919; --card: #232221; --line: #383532; --text: #eeece8; --muted: #a09a92; --accent: #e07b55; --on: #1a1310; --bad: #f0686c; --ok: #4ccb8a; } }
+.claude { --who: #e07b55 } .codex { --who: #19c37d } .grok { --who: #9b7bff } .gemini { --who: #4e8cff }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+button { font: inherit; color: inherit; min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 8px 16px; }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 600; }
+button.quiet { border-color: transparent; background: none; color: var(--muted); }
+button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[hidden] { display: none !important; }
+header { display: flex; align-items: center; gap: 8px; padding: max(8px, env(safe-area-inset-top)) 16px 8px; border-bottom: 1px solid var(--line); min-height: 60px; }
+header h1 { flex: 1; min-width: 0; font-size: 18px; line-height: 1.25; } header h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+main { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+main > * { flex: none; }
+h2 { font-size: 14px; color: var(--muted); font-weight: 600; margin-top: 4px; }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; }
+.row > span:nth-child(2) { flex: 1; min-width: 0; } .row strong { display: block; font-weight: 600; } .row small { color: var(--muted); font-size: 13px; }
+.dot { width: 11px; height: 11px; border-radius: 50%; background: var(--who, var(--muted)); flex: none; }
+.row.need { border-color: var(--accent); }
+.item { white-space: pre-wrap; } .user { align-self: flex-end; max-width: 88%; background: var(--card); border: 1px solid var(--line); border-radius: 16px 16px 4px 16px; padding: 9px 14px; }
+.letter { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: var(--card); } .letter b { display: block; font-size: 13px; color: var(--muted); }
+.tool, .notice { font-size: 13px; color: var(--muted); } .tool.no { color: var(--bad); } .error { color: var(--bad); }
+.ask { border: 1.5px solid var(--accent); border-radius: 14px; padding: 14px; background: var(--card); } .ask pre { margin: 10px 0; padding: 10px; border-radius: 8px; background: var(--bg); font: 13px/1.45 ui-monospace, monospace; white-space: pre-wrap; max-height: 40vh; overflow-y: auto; }
+.ask p { color: var(--muted); font-size: 14px; } .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+form { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+textarea { flex: 1; min-width: 0; resize: none; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; max-height: 35vh; }
+#say { padding: 8px 16px; background: var(--card); border-top: 1px solid var(--line); color: var(--bad); font-size: 14px; }
+.empty { color: var(--muted); text-align: center; padding: 48px 16px; }
+</style>
+</head>
+<body>
+<header><button id="back" class="quiet" hidden aria-label="Back to all agents">‹ Back</button><h1 id="title">Agent Zoo</h1><button id="stop" hidden>Stop</button></header>
+<main id="main" aria-live="polite"></main>
+<div id="say" role="alert" hidden></div>
+<form id="form" hidden><textarea id="text" rows="1" placeholder="Write a message" aria-label="Message"></textarea><button class="main">Send</button></form>
+<script nonce="__NONCE__">
+const $ = (id) => document.getElementById(id);
+const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const STATUS = { idle: "Ready", running: "Working", waiting: "Needs your answer", terminal: "In the Terminal view", asleep: "Asleep" };
+let open = null, stream = null;
+
+async function api(path, body) {
+  let res;
+  try { res = await fetch("/api/" + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}); }
+  catch { throw new Error("Can't reach Agent Zoo. Is the computer on, and on the same network?"); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || "That didn't work."), { status: res.status });
+  return data;
+}
+const say = (text) => { $("say").textContent = text || ""; $("say").hidden = !text; };
+const act = (fn) => async (...a) => { try { say(); await fn(...a); } catch (e) { say(e.message); } };
+
+function row(cls, title, sub, go) {
+  const b = make("button", "row " + cls), t = make("span");
+  b.append(make("span", "dot"), t); t.append(make("strong", "", title), make("small", "", sub)); b.onclick = go;
+  return b;
+}
+async function showList() {
+  const s = await api("state");
+  if (open) return;
+  $("back").hidden = $("stop").hidden = $("form").hidden = true;
+  $("title").textContent = "Agent Zoo";
+  const out = [];
+  if (s.needs.length) { out.push(make("h2", "", "Needs you")); for (const n of s.needs) out.push(row("need", n.title, n.detail || "", () => n.sessionId ? go(n.sessionId) : say("Answer this one on the computer."))); out.push(make("h2", "", "Agents")); }
+  for (const x of s.sessions) out.push(row(x.agent + (x.status === "waiting" ? " need" : ""), x.title, `${x.name} · ${x.folder} · ${STATUS[x.status] || x.status}`, () => go(x.id)));
+  if (!s.sessions.length) out.push(make("p", "empty", "No agents are open. Start one in Agent Zoo on your computer and it shows up here."));
+  $("main").replaceChildren(...out);
+}
+function draw(i) {
+  if (i.type === "letter") { const e = make("div", "item letter"); e.append(make("b", "", "Letter from " + i.from), i.text); return e; }
+  if (i.type !== "ask") return make("div", "item " + i.type + (i.type === "tool" && i.ok === false ? " no" : ""), i.text);
+  if (i.decision) return make("div", "notice", i.title + ": " + i.decision);
+  const e = make("div", "ask");
+  e.append(make("strong", "", i.name + (i.question ? " asks" : " wants to run")), make("p", "", i.title));
+  if (i.detail) e.append(make("pre", "", i.detail));
+  if (i.reason) e.append(make("p", "", i.reason));
+  const b = make("div", "buttons");
+  i.options.forEach((o, n) => { const k = make("button", n ? "" : "main", o.label); k.onclick = act(async () => { b.querySelectorAll("button").forEach((x) => x.disabled = true); try { await api("decide", { id: open, ask: i.id, decision: o.id }); } finally { await refresh(); } }); b.append(k); });
+  e.append(b);
+  return e;
+}
+async function showSession() {
+  const id = open, main = $("main"), low = main.scrollHeight - main.scrollTop - main.clientHeight < 90;
+  const s = await api("session?id=" + encodeURIComponent(id)).catch((e) => { if (e.status === 404) { open = null; location.hash = ""; } throw e; });
+  if (open !== id) return;
+  $("title").replaceChildren(s.title, make("small", "", `${s.name} · ${STATUS[s.status] || s.status}${s.queued ? ` · ${s.queued} waiting to be sent` : ""}`));
+  $("back").hidden = $("form").hidden = false; $("stop").hidden = s.status !== "running" && s.status !== "waiting";
+  main.replaceChildren(...(s.items.length ? s.items.map(draw) : [make("p", "empty", "Nothing here yet. Write the first message.")]));
+  if (low || main.dataset.id !== id) main.scrollTop = main.scrollHeight;
+  main.dataset.id = id;
+}
+const refresh = act(() => (open ? showSession() : showList()));
+const go = (id) => { open = id; $("main").dataset.id = ""; $("text").value = ""; location.hash = "s"; refresh(); };
+window.onhashchange = () => { if (!location.hash && open) { open = null; refresh(); } };
+$("back").onclick = () => { open = null; location.hash = ""; refresh(); };
+$("stop").onclick = act(async () => { await api("stop", { id: open }); });
+$("text").oninput = (e) => { e.target.style.height = "auto"; e.target.style.height = e.target.scrollHeight + 2 + "px"; };
+$("form").onsubmit = act(async (e) => { e.preventDefault(); const text = $("text").value; if (!text.trim()) return; await api("send", { id: open, text }); $("text").value = ""; $("text").style.height = "auto"; $("main").scrollTop = $("main").scrollHeight; await refresh(); });
+
+function listen() {
+  stream?.close();
+  stream = new EventSource("/api/events");
+  stream.onmessage = (m) => { const ids = JSON.parse(m.data); if (!open || ids.includes(open) || ids.includes("*")) refresh(); };
+  stream.onopen = () => refresh();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) listen(); });
+(async () => {
+  const code = location.hash.slice(1);
+  history.replaceState(null, "", "/");
+  try {
+    if (code.length > 5) { const ua = navigator.userAgent; await api("pair", { code, name: /iPhone|iPad/.exec(ua)?.[0] || (/Android/.test(ua) ? "Android phone" : /Windows|Macintosh|Linux/.exec(ua)?.[0].replace("Macintosh", "Mac") + " computer") }); }
+    await showList(); listen();
+  } catch (e) { $("main").replaceChildren(make("p", "empty", e.message)); }
+})();
+</script>
+</body>
+</html>
