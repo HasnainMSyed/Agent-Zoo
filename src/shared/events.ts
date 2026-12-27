@@ -2,7 +2,7 @@
 
 import type { ModelOption, SlashCommand, UsageLimits } from "./commands";
 
-export type AgentId = "claude" | "codex" | "grok";
+export type AgentId = "claude" | "codex" | "grok" | "gemini";
 export type ToolKind = "shell" | "edit" | "read" | "search" | "web" | "subagent" | "todo" | "mcp" | "other";
 
 export interface DiffHunk {
@@ -18,7 +18,8 @@ export type ToolResult =
   | { kind: "text"; text: string };
 
 export interface PermissionOption {
-  id: "allow" | "allow_always" | "deny";
+  /** "choice:…" is one of several answers the agent offers to its own question. */
+  id: "allow" | "allow_always" | "deny" | `choice:${string}`;
   label: string;
 }
 
@@ -32,7 +33,7 @@ export type AgentEvent =
   | { kind: "tool.started"; id: string; tool: ToolKind; name: string; title: string; input: Record<string, unknown>; parentToolId?: string }
   | { kind: "tool.output"; id: string; chunk: string }
   | { kind: "tool.finished"; id: string; ok: boolean; result: ToolResult }
-  | { kind: "permission.request"; id: string; toolId?: string; tool: ToolKind; name: string; title: string; reason?: string; input: Record<string, unknown>; options: PermissionOption[]; diff?: DiffHunk[] }
+  | { kind: "permission.request"; id: string; toolId?: string; tool: ToolKind; name: string; title: string; reason?: string; input: Record<string, unknown>; options: PermissionOption[]; diff?: DiffHunk[]; question?: boolean }
   | { kind: "permission.resolved"; id: string; decision: PermissionOption["id"] }
   | { kind: "plan.updated"; items: { text: string; status: "pending" | "active" | "done" }[] }
   | { kind: "hook"; name: string; phase: "started" | "finished"; ok?: boolean }

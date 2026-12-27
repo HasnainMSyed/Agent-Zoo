@@ -4,7 +4,7 @@
 
 <h1 align="center">Agent Zoo</h1>
 
-<p align="center">A desktop home for your coding agents. Run <b>Claude Code</b>, <b>Codex</b> and <b>Grok</b> in one app, with real tool cards, diffs, one-click approvals and a mascot that reacts to what the agent is doing.</p>
+<p align="center">A desktop home for your coding agents. Run <b>Claude Code</b>, <b>Codex</b>, <b>Grok</b> and <b>Gemini</b> in one app, with real tool cards, diffs, one-click approvals and a mascot that reacts to what the agent is doing.</p>
 
 ---
 
@@ -16,7 +16,7 @@ Agent Zoo drives the agent CLIs you already have installed, through their own ma
 - **Inline approvals:** see the command or the diff, then choose *Allow once*, *Always allow* or *Deny*.
 - **Streaming replies** in markdown, with collapsible thinking.
 - **Context and cost** at a glance, plus the agent's plan in a side panel.
-- **A skin for each agent:** warm coral for Claude, mint on graphite for Codex, neon violet on black for Grok. Light and dark follow your system.
+- **A skin for each agent:** warm coral for Claude, mint on graphite for Codex, neon violet on black for Grok, starlight blue for Gemini. Light and dark follow your system.
 - **Mascots** that sit on the input box and react to the session: idle, thinking, working, waiting for approval, done, or error.
 
 | Agent | How Agent Zoo talks to it |
@@ -24,6 +24,7 @@ Agent Zoo drives the agent CLIs you already have installed, through their own ma
 | Claude Code | `claude -p` in two-way stream-json mode |
 | Codex | `codex app-server` (JSON-RPC) |
 | Grok | `grok agent stdio` (Agent Client Protocol) |
+| Gemini | `agy acp`, Google's Antigravity CLI (Agent Client Protocol) |
 
 The details are in [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md).
 
@@ -38,7 +39,7 @@ Early but working. All three agents run end to end. Coming next: a **Terminal** 
 
 ## Run it
 
-You need Node 20 or later and at least one of `claude`, `codex` or `grok` installed and logged in.
+You need Node 20 or later and at least one of `claude`, `codex`, `grok` or `agy` (Antigravity, for Gemini) installed and logged in.
 
 ```bash
 npm install
@@ -76,7 +77,7 @@ Each mascot is a **pack**: a folder with `mascot.json` and `mascot.svg`. The SVG
 
 ## Disclaimer
 
-Agent Zoo is an independent project. It is not affiliated with or endorsed by Anthropic, OpenAI or xAI. Claude, Codex and Grok are trademarks of their respective owners. All mascots are original artwork.
+Agent Zoo is an independent project. It is not affiliated with or endorsed by Anthropic, OpenAI, xAI or Google. Claude, Codex, Grok and Gemini are trademarks of their respective owners. All mascots are original artwork.
 
 ## License
 

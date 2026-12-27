@@ -1,11 +1,11 @@
 // Drives a live `claude` process in two-way stream-json mode (docs/PROTOCOLS.md).
 
 import { agentEnv } from "../env";
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { createInterface } from "node:readline";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { AgentEvent, PermissionOption } from "@shared/events";
 import { ClaudeMapper, claudeStatusModel, claudeUsageLimits, controlRequest, userMessage } from "./claude-mapper";
+import { AgentProcess, readJsonLines } from "./process";
 
 export interface AgentSession {
   send(text: string): void;
@@ -32,18 +32,15 @@ export function claudeUsageOnce(cwd: string, bin = "claude"): Promise<Record<str
     const done = (r?: Record<string, any>) => { clearTimeout(timer); resolve(r); proc.stdin.end(); setTimeout(() => proc.kill("SIGTERM"), 300).unref(); };
     const timer = setTimeout(() => done(), 20_000);
     proc.on("error", () => done());
-    createInterface({ input: proc.stdout }).on("line", (line) => {
-      try { const m = JSON.parse(line); if (m.type === "control_response" && m.response?.request_id === "usage") done(m.response.response); } catch { /* noise */ }
-    });
+    proc.stdin.on("error", () => done());
+    readJsonLines(proc.stdout, (m) => { if (m.type === "control_response" && m.response?.request_id === "usage") done(m.response.response); });
     proc.stdin.write(JSON.stringify(controlRequest("usage", "get_usage")) + "\n");
   });
 }
 
 export class ClaudeSession implements AgentSession {
-  private proc: ChildProcessWithoutNullStreams;
+  private proc: AgentProcess;
   private mapper = new ClaudeMapper();
-  private stderr = "";
-  private closing = false;
   private pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
 
   /** `sessionId` is chosen by the app so the Terminal view can always resume the same conversation. */
@@ -56,33 +53,12 @@ export class ClaudeSession implements AgentSession {
       ...(opts.model ? ["--model", opts.model] : []), ...(opts.effort ? ["--effort", opts.effort] : []),
       ...(opts.permissionMode && opts.permissionMode !== "default" ? ["--permission-mode", opts.permissionMode] : []),
     ];
-    this.proc = spawn(bin, [...CLAUDE_ARGS, ...idArgs, ...modelArgs], { cwd, env: agentEnv(), stdio: ["pipe", "pipe", "pipe"] });
-    this.proc.on("error", (err) => this.emit({ kind: "error", message: `Couldn't start Claude Code: ${err.message}. Check that \`claude\` is on your PATH.` }));
-    this.proc.stderr.on("data", (d) => { this.stderr = (this.stderr + d).slice(-4000); });
-    this.proc.on("exit", (code) => {
-      if (this.closing) code = 0; // we asked it to stop; not a failure
-      if (code && this.stderr.trim()) this.emit({ kind: "error", message: this.stderr.trim() });
+    this.proc = new AgentProcess("Claude Code", bin, [...CLAUDE_ARGS, ...idArgs, ...modelArgs], cwd, { message: (msg) => this.onMessage(msg), exit: (code, error) => {
+      if (error) this.emit({ kind: "error", message: error });
+      this.emit({ kind: "exited", code });
       for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error("Claude Code has stopped.")); }
       this.pending.clear();
-      this.emit({ kind: "exited", code });
-    });
-
-    createInterface({ input: this.proc.stdout }).on("line", (line) => {
-      if (!line.trim()) return;
-      let msg: Record<string, unknown>;
-      try { msg = JSON.parse(line); } catch { return; } // non-JSON noise
-      // Replies to panel requests go back to whoever asked, not into the transcript.
-      const r = msg.type === "control_response" ? (msg.response as Record<string, any> | undefined) : undefined;
-      const waiting = r && this.pending.get(r.request_id);
-      if (r && waiting) {
-        this.pending.delete(r.request_id);
-        clearTimeout(waiting.timer);
-        if (r.subtype === "error") waiting.reject(new Error(String(r.error ?? "Claude Code couldn't do that.")));
-        else waiting.resolve(r.response ?? {});
-        return;
-      }
-      for (const e of this.mapper.feed(msg)) this.emit(e);
-    });
+    } });
 
     this.write(controlRequest(`init-${randomUUID()}`, "initialize"));
     // Plan limits straight away, rather than after the first reply. Costs no tokens.
@@ -93,10 +69,24 @@ export class ClaudeSession implements AgentSession {
     }).catch(() => {});
   }
 
+  private onMessage(msg: Record<string, unknown>) {
+    // Replies to panel requests go back to whoever asked, not into the transcript.
+    const r = msg.type === "control_response" ? (msg.response as Record<string, any> | undefined) : undefined;
+    const waiting = r && this.pending.get(r.request_id);
+    if (r && waiting) {
+      this.pending.delete(r.request_id);
+      clearTimeout(waiting.timer);
+      if (r.subtype === "error") waiting.reject(new Error(String(r.error ?? "Claude Code couldn't do that.")));
+      else waiting.resolve(r.response ?? {});
+      return;
+    }
+    for (const e of this.mapper.feed(msg)) this.emit(e);
+  }
+
   query(subtype: string, payload: Record<string, unknown> = {}): Promise<unknown> {
     const id = `${subtype}-${randomUUID()}`;
     return new Promise((resolve, reject) => {
-      if (!this.proc.stdin.writable) { reject(new Error("Claude Code has stopped.")); return; }
+      if (!this.proc.alive) { reject(new Error("Claude Code has stopped.")); return; }
       const timer = setTimeout(() => { this.pending.delete(id); reject(new Error("Claude Code didn't answer in time. Try again.")); }, 20000);
       timer.unref();
       this.pending.set(id, { resolve, reject, timer });
@@ -104,10 +94,7 @@ export class ClaudeSession implements AgentSession {
     });
   }
 
-  private write(obj: unknown) {
-    if (!this.proc.stdin.writable) return;
-    this.proc.stdin.write(JSON.stringify(obj) + "\n");
-  }
+  private write(obj: unknown) { this.proc.write(obj); }
 
   send(text: string) {
     this.emit({ kind: "user.message", id: randomUUID(), text });
@@ -127,8 +114,6 @@ export class ClaudeSession implements AgentSession {
   }
 
   close() {
-    this.closing = true;
-    this.proc.stdin.end();
-    setTimeout(() => { if (this.proc.exitCode === null) this.proc.kill("SIGTERM"); }, 2000).unref();
+    this.proc.close();
   }
 }

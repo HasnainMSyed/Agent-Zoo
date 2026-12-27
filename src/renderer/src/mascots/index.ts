@@ -26,7 +26,7 @@ export const builtInPacks: MascotPack[] = Object.entries(metas).map(([path, meta
   svg: sanitizeSvg(svgs[path.replace("mascot.json", "mascot.svg")] ?? ""),
 }));
 
-export const defaultMascot: Record<AgentId, string> = { claude: "inkling", codex: "prompt", grok: "void" };
+export const defaultMascot: Record<AgentId, string> = { claude: "inkling", codex: "prompt", grok: "void", gemini: "spark" };
 
 // The user's packs and their choice per agent; App keeps these in step with Settings.
 let userPacks: MascotPack[] = [];

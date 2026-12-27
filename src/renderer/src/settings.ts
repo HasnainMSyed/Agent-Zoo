@@ -34,14 +34,14 @@ export const CUSTOM_DEFAULT: CustomTheme = { base: "claude", light: {}, dark: {}
 export function parseTheme(text: string): CustomTheme | null {
   try {
     const raw = JSON.parse(text);
-    const base = ["claude", "codex", "grok"].includes(raw?.base) ? raw.base as AgentId : "claude";
+    const base = ["claude", "codex", "grok", "gemini"].includes(raw?.base) ? raw.base as AgentId : "claude";
     const clean = (o: unknown) => Object.fromEntries(Object.entries((o ?? {}) as Record<string, unknown>)
       .filter(([k, v]) => THEME_TOKENS.some(([t]) => t === k) && typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v)));
     return { base, light: clean(raw?.light), dark: clean(raw?.dark) };
   } catch { return null; }
 }
 
-export const AGENT_COLOR_DEFAULTS: Record<AgentId, string> = { claude: "#e07b55", codex: "#19c37d", grok: "#9b7bff" };
+export const AGENT_COLOR_DEFAULTS: Record<AgentId, string> = { claude: "#e07b55", codex: "#19c37d", grok: "#9b7bff", gemini: "#4e8cff" };
 
 export const DEFAULT_SETTINGS: Settings = {
   displayName: "", theme: "system", skin: "agent", agentColors: AGENT_COLOR_DEFAULTS,

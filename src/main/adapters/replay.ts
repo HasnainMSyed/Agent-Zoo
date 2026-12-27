@@ -9,6 +9,7 @@ import type { AgentEvent, AgentId } from "@shared/events";
 import { ClaudeMapper } from "./claude-mapper";
 import { CodexMapper } from "./codex-mapper";
 import { GrokMapper } from "./grok-mapper";
+import { GeminiMapper } from "./gemini-mapper";
 import type { AgentSession } from "./claude";
 
 type Json = Record<string, any>;
@@ -58,13 +59,36 @@ export function grokEvents(lines: [boolean, Json][]): AgentEvent[] {
   });
 }
 
+export function geminiEvents(lines: [boolean, Json][]): AgentEvent[] {
+  const mapper = new GeminiMapper("");
+  const promptIds = new Set<number>();
+  return lines.flatMap(([outgoing, msg]): AgentEvent[] => {
+    if (outgoing) {
+      if (msg.method === "session/new") { mapper.cwd = msg.params.cwd; return []; }
+      if (msg.method === "session/prompt") {
+        promptIds.add(msg.id);
+        mapper.beginTurn();
+        return [{ kind: "user.message", id: randomUUID(), text: msg.params.prompt?.[0]?.text ?? "" }, { kind: "turn.started" }];
+      }
+      if (msg.result?.outcome) {
+        return [{ kind: "permission.resolved", id: `gemini-${msg.id}`, decision: String(msg.result.outcome.optionId ?? "").startsWith("reject") ? "deny" : "allow" }];
+      }
+      return [];
+    }
+    if (msg.method) return mapper.feed(msg);
+    if (msg.result?.sessionId) return mapper.ready(msg.result.sessionId, msg.result);
+    if (promptIds.has(msg.id)) return mapper.endTurn(msg.result?.stopReason, msg.result?.usage);
+    return [];
+  });
+}
+
 export class ReplaySession implements AgentSession {
   private timer: NodeJS.Timeout | undefined;
 
   constructor(path: string, agent: AgentId, private emit: (e: AgentEvent) => void, stepMs = 12) {
     const lines = readFileSync(path, "utf8").split("\n").filter((l) => l.trim())
       .map((raw): [boolean, Json] => [raw.startsWith("> "), JSON.parse(raw.replace(/^[<>] /, ""))]);
-    const queue = agent === "codex" ? codexEvents(lines) : agent === "grok" ? grokEvents(lines) : claudeEvents(lines);
+    const queue = agent === "codex" ? codexEvents(lines) : agent === "grok" ? grokEvents(lines) : agent === "gemini" ? geminiEvents(lines) : claudeEvents(lines);
     const tick = () => {
       const e = queue.shift();
       if (!e) return;

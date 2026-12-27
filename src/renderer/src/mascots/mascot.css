@@ -1,5 +1,5 @@
 /* State animations shared by every mascot pack. A pack's SVG opts in by using these class hooks:
-   .body, .eyes > .e-open/.e-happy/.e-x/.e-sad, .m-ok/.m-sad, and extras (.spin .orbit .halo .fa/.fb
+   .body, .eyes > .e-open/.e-happy/.e-x/.e-sad, .m-ok/.m-sad, .sad-face/.x-face, and extras (.spin .orbit .halo .fa/.fb
    .glow .tassel .cursor .leaves .beacon .rgb-c/.rgb-m .ring). The wrapper carries data-state. */
 
 .mascot svg { width: 100%; height: 100%; overflow: visible; display: block; }
@@ -20,6 +20,8 @@
 .mascot[data-state="done"] .e-happy, .mascot[data-state="error"] .e-x { display: inline; }
 .mascot[data-state="error"] .sad-face .e-x, .mascot[data-state="error"] .sad-face .m-ok { display: none; }
 .mascot[data-state="error"] .sad-face .e-sad, .mascot[data-state="error"] .sad-face .m-sad { display: inline; }
+/* .x-face: crossed eyes with a frown (without either class: crossed eyes, usual mouth). */
+.mascot[data-state="error"] .x-face .m-ok { display: none; } .mascot[data-state="error"] .x-face .m-sad { display: inline; }
 
 .mascot .spin { transform-box: fill-box; transform-origin: center; animation: m-rot 12s linear infinite; }
 .mascot[data-state="thinking"] .spin { animation-duration: 2s; }

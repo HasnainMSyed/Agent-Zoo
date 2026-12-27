@@ -25,14 +25,14 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
 ];
 import { Subagents, subagentsOf } from "./components/Subagents";
 import { applySettings, loadSettings, saveSettings, type Settings } from "./settings";
-import { CODEX_PANELS, type PanelKind, type PastSession, type UsageLimits } from "@shared/commands";
+import { CODEX_PANELS, GEMINI_PANELS, type PanelKind, type PastSession, type UsageLimits } from "@shared/commands";
 import { TerminalView, clearTerminalBuffer } from "./components/TerminalView";
 import { VOICE } from "./voice";
 import { desktopAlert, playSound, type AlertKind } from "./alerts";
 import { CommandPalette, type PaletteItem } from "./components/CommandPalette";
 import logoUrl from "./assets/agent-zoo-logo.png";
 
-const AGENT_NAMES: Record<AgentId, string> = { claude: "Claude Code", codex: "Codex", grok: "Grok" };
+const AGENT_NAMES: Record<AgentId, string> = { claude: "Claude Code", codex: "Codex", grok: "Grok", gemini: "Gemini" };
 
 function fmtTokens(n: number) { return n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n); }
 
@@ -536,7 +536,7 @@ export function App() {
     act("alerts", settings.alerts === "off" ? "Turn desktop alerts on" : "Turn desktop alerts off", () => setSettings({ ...settings, alerts: settings.alerts === "off" ? "background" : "off" }), undefined, "notifications");
     // Project folders: start any agent there.
     const folders = [...new Map(past.filter((p) => !p.cloud).map((p) => [p.cwd, p])).keys()].slice(0, 40);
-    for (const f of folders) for (const a of ["claude", "codex", "grok"] as const) {
+    for (const f of folders) for (const a of ["claude", "codex", "grok", "gemini"] as const) {
       items.push({ id: `f:${a}:${f}`, group: "Start in a folder", label: `${AGENT_NAMES[a]} in ${folderOf(f)}`, hint: f, searchOnly: true, run: () => start(a, { cwd: f }) });
     }
     for (const p of past) if (!list.some((x) => nativeKey(x) === keyOf(p)) && !dormant.includes(p)) {
@@ -548,7 +548,7 @@ export function App() {
   return (
     <div className={`app ${layout.left ? "" : "no-left"} ${!active || showSettings ? "no-rail" : railOpen ? "" : "slim-right"}`}
       data-skin={settings.skin === "agent" ? agent : custom ? custom.base : settings.skin}
-      style={{ "--agent-claude": settings.agentColors.claude, "--agent-codex": settings.agentColors.codex, "--agent-grok": settings.agentColors.grok, ...customColors } as React.CSSProperties}>
+      style={{ "--agent-claude": settings.agentColors.claude, "--agent-codex": settings.agentColors.codex, "--agent-grok": settings.agentColors.grok, "--agent-gemini": settings.agentColors.gemini, ...customColors } as React.CSSProperties}>
       {layout.left ? (
         <aside className="sidebar">
           <div className="sidebar-head">
@@ -645,12 +645,12 @@ export function App() {
         {active ? <Transcript items={active.items} onDecide={decide} empty={empty} /> : <div className="home-scroll">{empty}</div>}
         {active && (
           <div className="composer-dock" ref={dockRef}>
-          <Composer key={active.info.id} running={active.running} disabled={active.exited} onSend={send} onStop={stop}
+          <Composer key={active.info.id} running={active.running} disabled={active.exited && Boolean(active.info.cloud)} onSend={send} onStop={stop}
             commands={active.commands} models={active.models} model={active.model} effort={active.effort}
             onCommand={(cmd, args) => {
               const typed = `/${cmd.name}${args ? " " + args : ""}`;
               if (cmd.run === "terminal") switchView(active.info.id, "terminal", typed + "\r");
-              else if (cmd.run === "panel") setPanel({ sessionId: active.info.id, kind: active.info.agent === "codex" ? CODEX_PANELS[cmd.name]!.kind : (cmd.name as PanelKind) });
+              else if (cmd.run === "panel") setPanel({ sessionId: active.info.id, kind: active.info.agent === "codex" ? CODEX_PANELS[cmd.name]!.kind : active.info.agent === "gemini" ? GEMINI_PANELS[cmd.name]!.kind : (cmd.name as PanelKind) });
               else runCommand(active.info.id, { kind: "slash", name: cmd.name, args });
             }}
             onPickModel={(model, effort) => runCommand(active.info.id, { kind: "setModel", model, effort })}
@@ -659,7 +659,8 @@ export function App() {
                   onTerminal={(typed) => { setPanel(null); switchView(active.info.id, "terminal", typed); }} />
               : undefined}
             modeLabel={active.info.agent === "claude" ? modeLabel(active.permissionMode ?? "default")
-              : active.info.agent === "codex" ? `Access: ${modeLabel(active.permissionMode ?? "auto", "codex")}` : undefined}
+              : active.info.agent === "codex" ? `Access: ${modeLabel(active.permissionMode ?? "auto", "codex")}`
+              : active.info.agent === "gemini" ? `Approvals: ${modeLabel(active.permissionMode ?? "default", "gemini")}` : undefined}
             onMode={() => setPanel(panel?.kind === "mode" && panel.sessionId === active.info.id ? null : { sessionId: active.info.id, kind: "mode" })}
             draft={drafts.current.get(active.info.id) ?? ""}
             onDraft={(text) => drafts.current.set(active.info.id, text)} voice={voice}
@@ -675,7 +676,7 @@ export function App() {
               } catch (err) { showError(id, err); }
             }}
             mascot={<Mascot pack={pack} state={active.status} size={56} />}
-            status={active.exited ? "Session ended" : mascotLabel(active.status)} />
+            status={active.exited ? "Stopped. Send a message to start again" : mascotLabel(active.status)} />
           </div>
         )}
         </>}

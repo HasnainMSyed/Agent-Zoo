@@ -1,25 +1,22 @@
 // Drives a live `codex app-server` over JSON-RPC on stdio (docs/PROTOCOLS.md).
 
-import { agentEnv } from "../env";
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { createInterface } from "node:readline";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { AgentEvent, PermissionOption } from "@shared/events";
 import type { AgentSession } from "./claude";
+import { RpcProcess, STARTUP_MS } from "./process";
 import { CODEX_ACCESS, CodexMapper, codexAccessFromConfig, codexLimits, codexMcpPanel, codexStatusSections } from "./codex-mapper";
 import { mergeCommands, type ModelOption } from "@shared/commands";
 
 type Json = Record<string, any>;
 
 export class CodexSession implements AgentSession {
-  private proc: ChildProcessWithoutNullStreams;
+  private proc: RpcProcess;
   private mapper = new CodexMapper();
-  private nextId = 1;
-  private calls = new Map<number, { resolve: (v: Json) => void; reject: (e: Error) => void }>();
   private ready: Promise<string>;
-  private stderr = "";
-  private closing = false;
+  private opened = false;
+  private turn: "none" | "starting" | "sent" = "none";
+  private stopping = false;
   private model: string | undefined;
   private effort: string | undefined;
   private access = "auto";            // the access preset in force (see CODEX_ACCESS)
@@ -28,52 +25,38 @@ export class CodexSession implements AgentSession {
   /** `resume`: a thread id to continue, "latest" for the newest thread in this folder, or nothing for a new thread. */
   /** `fork`: a thread to copy; the session continues in the copy (thread/fork). */
   constructor(private cwd: string, private emit: (e: AgentEvent) => void, private resume?: string, bin = "codex", private fork?: string) {
-    this.proc = spawn(bin, ["app-server"], { cwd, env: agentEnv(), stdio: ["pipe", "pipe", "pipe"] });
-    this.proc.on("error", (err) => this.emit({ kind: "error", message: `Couldn't start Codex: ${err.message}. Check that \`codex\` is on your PATH.` }));
-    this.proc.stderr.on("data", (d) => { this.stderr = (this.stderr + d).slice(-4000); });
-    this.proc.on("exit", (code) => {
-      if (this.closing) code = 0;
-      for (const c of this.calls.values()) c.reject(new Error("Codex stopped."));
-      if (code && this.stderr.trim()) this.emit({ kind: "error", message: this.stderr.trim() });
-      this.emit({ kind: "exited", code });
+    this.proc = new RpcProcess("Codex", bin, ["app-server"], cwd, false, {
+      message: (msg) => this.onMessage(msg),
+      exit: (code, error) => {
+        if (error) this.emit({ kind: "error", message: error });
+        this.emit({ kind: "exited", code });
+      },
     });
-    createInterface({ input: this.proc.stdout }).on("line", (line) => this.onLine(line));
     this.ready = this.handshake();
-    this.ready.catch((err) => this.emit({ kind: "error", message: `Codex didn't start a session: ${err.message}` }));
-  }
-
-  private onLine(line: string) {
-    if (!line.trim()) return;
-    let msg: Json;
-    try { msg = JSON.parse(line); } catch { return; }
-    if (msg.id !== undefined && !msg.method && ("result" in msg || "error" in msg)) {
-      const call = this.calls.get(msg.id);
-      this.calls.delete(msg.id);
-      if (msg.error) call?.reject(new Error(msg.error.message ?? "Codex request failed"));
-      else call?.resolve(msg.result ?? {});
-      return;
-    }
-    for (const e of this.mapper.feed(msg)) this.emit(e);
-    for (const id of this.mapper.unsupported.splice(0)) this.write({ id, error: { code: -32601, message: "Not supported by this client" } });
-  }
-
-  private write(obj: Json) {
-    if (this.proc.stdin.writable) this.proc.stdin.write(JSON.stringify(obj) + "\n");
-  }
-
-  private rpc(method: string, params: Json): Promise<Json> {
-    const id = this.nextId++;
-    return new Promise((resolve, reject) => {
-      this.calls.set(id, { resolve, reject });
-      this.write({ id, method, params });
+    this.ready.then(() => { this.opened = true; }, (err: Error) => {
+      // Half-open is worse than closed: stop it, so the next message starts it afresh.
+      if (!this.proc.proc.alive || this.proc.proc.closing) return;
+      this.emit({ kind: "error", message: `Codex didn't start a session: ${err.message}` });
+      this.proc.close();
     });
   }
+
+  private onMessage(msg: Json) {
+    for (const e of this.mapper.feed(msg)) {
+      if (e.kind === "turn.done") { this.turn = "none"; this.stopping = false; }
+      this.emit(e);
+    }
+    for (const id of this.mapper.unsupported.splice(0)) this.proc.write({ id, error: { code: -32601, message: "Not supported by this client" } });
+    if (this.stopping && this.mapper.turnId) this.interrupt(); // Stop was pressed before the turn had an id
+  }
+
+  private rpc(method: string, params: Json, timeoutMs?: number): Promise<Json> { return this.proc.call(method, params, timeoutMs); }
 
   private async handshake(): Promise<string> {
-    await this.rpc("initialize", { clientInfo: { name: "agent-zoo", title: "Agent Zoo", version: "0.1.0" }, capabilities: null });
-    this.write({ method: "initialized" });
+    await this.rpc("initialize", { clientInfo: { name: "agent-zoo", title: "Agent Zoo", version: "0.3.0" }, capabilities: null }, STARTUP_MS);
+    this.proc.write({ method: "initialized" });
     // The configured model can be one the account can't use, so start on the server's default.
-    const models = await this.rpc("model/list", {});
+    const models = await this.rpc("model/list", {}, STARTUP_MS);
     const list: Json[] = models.data ?? models.models ?? [];
     const visible = list.filter((m) => !m.hidden);
     const def = list.find((m) => m.isDefault);
@@ -98,13 +81,13 @@ export class CodexSession implements AgentSession {
     const withModel = model ? { model } : {};
     let threadId = this.resume ?? this.fork;
     if (threadId === "latest") {
-      const recent = await this.rpc("thread/list", { cwd: this.cwd, limit: 1 });
+      const recent = await this.rpc("thread/list", { cwd: this.cwd, limit: 1 }, STARTUP_MS);
       threadId = recent.data?.[0]?.id;
     }
     // thread/resume replays thread/started, so the UI learns the id and model either way.
     const res = threadId
-      ? await this.rpc(this.fork ? "thread/fork" : "thread/resume", { threadId, ...withModel })
-      : await this.rpc("thread/start", { cwd: this.cwd, ...withModel });
+      ? await this.rpc(this.fork ? "thread/fork" : "thread/resume", { threadId, ...withModel }, STARTUP_MS)
+      : await this.rpc("thread/start", { cwd: this.cwd, ...withModel }, STARTUP_MS);
     if (threadId && !this.mapper.threadId) {
       this.mapper.threadId = res.thread.id;
       this.emit({ kind: "session.started", agent: "codex", sessionId: res.thread.id, model: res.model ?? res.thread.model, cwd: this.cwd });
@@ -112,7 +95,7 @@ export class CodexSession implements AgentSession {
     if (threadId) {
       // Show the saved conversation, so Chat matches whatever happened in the Terminal view.
       try {
-        const turns = await this.rpc("thread/turns/list", { threadId: res.thread.id, itemsView: "full", sortDirection: "asc", limit: 500 });
+        const turns = await this.rpc("thread/turns/list", { threadId: res.thread.id, itemsView: "full", sortDirection: "asc", limit: 500 }, STARTUP_MS);
         this.emit({ kind: "history", events: this.mapper.history(turns.data ?? []) });
       } catch (err) {
         this.emit({ kind: "error", message: `Couldn't load the earlier conversation: ${(err as Error).message}` });
@@ -121,19 +104,31 @@ export class CodexSession implements AgentSession {
     return res.thread.id as string;
   }
 
+  private endTurn(error: string) { this.turn = "none"; this.stopping = false; this.emit({ kind: "turn.done", ok: false, error }); }
+
   send(text: string) {
-    this.emit({ kind: "user.message", id: randomUUID(), text });
+    const message: AgentEvent = { kind: "user.message", id: randomUUID(), text };
+    // A reopening conversation replaces the transcript when its history arrives, so the message waits for that.
+    const reopening = !this.opened && (this.resume !== undefined || this.fork !== undefined);
+    if (!reopening) this.emit(message);
     this.emit({ kind: "turn.started" });
-    this.ready
-      .then((threadId) => this.rpc("turn/start", {
-        threadId: this.mapper.threadId ?? threadId, input: [{ type: "text", text, text_elements: [] }],
-        ...(this.model ? { model: this.model } : {}), ...(this.effort ? { effort: this.effort } : {}),
-        ...(this.accessChanged ? CODEX_ACCESS[this.access] : {}),
-      }))
-      .catch((err) => {
-        this.emit({ kind: "error", message: err.message });
-        this.emit({ kind: "turn.done", ok: false, error: err.message });
-      });
+    this.turn = "starting";
+    void this.ready.then(async (threadId) => {
+      if (reopening) this.emit(message);
+      if (this.turn !== "starting") return; // stopped while it was still opening
+      this.turn = "sent";
+      if (reopening) this.emit({ kind: "turn.started" });
+      try {
+        await this.rpc("turn/start", {
+          threadId: this.mapper.threadId ?? threadId, input: [{ type: "text", text, text_elements: [] }],
+          ...(this.model ? { model: this.model } : {}), ...(this.effort ? { effort: this.effort } : {}),
+          ...(this.accessChanged ? CODEX_ACCESS[this.access] : {}),
+        });
+      } catch (err) {
+        if (this.proc.proc.alive) this.emit({ kind: "error", message: (err as Error).message });
+        this.endTurn((err as Error).message);
+      }
+    }, () => this.endTurn("Codex didn't start.")); // the reason was already shown
   }
 
   async prepareVoiceThread(): Promise<string> {
@@ -205,18 +200,18 @@ export class CodexSession implements AgentSession {
 
   respond(permissionId: string, decision: PermissionOption["id"]) {
     const res = this.mapper.permissionResponse(permissionId, decision);
-    if (res) this.write(res);
+    if (res) this.proc.write(res);
     this.emit({ kind: "permission.resolved", id: permissionId, decision });
   }
 
   interrupt() {
     const { threadId, turnId } = this.mapper;
+    if (this.turn === "starting") { this.endTurn("Stopped"); return; } // nothing was sent yet
+    this.stopping = this.turn === "sent" && !turnId;
     if (threadId && turnId) this.rpc("turn/interrupt", { threadId, turnId }).catch(() => {});
   }
 
   close() {
-    this.closing = true;
-    this.proc.stdin.end();
-    setTimeout(() => { if (this.proc.exitCode === null) this.proc.kill("SIGTERM"); }, 1500).unref();
+    this.proc.close(1500);
   }
 }

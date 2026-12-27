@@ -14,8 +14,9 @@ import { ReplaySession } from "./adapters/replay";
 import { CodexSession } from "./adapters/codex";
 import { CODEX_ACCESS } from "./adapters/codex-mapper";
 import { GrokSession } from "./adapters/grok";
+import { AGY, GeminiSession } from "./adapters/gemini";
 import { TerminalSession } from "./terminal";
-import { AGENT_QUERIES } from "@shared/commands";
+import { AGENT_QUERIES, type ModelOption } from "@shared/commands";
 
 export type View = "gui" | "terminal";
 
@@ -35,6 +36,9 @@ interface Entry {
   hadTurn: boolean;
   usedTerminal: boolean;
   running: boolean;
+  exited: boolean; // the agent's process ended; the next message starts it again on the same conversation
+  stopTimer?: NodeJS.Timeout;
+  models?: ModelOption[]; // what the agent offers (Gemini: needed to name a model for its Terminal view)
   model?: string;  // chosen in the picker; Claude and Grok apply it by restarting on the same conversation
   effort?: string;
   permissionMode?: string; // Claude's, kept so a restart or the Terminal view keeps the same mode
@@ -47,6 +51,10 @@ interface Entry {
 const claudeFile = (cwd: string, id: string) => join(homedir(), ".claude", "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${id}.jsonl`);
 const claudeHasHistory = (cwd: string, id: string) => existsSync(claudeFile(cwd, id));
 
+const NAMES: Record<AgentId, string> = { claude: "Claude Code", codex: "Codex", grok: "Grok", gemini: "Gemini" };
+/** How long an agent gets to stop by itself after Stop is pressed. */
+const STOP_MS = 15_000;
+
 export class SessionManager {
   private sessions = new Map<string, Entry>();
 
@@ -58,8 +66,8 @@ export class SessionManager {
     if (cloud !== undefined && (agent !== "claude" || !/^[\w:/.?=&%-]{4,300}$/.test(cloud))) throw new Error("That doesn't look like a cloud session link or ID.");
     const info: SessionInfo = { id: randomUUID(), agent, cwd, title: cloud ? "Cloud session" : basename(cwd), cloud };
     const entry: Entry = {
-      info, view: "gui", gen: 0, hadTurn: Boolean(resumeId), usedTerminal: false, running: false,
-      // A copy gets its own id: Claude's is chosen here; Codex's arrives when the copy is made.
+      info, view: "gui", gen: 0, hadTurn: Boolean(resumeId), usedTerminal: false, running: false, exited: false,
+      // A copy gets its own id: Claude's is chosen here; Codex's and Gemini's arrive when the copy is made.
       nativeId: fork ? (agent === "claude" ? randomUUID() : undefined) : resumeId ?? (agent === "claude" ? randomUUID() : undefined),
       forkFrom: fork ? resumeId : undefined,
       permissionMode: agent === "claude" && permissionMode && permissionMode !== "default" ? permissionMode : undefined,
@@ -74,19 +82,58 @@ export class SessionManager {
   private emitFor(entry: Entry) {
     const gen = entry.gen;
     return (e: AgentEvent) => {
-      if (gen !== entry.gen) return;
+      if (gen !== entry.gen || entry.exited) return;
       if (e.kind === "session.started" && entry.info.agent !== "claude") entry.nativeId = e.sessionId;
       if (e.kind === "user.message") entry.hadTurn = true;
       if (e.kind === "limits") this.sink.limits(e.limits);
       if (e.kind === "mode") entry.permissionMode = e.mode;
+      if (e.kind === "models" && entry.info.agent === "gemini") {
+        if (e.models.length) entry.models = e.models;
+        entry.model = e.current ?? entry.model;
+        entry.effort = e.effort ?? entry.effort;
+      }
       if (e.kind === "turn.started") entry.running = true;
-      if (e.kind === "turn.done" || e.kind === "exited") entry.running = false;
+      if (e.kind === "exited") { this.ended(entry, e.code); return; }
+      if (e.kind === "turn.done") { entry.running = false; clearTimeout(entry.stopTimer); entry.stopTimer = undefined; }
       this.sink.event(entry.info.id, e);
     };
   }
 
+  /** The agent's process is gone. Whatever was running ends with it, so nothing is left spinning. */
+  private ended(entry: Entry, code: number | null) {
+    clearTimeout(entry.stopTimer);
+    entry.stopTimer = undefined;
+    if (entry.running) this.sink.event(entry.info.id, { kind: "turn.done", ok: false, error: code ? `${NAMES[entry.info.agent]} stopped unexpectedly` : "Stopped" });
+    entry.running = false;
+    entry.exited = true;
+    this.sink.event(entry.info.id, { kind: "exited", code });
+  }
+
+  /** Starts an ended session again, continuing the same conversation. */
+  private restart(entry: Entry) {
+    entry.gen++;
+    this.sink.event(entry.info.id, { kind: "view", view: "gui" });
+    this.startGui(entry);
+  }
+
+  /** Stops the turn; an agent that doesn't react is closed, and reopens with the next message. */
+  private interrupt(entry: Entry) {
+    entry.agent?.interrupt();
+    if (!entry.running || entry.stopTimer) return;
+    const gen = entry.gen;
+    entry.stopTimer = setTimeout(() => {
+      entry.stopTimer = undefined;
+      if (gen !== entry.gen || !entry.running) return;
+      const name = NAMES[entry.info.agent];
+      entry.agent?.close();
+      this.sink.event(entry.info.id, { kind: "notice", text: `${name} didn't stop in time, so it was closed. Your next message starts it again where the conversation left off.` });
+      this.ended(entry, 0);
+    }, STOP_MS);
+  }
+
   private startGui(entry: Entry) {
     const { agent, cwd } = entry.info;
+    entry.exited = false;
     const emit = this.emitFor(entry);
     const replay = process.env.AGENTS_GUI_REPLAY;
     if (replay) { entry.agent = new ReplaySession(replay, agent, emit); return; }
@@ -104,10 +151,14 @@ export class SessionManager {
       entry.agent = new ClaudeSession(cwd, emit, { sessionId: entry.nativeId!, resume, forkFrom, model, effort, permissionMode: entry.permissionMode });
       return;
     }
-    // Codex and Grok: continue the known conversation, or the newest one if it began in the terminal.
+    // Codex, Grok and Gemini: continue the known conversation, or the newest one if it began in the terminal.
     const resume = entry.nativeId && entry.hadTurn ? entry.nativeId : entry.usedTerminal ? "latest" : undefined;
-    // A Codex copy is made once (thread/fork); after that it has its own id and resumes like any other.
-    const fork = agent === "codex" && !entry.nativeId && entry.forkFrom ? entry.forkFrom : undefined;
+    // A copy is made once; after that it has its own id and resumes like any other.
+    const fork = !entry.nativeId && entry.forkFrom ? entry.forkFrom : undefined;
+    if (agent === "gemini") {
+      entry.agent = new GeminiSession(cwd, emit, fork ?? resume, { model, effort, mode: entry.permissionMode, fork: Boolean(fork) });
+      return;
+    }
     entry.agent = agent === "codex" ? new CodexSession(cwd, emit, fork ? undefined : resume, "codex", fork) : new GrokSession(cwd, emit, resume, { model, effort });
     if (agent === "codex" && (model || effort)) entry.agent.setModel?.(model, effort);
     if (entry.agent instanceof CodexSession && entry.codexAccessOverride) {
@@ -119,7 +170,8 @@ export class SessionManager {
   private setModel(entry: Entry, model?: string, effort?: string) {
     if (model) entry.model = model;
     if (effort) entry.effort = effort;
-    // Codex takes model and effort with each turn; the others restart on the same conversation.
+    if (entry.exited) { this.restart(entry); return; } // starting again applies the new choice
+    // Codex and Gemini change model in place; the others restart on the same conversation.
     if (entry.agent?.setModel) { entry.agent.setModel(model, effort); return; }
     if (entry.running) throw new Error("Wait for the agent to finish, or stop it, before changing the model.");
     entry.gen++;
@@ -154,6 +206,16 @@ export class SessionManager {
       // --no-daemon: the terminal must own the conversation and release it on exit; the shared
       // background server would keep holding it and block the Chat view from resuming.
       return ["codex", known ? ["resume", "--no-daemon", ...flags, id] : ["--no-daemon", ...flags]];
+    }
+    if (agent === "gemini") {
+      // Its command line names a model together with its thinking level.
+      const levels = entry.models?.find((m) => m.id === model)?.efforts ?? [];
+      const slug = model && effort && levels.includes(effort) ? `${model}-${effort}` : model;
+      const flags = [
+        ...(slug ? ["--model", slug] : []),
+        ...(entry.permissionMode && entry.permissionMode !== "default" ? ["--mode", entry.permissionMode] : []),
+      ];
+      return [AGY, known ? [...flags, "--conversation", id] : flags];
     }
     const flags = [...(model ? ["-m", model] : []), ...(effort ? ["--reasoning-effort", effort] : [])];
     return ["grok", known ? [...flags, "--resume", id] : flags];
@@ -195,6 +257,8 @@ export class SessionManager {
     if (entry.info.cloud && view === "gui") throw new Error("Cloud sessions open in the Terminal view only.");
     if (process.env.AGENTS_GUI_REPLAY) throw new Error("The Terminal view isn't available while replaying a recording.");
     entry.gen++;
+    clearTimeout(entry.stopTimer);
+    entry.stopTimer = undefined;
     entry.view = view;
     this.sink.event(id, { kind: "view", view });
 
@@ -270,9 +334,10 @@ export class SessionManager {
     const s = this.sessions.get(id);
     if (!s) throw new Error("That session has ended. Start a new one.");
     if (!s.agent) throw new Error("This session is in the Terminal view. Switch back to send from here.");
+    if (s.exited && (cmd.kind === "send" || cmd.kind === "slash")) this.restart(s);
     if (cmd.kind === "send") s.agent.send(cmd.text);
     else if (cmd.kind === "permission") s.agent.respond(cmd.id, cmd.decision);
-    else if (cmd.kind === "interrupt") s.agent.interrupt();
+    else if (cmd.kind === "interrupt") this.interrupt(s);
     else if (cmd.kind === "slash") s.agent.slash(cmd.name, cmd.args);
     else if (cmd.kind === "setModel") this.setModel(s, cmd.model, cmd.effort);
   }
@@ -305,6 +370,7 @@ export class SessionManager {
     const s = this.sessions.get(id);
     if (!s) return;
     s.gen++;
+    clearTimeout(s.stopTimer);
     s.agent?.close();
     s.term?.close();
     for (const shell of this.shells.get(id) ?? []) this.closeUtility(shell);

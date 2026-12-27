@@ -95,7 +95,7 @@ async function readUsage(dataDir: string): Promise<Limits | null> {
 /** Deletes the empty sessions Grok recorded for these hidden runs (only untitled ones in our private folder). */
 async function removeOwnSessions(cwd: string) {
   const ids: string[] = [];
-  await rpcSession("grok", ["agent", "stdio"], true, async (rpc) => {
+  await rpcSession("Grok", "grok", ["agent", "stdio"], true, async (rpc) => {
     await rpc("initialize", { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } });
     const res = await rpc("session/list", {});
     const norm = (p: unknown) => String(p ?? "").replace(/\/+$/, "");

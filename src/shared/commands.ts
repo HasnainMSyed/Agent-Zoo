@@ -20,10 +20,24 @@ export const CLAUDE_PANELS: Record<"mcp" | "status" | "context", string> = {
 /** Requests a panel may send to each agent; anything else is refused. Codex answers the same names. */
 export const CLAUDE_QUERIES = ["mcp_status", "mcp_toggle", "mcp_reconnect", "get_status", "get_context_usage", "get_usage", "set_permission_mode"] as const;
 export type ClaudeQuery = (typeof CLAUDE_QUERIES)[number];
-export const AGENT_QUERIES: Record<"claude" | "codex" | "grok", readonly string[]> = {
+export const AGENT_QUERIES: Record<"claude" | "codex" | "grok" | "gemini", readonly string[]> = {
   claude: CLAUDE_QUERIES,
   codex: ["mcp_status", "mcp_reconnect", "get_status", "set_permission_mode"],
   grok: [],
+  gemini: ["set_permission_mode"],
+};
+
+/** Antigravity's own modes, as `agy --mode` and its protocol name them. */
+export const GEMINI_MODES: { id: string; label: string; description: string }[] = [
+  { id: "default", label: "Ask before commands", description: "Asks before running commands; edits files in this folder without asking, unless your Antigravity permissions say otherwise" },
+  { id: "accept-edits", label: "Accept edits", description: "Never asks before editing files in this folder; still asks before commands" },
+  { id: "plan", label: "Plan", description: "Plans carefully before doing the work" },
+  { id: "auto", label: "Auto", description: "Approves edits and safe commands; asks before anything that can't be undone" },
+];
+
+/** Panels the app draws for Gemini's menu commands (approvals opens the approval mode picker). */
+export const GEMINI_PANELS: Record<string, { kind: PanelKind; description: string }> = {
+  approvals: { kind: "mode", description: "Choose what Gemini may do without asking" },
 };
 
 /** Codex's access presets, as its /approvals menu offers them. */
@@ -54,7 +68,7 @@ export interface SlashCommand { name: string; description: string; hint?: string
 
 /** Plan usage and billing for one agent, as last reported by that agent. */
 export interface UsageLimits {
-  agent: "claude" | "codex" | "grok";
+  agent: "claude" | "codex" | "grok" | "gemini";
   plan?: string;                 // e.g. "Claude Pro", "ChatGPT Plus"
   billing?: "subscription" | "api_key" | "other";
   keySource?: string;            // where an API key comes from (never the key itself)
@@ -68,7 +82,7 @@ export interface AccountInfo { installed: boolean; version?: string; signedIn?: 
 
 /** A conversation saved by an agent, for the home screen and sidebar. */
 export interface PastSession {
-  agent: "claude" | "codex" | "grok"; id: string; cwd: string; title: string; updatedAt: number;
+  agent: "claude" | "codex" | "grok" | "gemini"; id: string; cwd: string; title: string; updatedAt: number;
   /** Claude only: running somewhere else right now (a terminal, an editor), from Claude's own record of running sessions. */
   liveElsewhere?: boolean;
   /** Claude only: what the copy running elsewhere is doing ("busy", "idle" or "waiting" for an answer). */
@@ -80,7 +94,7 @@ export interface PastSession {
 export interface ModelOption { id: string; label: string; description?: string; efforts?: string[] }
 
 /** Menu-style commands that only their terminal interface can show. */
-export const TERMINAL_ONLY: Record<"claude" | "codex" | "grok", [string, string][]> = {
+export const TERMINAL_ONLY: Record<"claude" | "codex" | "grok" | "gemini", [string, string][]> = {
   claude: [
     ["plugin", "Browse, install and manage plugins"],
     ["permissions", "View and edit tool permission rules"],
@@ -110,6 +124,22 @@ export const TERMINAL_ONLY: Record<"claude" | "codex" | "grok", [string, string]
     ["resume", "Pick an earlier session to resume"],
     ["help", "Show all commands and shortcuts"],
   ],
+  gemini: [
+    ["mcp", "Manage MCP servers"],
+    ["permissions", "Manage tool permissions"],
+    ["agents", "Inspect subagents and list custom agents"],
+    ["hooks", "Manage hooks for tool events"],
+    ["tasks", "View background tasks"],
+    ["artifact", "View and review artifacts"],
+    ["btw", "Ask a side question without interrupting the current task"],
+    ["rewind", "Go back to an earlier message"],
+    ["rename", "Rename this conversation"],
+    ["resume", "Pick an earlier conversation to resume"],
+    ["usage", "View model quota usage"],
+    ["settings", "Open Antigravity's settings"],
+    ["logout", "Sign out"],
+    ["help", "Show all commands and shortcuts"],
+  ],
 };
 
 /** Commands the app always offers as pickers, whatever the agent reports. */
@@ -119,7 +149,7 @@ export const PICKERS: SlashCommand[] = [
 ];
 
 /** Merges an agent's own commands with the pickers and the terminal-only list, without duplicates. */
-export function mergeCommands(agent: "claude" | "codex" | "grok", own: SlashCommand[], terminalNames: string[] = []): SlashCommand[] {
+export function mergeCommands(agent: "claude" | "codex" | "grok" | "gemini", own: SlashCommand[], terminalNames: string[] = []): SlashCommand[] {
   const out = new Map<string, SlashCommand>();
   for (const p of PICKERS) out.set(p.name, p);
   if (agent === "claude") {
@@ -127,6 +157,9 @@ export function mergeCommands(agent: "claude" | "codex" | "grok", own: SlashComm
   }
   if (agent === "codex") {
     for (const [name, p] of Object.entries(CODEX_PANELS)) out.set(name, { name, description: p.description, run: "panel" });
+  }
+  if (agent === "gemini") {
+    for (const [name, p] of Object.entries(GEMINI_PANELS)) out.set(name, { name, description: p.description, run: "panel" });
   }
   for (const c of own) if (!out.has(c.name)) out.set(c.name, terminalNames.includes(c.name) ? { ...c, run: "terminal" } : c);
   for (const [name, description] of TERMINAL_ONLY[agent]) if (!out.has(name)) out.set(name, { name, description, run: "terminal" });

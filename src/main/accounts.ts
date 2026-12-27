@@ -9,6 +9,7 @@ import { join } from "node:path";
 import type { AgentId } from "@shared/events";
 import type { AccountInfo } from "@shared/commands";
 import { agentEnv } from "./env";
+import { AGY, geminiUsage } from "./adapters/gemini";
 
 function run(cmd: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -19,7 +20,7 @@ function run(cmd: string, args: string[]): Promise<string> {
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const version = (cmd: string) => run(cmd, ["--version"]).then((v) => v.trim().split("\n")[0]!.replace(/^(codex-cli|grok)\s+/, "").replace(/\s*\(.*\)$/, "")).catch(() => undefined);
+const version = (cmd: string) => run(cmd, ["--version"]).then((v) => v.trim().split("\n")[0]!.replace(/^(codex-cli|grok|agy|antigravity)\s+/i, "").replace(/\s*\(.*\)$/, "")).catch(() => undefined);
 
 async function claude(): Promise<AccountInfo> {
   const v = await version("claude");
@@ -53,9 +54,17 @@ async function grok(): Promise<AccountInfo> {
   } catch { return { installed: true, version: v, signedIn: false }; }
 }
 
+/** Gemini runs through Google's Antigravity CLI; being able to read its plan limits means it's signed in. */
+async function gemini(): Promise<AccountInfo> {
+  const v = await version(AGY);
+  if (!v) return { installed: false };
+  const usage = await geminiUsage();
+  return { installed: true, version: v, signedIn: usage?.signedIn, method: usage?.signedIn ? "Google account, through Antigravity" : undefined };
+}
+
 export async function accounts(): Promise<Record<AgentId, AccountInfo>> {
-  const [c, x, g] = await Promise.all([claude(), codex(), grok()]);
-  return { claude: c, codex: x, grok: g };
+  const [c, x, g, m] = await Promise.all([claude(), codex(), grok(), gemini()]);
+  return { claude: c, codex: x, grok: g, gemini: m };
 }
 
 /** The only commands the Settings page may run in its small terminal. */
@@ -63,4 +72,5 @@ export const ACCOUNT_COMMANDS: Record<AgentId, Record<"login" | "logout", string
   claude: { login: ["claude", "auth", "login"], logout: ["claude", "auth", "logout"] },
   codex: { login: ["codex", "login"], logout: ["codex", "logout"] },
   grok: { login: ["grok", "login"], logout: ["grok", "logout"] },
+  gemini: { login: [AGY, "login"], logout: [AGY, "logout"] },
 };

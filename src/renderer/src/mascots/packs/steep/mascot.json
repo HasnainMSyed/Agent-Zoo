@@ -1,0 +1,7 @@
+{
+  "id": "steep",
+  "name": "Steep",
+  "agent": "claude",
+  "description": "A little clay teapot. Its steam puffs faster while a tool runs.",
+  "version": 1
+}

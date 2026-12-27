@@ -10,6 +10,7 @@ import { claudeUsageOnce } from "./adapters/claude";
 import { claudeUsageLimits } from "./adapters/claude-mapper";
 import { accounts, ACCOUNT_COMMANDS } from "./accounts";
 import { grokUsage } from "./grok-usage";
+import { geminiUsage } from "./adapters/gemini";
 import { MascotStore } from "./mascots";
 import { userInfo } from "node:os";
 import { loadShellPath } from "./env";
@@ -124,6 +125,8 @@ ipcMain.handle("mascots:import", async () => {
   const source = r.canceled ? undefined : r.filePaths[0];
   return source && mascots ? mascots.import(source) : null;
 });
+/** Gemini's plan limits, from Antigravity's own usage command. */
+const readGemini = () => geminiUsage().then((r) => { if (r?.limits) usage?.update(r.limits); });
 // Refresh buttons: re-read plan limits for one agent, or all. No messages are sent.
 ipcMain.handle("usage:refresh", async (_e, agent?: AgentId) => {
   const apply = (evs: AgentEvent[]) => evs.forEach((e) => { if (e.kind === "limits") usage?.update(e.limits); });
@@ -133,6 +136,7 @@ ipcMain.handle("usage:refresh", async (_e, agent?: AgentId) => {
   }
   if (!agent || agent === "codex") jobs.push(codexLimitsNow(apply).catch(() => {}));
   if (!agent || agent === "grok") jobs.push(grokUsage(app.getPath("userData")).then((l) => { if (l) usage?.update(l); }).catch(() => {}));
+  if (!agent || agent === "gemini") jobs.push(readGemini());
   await Promise.all(jobs);
   return usage?.all() ?? {};
 });
@@ -214,8 +218,8 @@ ipcMain.handle("app:info", () => ({
   cwd: process.env.AGENTS_GUI_CWD || process.cwd(),
   // Screenshot runs start themselves: a replay's agent comes from the fixture's name, or AGENTS_GUI_AUTOSTART names one.
   autoStart: process.env.AGENTS_GUI_SCREENSHOT
-    ? (process.env.AGENTS_GUI_AUTOSTART as "claude" | "codex" | "grok" | undefined)
-      ?? (process.env.AGENTS_GUI_REPLAY ? (["codex", "grok", "claude"] as const).find((a) => process.env.AGENTS_GUI_REPLAY!.includes(a)) ?? "claude" : null)
+    ? (process.env.AGENTS_GUI_AUTOSTART as AgentId | undefined)
+      ?? (process.env.AGENTS_GUI_REPLAY ? (["codex", "grok", "gemini", "claude"] as const).find((a) => process.env.AGENTS_GUI_REPLAY!.includes(a)) ?? "claude" : null)
     : null,
   autoView: process.env.AGENTS_GUI_SCREENSHOT && process.env.AGENTS_GUI_AUTOVIEW === "terminal" ? "terminal" : null,
   autoPrompt: process.env.AGENTS_GUI_SCREENSHOT ? process.env.AGENTS_GUI_AUTOPROMPT ?? null : null,
@@ -245,6 +249,8 @@ app.whenReady().then(async () => {
     const readGrok = () => grokUsage(app.getPath("userData")).then((l) => { if (l) usage?.update(l); }).catch(() => {});
     setTimeout(readGrok, 4000);
     setInterval(readGrok, 15 * 60_000).unref();
+    setTimeout(readGemini, 5000);
+    setInterval(readGemini, 15 * 60_000).unref();
   }
 });
 app.on("window-all-closed", () => { manager.closeAll(); app.quit(); });

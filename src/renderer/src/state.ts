@@ -10,7 +10,7 @@ export type Item =
   | { type: "assistant"; id: string; text: string; streaming: boolean }
   | { type: "thinking"; id: string; text: string; streaming: boolean }
   | { type: "tool"; id: string; tool: ToolKind; name: string; title: string; input: Record<string, unknown>; result?: ToolResult; ok?: boolean; children: Item[]; approval?: PermissionOption["id"]; live?: string }
-  | { type: "permission"; id: string; toolId?: string; tool: ToolKind; name: string; title: string; reason?: string; input: Record<string, unknown>; options: PermissionOption[]; decision?: PermissionOption["id"]; diff?: DiffHunk[] }
+  | { type: "permission"; id: string; toolId?: string; tool: ToolKind; name: string; title: string; reason?: string; input: Record<string, unknown>; options: PermissionOption[]; decision?: PermissionOption["id"]; diff?: DiffHunk[]; question?: boolean }
   | { type: "turn"; id: string; ok: boolean; durationMs?: number; error?: string }
   | { type: "error"; id: string; message: string }
   | { type: "notice"; id: string; text: string };
@@ -60,6 +60,17 @@ function find(items: Item[], id: string): Item | undefined {
 
 let turnSeq = 0;
 
+/** A turn that ended without finishing (stopped, failed, or the agent quit) leaves nothing running or waiting for an answer. */
+function settleOpen(items: Item[]) {
+  for (const it of items) {
+    if (it.type === "permission" && !it.decision) it.decision = "deny";
+    if ((it.type === "assistant" || it.type === "thinking") && it.streaming) it.streaming = false;
+    if (it.type !== "tool") continue;
+    if (it.ok === undefined) { it.ok = false; it.result ??= { kind: "text", text: it.live || "Stopped before it finished." }; }
+    settleOpen(it.children);
+  }
+}
+
 /** Mutates the session's item list in place and returns a new top-level object so React re-renders. */
 export function apply(s: Session, e: AgentEvent): Session {
   const items = s.items;
@@ -102,7 +113,7 @@ export function apply(s: Session, e: AgentEvent): Session {
       return { ...s, items };
     }
     case "permission.request":
-      items.push({ type: "permission", id: e.id, toolId: e.toolId, tool: e.tool, name: e.name, title: e.title, reason: e.reason, input: e.input, options: e.options, diff: e.diff });
+      items.push({ type: "permission", id: e.id, toolId: e.toolId, tool: e.tool, name: e.name, title: e.title, reason: e.reason, input: e.input, options: e.options, diff: e.diff, question: e.question });
       return { ...s, items, status: "waiting" };
     case "permission.resolved": {
       const p = find(items, e.id);
@@ -110,7 +121,7 @@ export function apply(s: Session, e: AgentEvent): Session {
         p.decision = e.decision;
         // Once answered, the decision becomes a badge on its tool card instead of a separate line.
         const tool = p.toolId ? find(items, p.toolId) : undefined;
-        if (tool?.type === "tool") {
+        if (tool?.type === "tool" && !p.question) {
           tool.approval = e.decision;
           const at = items.indexOf(p);
           if (at >= 0) items.splice(at, 1);
@@ -123,12 +134,14 @@ export function apply(s: Session, e: AgentEvent): Session {
     case "hook": return e.phase === "started" ? { ...s, hooks: s.hooks + 1 } : s;
     case "usage": return { ...s, usage: e };
     case "turn.done":
+      if (!e.ok) settleOpen(items);
       items.push({ type: "turn", id: `turn-${++turnSeq}`, ok: e.ok, durationMs: e.durationMs, error: e.error });
       return { ...s, items, running: false, status: e.ok ? "done" : "error" };
     case "error":
       items.push({ type: "error", id: `err-${++turnSeq}`, message: e.message });
       return { ...s, items, status: "error" };
     case "exited":
+      settleOpen(items);
       return { ...s, exited: true, running: false, status: e.code ? "error" : s.status };
     case "view":
       // A fresh process takes over in either direction, so the old one's end state is cleared.

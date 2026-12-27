@@ -1,9 +1,9 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MascotStore } from "../src/main/mascots";
-import { sanitizeSvg } from "../src/renderer/src/mascots";
+import { defaultMascot, sanitizeSvg } from "../src/renderer/src/mascots";
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><g class="body"><circle cx="60" cy="60" r="30"/></g></svg>';
 
@@ -32,5 +32,24 @@ describe("user mascot packs", () => {
     expect(clean).not.toMatch(/script|onload|x\.test/);
     expect(clean).toContain('xlink:href="#ok"');
     expect(clean).toContain('href="data:image/png;base64,AA"');
+  });
+
+  it("gives every agent two mascots, each with a face for every state", () => {
+    const dir = "src/renderer/src/mascots/packs";
+    const perAgent: Record<string, string[]> = {};
+    for (const id of readdirSync(dir)) {
+      const meta = JSON.parse(readFileSync(`${dir}/${id}/mascot.json`, "utf8"));
+      const svg = readFileSync(`${dir}/${id}/mascot.svg`, "utf8");
+      expect(meta.id).toBe(id);
+      (perAgent[meta.agent] ??= []).push(id);
+      expect(sanitizeSvg(svg), id).toBe(svg); // nothing the app would strip
+      for (const hook of ['viewBox="0 0 120 120"', 'class="body"', 'class="eyes"', 'class="e-open"', 'class="e-happy"', 'class="e-x"']) expect(svg, id).toContain(hook);
+      // Gradients are looked up page-wide, so a pack's ids must be its own.
+      for (const [, ref] of svg.matchAll(/ id="([^"]+)"/g)) expect(ref!.startsWith(`${id}-`), `${id}: ${ref}`).toBe(true);
+    }
+    for (const agent of ["claude", "codex", "grok", "gemini"] as const) {
+      expect(perAgent[agent]?.length, agent).toBeGreaterThanOrEqual(2);
+      expect(perAgent[agent]).toContain(defaultMascot[agent]);
+    }
   });
 });

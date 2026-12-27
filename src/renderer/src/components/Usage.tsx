@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { UsageLimits } from "@shared/commands";
 
-export const AGENT_NAMES = { claude: "Claude Code", codex: "Codex", grok: "Grok" } as const;
+export const AGENT_NAMES = { claude: "Claude Code", codex: "Codex", grok: "Grok", gemini: "Gemini" } as const;
 
 export function timeAgo(ms: number): string {
   const s = Math.max(0, (Date.now() - ms) / 1000);

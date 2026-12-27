@@ -11,7 +11,7 @@ const ICONS: Record<ToolKind, string> = {
   mcp: "M7 3v4M13 3v4M5 7h10v3a5 5 0 0 1-10 0zM10 15v3", other: "M10 4v12M4 10h12",
 };
 
-const APPROVAL_LABEL = { allow: "You allowed", allow_always: "Always allowed", deny: "You denied" } as const;
+const APPROVAL_LABEL: Record<string, string> = { allow: "You allowed", allow_always: "Always allowed", deny: "You denied" };
 
 export function Icon({ kind }: { kind: ToolKind }) {
   return <svg className="icon" viewBox="0 0 20 20" aria-hidden="true"><path d={ICONS[kind]} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
@@ -120,7 +120,7 @@ export function ToolCard({ item, renderChildren }: { item: ToolItem; renderChild
         <Icon kind={tool} />
         <span className="tool-title">{title}</span>
         {meta && <span className="tool-meta">{meta}</span>}
-        {item.approval && <span className={`approval-badge ${item.approval === "deny" ? "denied" : ""}`}>{APPROVAL_LABEL[item.approval]}</span>}
+        {item.approval && <span className={`approval-badge ${item.approval === "deny" ? "denied" : ""}`}>{APPROVAL_LABEL[item.approval] ?? "You answered"}</span>}
         <Status ok={ok} />
         {body && <svg className={`chev ${isOpen ? "open" : ""}`} viewBox="0 0 20 20" aria-hidden="true"><path d="M7 8l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>}
       </button>

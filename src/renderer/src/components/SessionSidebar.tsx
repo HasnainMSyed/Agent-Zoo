@@ -13,7 +13,7 @@ import { TerminalView, clearTerminalBuffer } from "./TerminalView";
 
 const PER_FOLDER = 5;
 const CLOUD_KEY = "cloud:codex";
-const AGENTS: AgentId[] = ["claude", "codex", "grok"];
+const AGENTS: AgentId[] = ["claude", "codex", "grok", "gemini"];
 
 interface Folder { key: string; name: string; path: string; open: Session[]; past: PastSession[]; latest: number }
 
@@ -205,7 +205,7 @@ export function SessionBrowser({ sessions, past, activeId, expanded, setExpanded
   };
 
   const counts = useMemo(() => {
-    const c: Record<"all" | AgentId, number> = { all: 0, claude: 0, codex: 0, grok: 0 };
+    const c: Record<"all" | AgentId, number> = { all: 0, claude: 0, codex: 0, grok: 0, gemini: 0 };
     for (const p of past) if (!sessions.some((s) => sameConversation(s, p))) { c.all++; c[p.agent]++; }
     for (const s of sessions) { c.all++; c[s.info.agent]++; }
     return c;

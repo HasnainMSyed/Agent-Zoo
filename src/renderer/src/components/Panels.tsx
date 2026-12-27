@@ -3,7 +3,7 @@
 // Claude process through its control protocol, so the panels show exactly what Claude sees.
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { CODEX_MODES, PERMISSION_MODES, type PanelKind } from "@shared/commands";
+import { CODEX_MODES, GEMINI_MODES, PERMISSION_MODES, type PanelKind } from "@shared/commands";
 import type { AgentId } from "@shared/events";
 
 type Json = Record<string, any>;
@@ -14,7 +14,7 @@ const REQUEST: Record<Exclude<PanelKind, "mode">, string> = { mcp: "mcp_status",
 const cleanError = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 const fmt = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n));
 
-const modesFor = (agent: AgentId) => (agent === "codex" ? CODEX_MODES : PERMISSION_MODES);
+const modesFor = (agent: AgentId) => (agent === "codex" ? CODEX_MODES : agent === "gemini" ? GEMINI_MODES : PERMISSION_MODES);
 export const modeLabel = (mode: string | undefined, agent: AgentId = "claude") =>
   modesFor(agent).find((m) => m.id === mode)?.label ?? (mode === "manual" ? "Ask before edits" : mode);
 
@@ -53,7 +53,7 @@ export function CommandPanel({ kind, sessionId, mode, onClose, onTerminal, agent
     <div className={`picker panel panel-${kind}`} role="dialog" aria-label={TITLES[kind]}
       onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
       <div className="picker-head">
-        <strong>{kind === "mode" && agent === "codex" ? "Approvals" : TITLES[kind]}</strong>
+        <strong>{kind === "mode" && (agent === "codex" || agent === "gemini") ? "Approvals" : TITLES[kind]}</strong>
         <span className="panel-actions">
           {kind !== "mode" && <button onClick={load} aria-label="Refresh" title="Refresh">↻</button>}
           <button onClick={onClose} aria-label="Close">×</button>
@@ -71,7 +71,7 @@ function ModeList({ agent, mode, busy, onPick }: { agent: AgentId; mode?: string
     <div className="picker-list" role="listbox" aria-label="Permission modes">
       {agent === "codex" && <p className="muted small">Applies from your next message.</p>}
       {modesFor(agent).map((m) => (
-        <button key={m.id} role="option" aria-selected={m.id === current} className={`picker-row ${m.id === "bypassPermissions" || m.id === "full" ? "danger" : ""}`}
+        <button key={m.id} role="option" aria-selected={m.id === current} className={`picker-row ${m.id === "bypassPermissions" || m.id === "full" || m.id === "yolo" ? "danger" : ""}`}
           disabled={busy !== null} onClick={() => onPick(m.id)}>
           <span>{m.label}{busy === m.id ? " …" : ""}</span><small>{m.description}</small>
         </button>

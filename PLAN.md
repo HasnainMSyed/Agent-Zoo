@@ -127,6 +127,20 @@ Typing `/` in the input box must offer each agent's own commands, and running on
 
 Adapters are tested by replaying the fixtures, so renderer tests never touch the network or spend tokens.
 
+### Agents working together (picked 2026-12-26)
+Built in steps, each playtested before the next. Ideas come from Orca (its mail) and T3 Code (delegation).
+
+1. **Solid foundation** ✅ 2026-12-26: Gemini through Antigravity (`agy`), shared process and ACP layers, sessions that recover from a crash, a second mascot for every agent.
+2. **Mail:** send, ask and wait for an answer, mail waits its turn, Mailroom panel, letters in the chat, write as yourself, survives a restart, group mail, urgent mail, wakes sleeping sessions, mascots deliver it.
+3. **Helpers:** start a helper, clear finish reports, `@codex` in the message box, helpers under their parent, follow-ups, "Get a second opinion", several at once, a separate copy of the code, task board.
+4. **Conversation:** switch agent mid-conversation, side chat, queue messages.
+5. **Control:** helpers can't outrank their parent, Stop stops everyone, loop guard, "Needs you" list, check plan limits first.
+6. **Beyond:** terminal agents can join, scheduled work, workflows, phone and other computers.
+
+Rules: an agent may ask for a helper whenever it likes, but the user approves each one. Only sessions in the same project folder can write to each other. Mail is delivered by itself and readable in the Mailroom; a setting shows each letter to the user first instead. Not planned: compare mode.
+
+Also wanted: a website with one-click downloads (.deb, AppImage, Windows, macOS if doable).
+
 ## 7. Risks
 
 - **Protocol drift:** all three CLIs ship often, and Codex's app-server is marked experimental. Keep adapters thin, pin versions in fixtures, and fall back to the PTY tab when parsing fails.

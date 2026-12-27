@@ -5,7 +5,7 @@ import { packFor } from "../mascots";
 import { Mascot } from "./Mascot";
 import { AGENT_NAMES, LimitBars, RefreshUsage, timeAgo } from "./Usage";
 
-const AGENTS: AgentId[] = ["claude", "codex", "grok"];
+const AGENTS: AgentId[] = ["claude", "codex", "grok", "gemini"];
 
 function greeting() {
   const h = new Date().getHours();
@@ -143,7 +143,7 @@ export function HomeScreen({ home, past, loading, usage, lastAgent, onPickLead, 
           <div key={a} className="usage-cell" data-skin={a}>
             <div className="uc-head"><span className={`dot agent-${a}`} aria-hidden="true" />{usage[a]?.plan ?? AGENT_NAMES[a]}</div>
             {usage[a]?.windows.length ? <LimitBars usage={usage[a]} compact />
-              : <span className="muted tiny">{a === "grok" ? "Reading Grok's limits…" : "Shown after your next session"}</span>}
+              : <span className="muted tiny">{a === "grok" ? "Reading Grok's limits…" : a === "gemini" ? "Reading Gemini's limits…" : "Shown after your next session"}</span>}
           </div>
         ))}
       </section>

@@ -1,17 +1,18 @@
 // Finds conversations each agent has saved, for the home screen's projects and "pick up where you
-// left off". Claude's are read from its session files; Codex and Grok are asked through their own
+// left off". Claude's are read from its session files; the others are asked through their own
 // protocols (no prompt is sent, so this costs nothing). Codex's lookup also refreshes plan limits.
 
-import { execFile, spawn } from "node:child_process";
-import { createInterface } from "node:readline";
-import { closeSync, mkdirSync, openSync, readSync, readdirSync, statSync, watch } from "node:fs";
+import { execFile } from "node:child_process";
+import { closeSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync, watch } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PastSession, UsageLimits } from "@shared/commands";
-import type { AgentEvent } from "@shared/events";
+import type { AgentEvent, AgentId } from "@shared/events";
 import { agentEnv } from "./env";
 import { liveClaudeElsewhere } from "./live-sessions";
 import { codexAccount, codexLimits } from "./adapters/codex-mapper";
+import { AGY } from "./adapters/gemini";
+import { RpcProcess } from "./adapters/process";
 
 type Json = Record<string, any>;
 const LIMIT = 100;
@@ -86,26 +87,15 @@ function claudeSessions(): PastSession[] {
 }
 
 /** Runs a short JSON-RPC exchange with a CLI, then stops it. */
-export async function rpcSession(cmd: string, args: string[], jsonrpc: boolean, run: (rpc: (m: string, p: Json) => Promise<Json>, notify: (m: string, p?: Json) => void) => Promise<void>, onNote?: (msg: Json) => void) {
-  const proc = spawn(cmd, args, { cwd: homedir(), env: agentEnv(), stdio: ["pipe", "pipe", "ignore"] });
-  const calls = new Map<number, { resolve: (v: Json) => void; reject: (e: Error) => void }>();
-  let next = 1;
-  const write = (o: Json) => { if (proc.stdin.writable) proc.stdin.write(JSON.stringify(jsonrpc ? { jsonrpc: "2.0", ...o } : o) + "\n"); };
-  createInterface({ input: proc.stdout }).on("line", (line) => {
-    let m: Json; try { m = JSON.parse(line); } catch { return; }
-    if (m.id !== undefined && !m.method) { const c = calls.get(m.id); calls.delete(m.id); m.error ? c?.reject(new Error(m.error.message)) : c?.resolve(m.result ?? {}); }
-    else if (m.method) onNote?.(m);
-  });
-  const rpc = (method: string, params: Json) => new Promise<Json>((resolve, reject) => { const id = next++; calls.set(id, { resolve, reject }); write({ id, method, params }); });
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<void>((_, reject) => { timer = setTimeout(() => reject(new Error("timed out")), 10_000); });
-  try { await Promise.race([run(rpc, (m, p) => write({ method: m, ...(p ? { params: p } : {}) })), timeout]); }
-  finally { clearTimeout(timer); proc.stdin.end(); setTimeout(() => proc.kill("SIGTERM"), 300).unref(); }
+export async function rpcSession(name: string, cmd: string, args: string[], jsonrpc: boolean, run: (rpc: (m: string, p: Json) => Promise<Json>, notify: (m: string, p?: Json) => void) => Promise<void>) {
+  const proc = new RpcProcess(name, cmd, args, homedir(), jsonrpc, { message: () => {}, exit: () => {} });
+  try { await run((m, p) => proc.call(m, p, 15_000), (m, p) => { proc.write({ method: m, ...(p ? { params: p } : {}) }); }); }
+  finally { proc.close(300); }
 }
 
 /** Codex plan limits and plan, on request (the Refresh buttons). */
 export async function codexLimitsNow(onLimits: (e: AgentEvent[]) => void): Promise<void> {
-  await rpcSession("codex", ["app-server"], false, async (rpc, notify) => {
+  await rpcSession("Codex", "codex", ["app-server"], false, async (rpc, notify) => {
     await rpc("initialize", { clientInfo: { name: "agent-zoo", title: "Agent Zoo", version: "0.1.0" }, capabilities: null });
     notify("initialized");
     const [limits, account] = await Promise.all([rpc("account/rateLimits/read", {}).catch(() => undefined), rpc("account/read", {}).catch(() => undefined)]);
@@ -116,7 +106,7 @@ export async function codexLimitsNow(onLimits: (e: AgentEvent[]) => void): Promi
 
 async function codexSessions(onLimits: (e: AgentEvent[]) => void): Promise<PastSession[]> {
   const out: PastSession[] = [];
-  await rpcSession("codex", ["app-server"], false, async (rpc, notify) => {
+  await rpcSession("Codex", "codex", ["app-server"], false, async (rpc, notify) => {
     await rpc("initialize", { clientInfo: { name: "agent-zoo", title: "Agent Zoo", version: "0.1.0" }, capabilities: null });
     notify("initialized");
     const [list, limits, account] = await Promise.all([
@@ -148,17 +138,24 @@ async function grokSessions(): Promise<PastSession[]> {
   return withGrok(() => grokSessionsNow());
 }
 
-async function grokSessionsNow(): Promise<PastSession[]> {
-  const out: PastSession[] = [];
-  await rpcSession("grok", ["agent", "stdio"], true, async (rpc) => {
+const grokSessionsNow = () => acpSessions("grok", "Grok", "grok", ["agent", "stdio"]);
+const geminiSessions = () => acpSessions("gemini", "Gemini", AGY, ["acp"]);
+
+/** Saved conversations of an agent that speaks ACP, which can list them itself. */
+async function acpSessions(agent: AgentId, name: string, cmd: string, args: string[]): Promise<PastSession[]> {
+  let out: PastSession[] = [];
+  await rpcSession(name, cmd, args, true, async (rpc) => {
     await rpc("initialize", { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } });
-    const res = await rpc("session/list", {});
-    for (const s of res.sessions ?? []) {
-      const title = s.title ?? s._meta?.summary;
-      if (s.cwd && title) out.push({ agent: "grok", id: s.sessionId, cwd: s.cwd, title: String(title).slice(0, 80), updatedAt: Date.parse(s.updatedAt ?? "") || 0 });
-    }
+    out = parseAcpSessions(agent, await rpc("session/list", {}));
   });
   return out;
+}
+
+export function parseAcpSessions(agent: AgentId, res: Json): PastSession[] {
+  return ((res.sessions ?? []) as Json[]).flatMap((s): PastSession[] => {
+    const title = s.title ?? s._meta?.summary;
+    return s.cwd && title ? [{ agent, id: String(s.sessionId), cwd: String(s.cwd), title: String(title).replace(/\s+/g, " ").slice(0, 80), updatedAt: Date.parse(s.updatedAt ?? "") || 0 }] : [];
+  });
 }
 
 /** Codex Cloud tasks (they run on OpenAI's servers). Empty when Codex Cloud isn't set up. */
@@ -181,7 +178,7 @@ async function codexCloudTasks(): Promise<PastSession[]> {
   } catch { return []; }
 }
 
-// Codex and Grok are asked by starting their CLIs, so their answers are kept for a minute;
+// The others are asked by starting their CLIs, so their answers are kept for a minute;
 // Claude's files are re-read on every call (cheap: unchanged files come from claudeCache).
 let slow: { at: number; sessions: PastSession[] } | undefined;
 let slowRun: Promise<PastSession[]> | undefined;
@@ -191,7 +188,7 @@ export async function pastSessions(onLimits: (limits: (Partial<UsageLimits> & { 
   if (fresh || !slow || Date.now() - slow.at > 60_000) {
     slowRun ??= (async () => {
       const sink = (evs: AgentEvent[]) => onLimits(evs.flatMap((e) => (e.kind === "limits" ? [e.limits] : [])));
-      const results = await Promise.allSettled([codexSessions(sink), grokSessions(), codexCloudTasks()]);
+      const results = await Promise.allSettled([codexSessions(sink), grokSessions(), geminiSessions(), codexCloudTasks()]);
       const sessions = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
       slow = { at: Date.now(), sessions };
       return sessions;

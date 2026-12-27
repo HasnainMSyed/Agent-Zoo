@@ -14,7 +14,7 @@ import { FeedbackCard, feedbackCount, shouldAskFeedback } from "./Feedback";
 import { AGENT_NAMES, LimitBars } from "./Usage";
 import { TerminalView, clearTerminalBuffer } from "./TerminalView";
 
-const AGENTS: AgentId[] = ["claude", "codex", "grok"];
+const AGENTS: AgentId[] = ["claude", "codex", "grok", "gemini"];
 /** Where "Buy me a coffee" goes (Buy Me a Coffee, Ko-fi or GitHub Sponsors). Empty until there's a page. */
 const COFFEE_URL = "";
 
@@ -121,7 +121,7 @@ function ThemeEditor({ theme, dark, onChange }: { theme: CustomTheme; dark: bool
   return (
     <div className="theme-editor">
       <div className="theme-editor-head">
-        <Choice label="Start from" value={theme.base} onChange={(v) => onChange({ ...theme, base: v })} options={[["claude", "Claude"], ["codex", "Codex"], ["grok", "Grok"]]} />
+        <Choice label="Start from" value={theme.base} onChange={(v) => onChange({ ...theme, base: v })} options={[["claude", "Claude"], ["codex", "Codex"], ["grok", "Grok"], ["gemini", "Gemini"]]} />
         <span className="muted tiny">Editing the {mode} colours. Switch Theme above to edit the {dark ? "light" : "dark"} ones.</span>
       </div>
       <div className="theme-grid">
@@ -258,7 +258,7 @@ export function SettingsPage({ settings, onChange, dark, user, version, usage, o
           <h2>Appearance</h2>
           <Row title="Theme"><Choice label="Theme" value={settings.theme} onChange={(v) => set("theme", v)} options={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} /></Row>
           <Row title="Colours" hint="Follow the agent you're working with, or keep one look everywhere">
-            <Choice label="Colours" value={settings.skin} onChange={(v) => set("skin", v)} options={[["agent", "Follow agent"], ["claude", "Claude"], ["codex", "Codex"], ["grok", "Grok"], ["custom", "Custom"]]} />
+            <Choice label="Colours" value={settings.skin} onChange={(v) => set("skin", v)} options={[["agent", "Follow agent"], ["claude", "Claude"], ["codex", "Codex"], ["grok", "Grok"], ["gemini", "Gemini"], ["custom", "Custom"]]} />
           </Row>
           {settings.skin === "custom" && <ThemeEditor theme={settings.customTheme ?? CUSTOM_DEFAULT} dark={dark} onChange={(t) => set("customTheme", t)} />}
           <Row title="Agent colours" hint="Used for session dots and agent markers">
@@ -288,7 +288,7 @@ export function SettingsPage({ settings, onChange, dark, user, version, usage, o
             <Toggle label="Reopen where you left off" on={settings.reopenLast} onChange={(v) => set("reopenLast", v)} />
           </Row>
           <Row title="Agent picked first" hint="On a project's start card">
-            <Choice label="Default agent" value={settings.defaultAgent} onChange={(v) => set("defaultAgent", v)} options={[["last", "Last used"], ["claude", "Claude"], ["codex", "Codex"], ["grok", "Grok"]]} />
+            <Choice label="Default agent" value={settings.defaultAgent} onChange={(v) => set("defaultAgent", v)} options={[["last", "Last used"], ["claude", "Claude"], ["codex", "Codex"], ["grok", "Grok"], ["gemini", "Gemini"]]} />
           </Row>
           <Row title="Claude permission mode" hint="What new Claude sessions may do without asking">
             <select className="text-input" value={settings.claudeMode} onChange={(e) => set("claudeMode", e.target.value)}>
@@ -354,7 +354,7 @@ export function SettingsPage({ settings, onChange, dark, user, version, usage, o
               <path className="saucer" d="M8 56h48" />
             </svg>
             <div>
-              <p>Agent Zoo is free, and it keeps three agents fed. If it saves you some time, you can buy its keeper a coffee.</p>
+              <p>Agent Zoo is free, and it keeps four agents fed. If it saves you some time, you can buy its keeper a coffee.</p>
               <p className="muted small">The zoo runs on caffeine and good bug reports. Both are welcome.</p>
               {COFFEE_URL
                 ? <button className="btn-primary" onClick={() => window.open(COFFEE_URL, "_blank")}>Buy me a coffee</button>
