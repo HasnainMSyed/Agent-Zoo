@@ -3,6 +3,7 @@ import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { join } from "node:path";
 import { mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
 import type { AgentEvent, AgentId, SessionCommand } from "@shared/events";
+import { createZoo } from "./together";
 import { SessionManager } from "./session-manager";
 import { UsageStore } from "./usage-store";
 import { codexLimitsNow, pastSessions, watchClaudeSessions } from "./history-index";
@@ -42,10 +43,15 @@ let win: BrowserWindow | null = null;
 let usage: UsageStore | undefined; // created once the app is ready (it needs the data folder)
 let mascots: MascotStore | undefined;
 const manager = new SessionManager({
-  event: (sessionId, event) => win?.webContents.send("session:event", sessionId, event),
+  event: (sessionId, event) => { win?.webContents.send("session:event", sessionId, event); zoo.onEvent(sessionId, event); },
   termData: (sessionId, chunk) => win?.webContents.send("term:data", sessionId, chunk),
   limits: (patch) => usage?.update(patch),
 });
+
+// Agents working together: mail, helpers and the rest (docs/TOGETHER.md).
+const zoo = createZoo(join(app.getPath("userData"), "together"), manager, (name, payload) => win?.webContents.send("zoo:event", name, payload));
+manager.together = zoo;
+ipcMain.handle("zoo:call", (_e, name: string, input: unknown) => zoo.onCall(name, input));
 
 /** A Claude API endpoint other than Anthropic's (e.g. a proxy) is worth showing next to billing. */
 function claudeEndpoint(): string | undefined {
@@ -201,7 +207,7 @@ ipcMain.handle("update:install", () => installUpdate());
 ipcMain.handle("update:check", () => checkForUpdates());
 ipcMain.handle("usage:get", () => usage?.all() ?? {});
 ipcMain.handle("sessions:past", (_e, fresh?: boolean) => pastSessions((patches) => patches.forEach((p) => usage?.update(p)), fresh));
-ipcMain.handle("session:command", (_e, id: string, cmd: SessionCommand) => manager.command(id, cmd));
+ipcMain.handle("session:command", (_e, id: string, cmd: SessionCommand) => { manager.command(id, cmd); zoo.onUser(id, cmd); });
 ipcMain.handle("session:query", (_e, id: string, subtype: string, payload?: Record<string, unknown>) => manager.query(id, subtype, payload));
 ipcMain.handle("session:close", (_e, id: string) => manager.close(id));
 ipcMain.handle("session:view", (_e, id: string, view: "gui" | "terminal", cols?: number, rows?: number, typeOnOpen?: string) => manager.setView(id, view, cols, rows, typeOnOpen));
@@ -239,6 +245,7 @@ app.whenReady().then(async () => {
   } catch { /* watching isn't available */ }
   const endpoint = claudeEndpoint();
   if (endpoint) usage.update({ agent: "claude", endpoint });
+  await zoo.start().catch((err) => console.error("Agent tools are off:", err));
   createWindow();
   if (!process.env.AGENTS_GUI_SCREENSHOT || process.env.AGENTS_GUI_UPDATE_URL || process.env.AGENTS_GUI_FAKE_UPDATE) startUpdates(() => win);
   // Sessions saved by Claude anywhere (including plain terminals) show up in the sidebar.
@@ -254,4 +261,4 @@ app.whenReady().then(async () => {
   }
 });
 app.on("window-all-closed", () => { manager.closeAll(); app.quit(); });
-app.on("before-quit", () => manager.closeAll());
+app.on("before-quit", () => { manager.closeAll(); zoo.shutdown(); });

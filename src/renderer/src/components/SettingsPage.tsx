@@ -20,11 +20,17 @@ const COFFEE_URL = "";
 
 const REPO = "https://github.com/HasnainMSyed/Agent-Zoo";
 
-export type SettingsTab = "general" | "appearance" | "technical" | "coffee";
+import { MailSettings } from "../together/MailSettings";
+import { HelperSettings } from "../together/HelperSettings";
+import { ConversationSettings } from "../together/ConversationSettings";
+import { RemoteSettings } from "../together/RemoteSettings";
+
+export type SettingsTab = "general" | "appearance" | "technical" | "together" | "coffee";
 const TABS: [SettingsTab, string, string][] = [
   ["general", "General", "Profile, accounts, about"],
   ["appearance", "Appearance", "Theme, colours, mascots"],
   ["technical", "Technical", "Sessions, alerts, keys"],
+  ["together", "Together", "Mail, helpers, phone"],
   ["coffee", "Coffee", "Support Agent Zoo"],
 ];
 const icon = (d: string) => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
@@ -32,6 +38,7 @@ const TAB_ICONS: Record<SettingsTab, ReactNode> = {
   general: icon("M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"),
   appearance: icon("M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.2 0-1.1.9-2 2-2h2.3A4.7 4.7 0 0 0 21 9.8C21 6 17 3 12 3zM7.5 12.5h.01M9.5 8h.01M14.5 8h.01"),
   technical: icon("M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M16 4v4M10 10v4M18 16v4"),
+  together: icon("M4 6h16v12H4zM4 7l8 6 8-6"),
   coffee: icon("M5 9h12v5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3c-.8 1 .8 2 0 3M12 3c-.8 1 .8 2 0 3"),
 };
 
@@ -47,7 +54,7 @@ const SHORTCUTS: [string[], string][] = [
 
 export const initials = (name: string) => name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 
-function Choice<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
+export function Choice<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   return (
     <div className="seg" role="radiogroup" aria-label={label}>
       {options.map(([v, text]) => <button key={v} role="radio" aria-checked={v === value} onClick={() => onChange(v)}>{text}</button>)}
@@ -55,11 +62,11 @@ function Choice<T extends string>({ value, options, onChange, label }: { value: 
   );
 }
 
-function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+export function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return <div className="set-row"><div className="set-label"><span>{title}</span>{hint && <small>{hint}</small>}</div><div className="set-control">{children}</div></div>;
 }
 
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return <button className="toggle" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}><span /></button>;
 }
 
@@ -342,6 +349,8 @@ export function SettingsPage({ settings, onChange, dark, user, version, usage, o
           {dataNote && <span className="muted small" role="status">{dataNote}</span>}
         </section>
         </>}
+
+        {tab === "together" && <><MailSettings /><HelperSettings /><ConversationSettings /><RemoteSettings /></>}
 
         {tab === "coffee" && <>
         <section id="set-coffee" className="set-card coffee">

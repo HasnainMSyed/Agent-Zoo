@@ -1,0 +1,79 @@
+// Agents working together: what the main process, the page and the feature modules share.
+// Each feature adds its own calls and events by declaration merging, in its own file:
+//   declare module "./together" { interface ZooCalls { "mail:list": { in: { project: string }; out: Letter[] } } }
+
+import type { AgentId, SessionInfo } from "./events";
+
+/** Requests the page makes of the main process. `window.agents.zoo.call(name, input)`. */
+export interface ZooCalls {
+  "zoo:settings": { in: Partial<TogetherSettings>; out: TogetherSettings }; // {} only reads
+  "zoo:people": { in: { project?: string }; out: Person[] };
+  "zoo:enqueue": { in: { sessionId: string; text: string; front?: boolean }; out: QueueItem };
+  "zoo:queue": { in: { sessionId?: string }; out: QueueItem[] };
+  "zoo:queue-edit": { in: { id: string; text?: string; remove?: boolean; to?: number }; out: void };
+}
+/** What the main process tells the page. `window.agents.zoo.on(name, callback)`. */
+export interface ZooEvents {
+  /** The main process opened a session (a helper, a woken session, a scheduled run). */
+  "zoo:session-opened": { info: SessionInfo; focus?: boolean };
+  "zoo:session-closed": { id: string };
+  "zoo:people": Person[];
+  "zoo:queue": QueueItem[]; // the whole queue, every session
+  "zoo:settings": TogetherSettings;
+}
+/** Settings kept by the main process, because it acts on them. Features add theirs by merging. */
+export interface TogetherSettings {
+  /** Master switch: whether agents get Agent Zoo's tools at all. */
+  enabled: boolean;
+}
+
+/** A session other agents can address. */
+export interface Person {
+  handle: string;      // "codex", "codex-2": unique in its project, and kept across restarts
+  agent: AgentId;
+  project: string;     // sessions share mail and helpers only within one project
+  cwd: string;         // differs from project for a helper working in a separate copy
+  title: string;
+  key?: string;        // "agent:nativeId", the lasting identity (missing until the agent gives an id)
+  sessionId?: string;  // set while it's open in the app
+  status: "asleep" | "idle" | "running" | "waiting" | "terminal";
+  /** Handle of the session that started it. */
+  parent?: string;
+  updatedAt: number;
+}
+
+export type QueueSource = "user" | "mail" | "helper" | "schedule" | "workflow";
+/** A message waiting for a session to be free. User messages go before the others. */
+export interface QueueItem {
+  id: string;
+  sessionId: string;
+  text: string;
+  source: QueueSource;
+  createdAt: number;
+  /** Why it isn't being delivered although the session is free (a gate stopped it). */
+  held?: string;
+}
+
+/**
+ * Text the app sends to an agent on someone else's behalf is wrapped in an envelope, so the agent
+ * knows it isn't the user speaking, and Chat can draw a card for it (also from saved history).
+ */
+export interface Envelope { kind: string; attrs: Record<string, string>; body: string }
+
+const esc = (s: string) => s.replace(/[&"<>\n\r]/g, (c) => `&#${c.charCodeAt(0)};`);
+const unesc = (s: string) => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+
+export function envelope(kind: string, attrs: Record<string, string | undefined>, body: string): string {
+  const list = Object.entries(attrs).filter((a): a is [string, string] => a[1] !== undefined).map(([k, v]) => ` ${k}="${esc(v)}"`).join("");
+  // A body can't close its own envelope and pretend that what follows came from someone else.
+  return `<agent-zoo kind="${esc(kind)}"${list}>\n${body.replace(/<(\/?)agent-zoo/gi, "<$1agent\u200b-zoo")}\n</agent-zoo>`;
+}
+
+export function parseEnvelope(text: string): Envelope | undefined {
+  const m = /^\s*<agent-zoo ([^>]*)>\n([\s\S]*)\n<\/agent-zoo>\s*$/.exec(text);
+  if (!m) return undefined;
+  const attrs: Record<string, string> = {};
+  for (const a of m[1]!.matchAll(/([\w-]+)="([^"]*)"/g)) attrs[a[1]!] = unesc(a[2]!);
+  const { kind = "", ...rest } = attrs;
+  return { kind, attrs: rest, body: m[2]! };
+}

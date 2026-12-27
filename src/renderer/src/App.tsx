@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { AgentEvent, AgentId, PermissionOption, SessionCommand } from "@shared/events";
+import type { AgentEvent, AgentId, PermissionOption, SessionCommand, SessionInfo } from "@shared/events";
 import { apply, newSession, type Session } from "./state";
 import type React from "react";
 import { allPacks, packFor, setChosenMascots, setUserPacks, type MascotPack } from "./mascots";
@@ -17,12 +17,28 @@ import { FilesPane } from "./components/FilesPane";
 import { BrowserPane } from "./components/BrowserPane";
 
 /** The side tools beside the chat (like Claude's desktop app): one shows at a time. */
-type Tool = "terminal" | "files" | "browser";
+type Tool = "terminal" | "files" | "browser" | ZooPane;
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
   { id: "terminal", label: "Terminal", icon: <path d="M5 7l5 5-5 5M12 17h7" /> },
   { id: "files", label: "Files", icon: <path d="M4 6.5A1.5 1.5 0 0 1 5.5 5H10l2 2h6.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" /> },
   { id: "browser", label: "Browser", icon: <><circle cx="12" cy="12" r="8" /><path d="M4 12h16M12 4c2.5 2.6 2.5 13.4 0 16M12 4c-2.5 2.6-2.5 13.4 0 16" /></> },
+  { id: "mail", label: "Mailroom", icon: <path d="M4 6h16v12H4zM4 7l8 6 8-6" /> },
+  { id: "work", label: "Tasks", icon: <path d="M5 5h4v14H5zM10.5 5h4v9h-4zM16 5h4v6h-4z" /> },
+  { id: "automation", label: "Automations", icon: <><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 2" /></> },
 ];
+import { ZooContext, type ZooPane, type ZooUi } from "./together/ui";
+import { MailPane } from "./together/MailPane";
+import { WorkPane } from "./together/WorkPane";
+import { AutomationPane } from "./together/AutomationPane";
+import { MailReview } from "./together/MailReview";
+import { HelperRequests } from "./together/HelperRequests";
+import { QueueStrip } from "./together/QueueStrip";
+import { HelpersRail } from "./together/HelpersRail";
+import { NeedsYou } from "./together/NeedsYou";
+import { SecondOpinion } from "./together/SecondOpinion";
+import { SwitchAgent } from "./together/SwitchAgent";
+import { SideChat } from "./together/SideChat";
+import { PaneFrame } from "./components/ShellPane";
 import { Subagents, subagentsOf } from "./components/Subagents";
 import { applySettings, loadSettings, saveSettings, type Settings } from "./settings";
 import { CODEX_PANELS, GEMINI_PANELS, type PanelKind, type PastSession, type UsageLimits } from "@shared/commands";
@@ -161,6 +177,7 @@ export function App() {
   // The session whose Terminal view was opened to talk (shows how voice works there).
   const [voiceHint, setVoiceHint] = useState<string | null>(null);
   const drafts = useRef(new Map<string, string>());
+  const [draftSeq, setDraftSeq] = useState(0); // bumps when something other than typing changes the draft
   // A new version of the app: what's downloaded, whether it's put off till later, and whether it's waiting for agents.
   const [update, setUpdate] = useState<UpdateInfo>({ status: "idle" });
   const [updateLater, setUpdateLater] = useState(false);
@@ -272,23 +289,39 @@ export function App() {
     setSessions((prev) => (prev[id] ? { ...prev, [id]: apply(prev[id]!, e) } : prev));
   }), []);
 
-  const start = useCallback(async (agent: AgentId, opts: { cwd?: string; prompt?: string; resumeId?: string; cloud?: string; fork?: boolean } = {}) => {
+  // Sessions the main process opens (helpers, woken sessions, scheduled runs) join the sidebar.
+  const adopt = useCallback((info: SessionInfo) => {
+    const waiting = early.current.get(info.id) ?? [];
+    early.current.delete(info.id);
+    setSessions((prev) => (prev[info.id] ? prev : { ...prev, [info.id]: waiting.reduce(apply, newSession(info)) }));
+  }, []);
+  useEffect(() => {
+    const offOpened = window.agents.zoo.on("zoo:session-opened", ({ info, focus }) => { adopt(info); if (focus) { setActiveId(info.id); setShowSettings(false); } });
+    const offClosed = window.agents.zoo.on("zoo:session-closed", ({ id }) => {
+      setSessions((prev) => { const next = { ...prev }; delete next[id]; return next; });
+      setActiveId((cur) => (cur === id ? null : cur));
+    });
+    return () => { offOpened(); offClosed(); };
+  }, [adopt]);
+
+  const start = useCallback(async (agent: AgentId, opts: { cwd?: string; prompt?: string; resumeId?: string; cloud?: string; fork?: boolean; background?: boolean } = {}): Promise<string | undefined> => {
     setStartError("");
     try {
       const info = await window.agents.createSession(agent, opts.cwd ?? cwd, opts.resumeId, agent === "claude" ? settings.claudeMode : undefined, opts.cloud, opts.fork);
       if (opts.cloud) setTimeout(() => window.agents.setView(info.id, "terminal").catch(() => {}), 50);
-      const waiting = early.current.get(info.id) ?? [];
-      early.current.delete(info.id);
-      setSessions((prev) => ({ ...prev, [info.id]: waiting.reduce(apply, newSession(info)) }));
-      setActiveId(info.id);
-      setShowSettings(false);
-      setLastAgent(agent);
+      adopt(info);
+      if (!opts.background) {
+        setActiveId(info.id);
+        setShowSettings(false);
+        setLastAgent(agent);
+      }
       if (opts.prompt) setTimeout(() => window.agents.command(info.id, { kind: "send", text: opts.prompt! }), 300);
       const prompt = autoPrompt.current;
       if (prompt) { autoPrompt.current = null; setTimeout(() => window.agents.command(info.id, { kind: "send", text: prompt }), 800); }
       else if (autoView.current) { autoView.current = null; setTimeout(() => window.agents.setView(info.id, "terminal"), 1500); }
-    } catch (err) { setStartError(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(err)); }
-  }, [cwd, setLastAgent, settings.claudeMode]);
+      return info.id;
+    } catch (err) { setStartError(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(err)); return undefined; }
+  }, [cwd, adopt, setLastAgent, settings.claudeMode]);
 
   useEffect(() => { if (autoStart && cwd) { const a = autoStart; setAutoStart(null); start(a); } }, [autoStart, cwd, start]);
 
@@ -530,8 +563,8 @@ export function App() {
     act("left", layout.left ? "Hide the sessions panel" : "Show the sessions panel", () => setLayout({ left: !layout.left }), undefined, "sidebar");
     if (active) act("right", railOpen ? "Hide the details panel" : "Show the details panel", () => setLayout({ right: !railOpen }), undefined, "usage plan subagents rail");
     act("settings", "Settings", () => setShowSettings(true), undefined, "preferences options");
-    const tabWords: Record<SettingsTab, string> = { general: "profile accounts sign in about version update feedback", appearance: "theme colours colors mascots text size", technical: "sessions alerts sound shortcuts keys reset", coffee: "support tip donate" };
-    for (const t of ["general", "appearance", "technical", "coffee"] as const) act(`settings-${t}`, `Settings: ${t[0]!.toUpperCase()}${t.slice(1)}`, () => { setSettingsTab(t); setShowSettings(true); }, undefined, `preferences ${tabWords[t]}`);
+    const tabWords: Record<SettingsTab, string> = { together: "mail helpers phone queue agents", general: "profile accounts sign in about version update feedback", appearance: "theme colours colors mascots text size", technical: "sessions alerts sound shortcuts keys reset", coffee: "support tip donate" };
+    for (const t of ["general", "appearance", "technical", "together", "coffee"] as const) act(`settings-${t}`, `Settings: ${t[0]!.toUpperCase()}${t.slice(1)}`, () => { setSettingsTab(t); setShowSettings(true); }, undefined, `preferences ${tabWords[t]}`);
     for (const t of ["system", "light", "dark"] as const) if (settings.theme !== t) act(`theme-${t}`, `Theme: ${t[0]!.toUpperCase()}${t.slice(1)}`, () => setSettings({ ...settings, theme: t }), undefined, "appearance mode");
     act("alerts", settings.alerts === "off" ? "Turn desktop alerts on" : "Turn desktop alerts off", () => setSettings({ ...settings, alerts: settings.alerts === "off" ? "background" : "off" }), undefined, "notifications");
     // Project folders: start any agent there.
@@ -545,7 +578,16 @@ export function App() {
     return items;
   };
 
+  const zooUi: ZooUi = {
+    sessions, active, past, usage, prefs: settings, label: sessionLabel,
+    start: (a, opts) => start(a, opts), select: selectSession, close: closeSession, error: showError,
+    send: (id, text) => runCommand(id, { kind: "send", text }),
+    openPane: setPane,
+    setDraft: (text) => { if (activeId) { drafts.current.set(activeId, text); setDraftSeq((n) => n + 1); } },
+  };
+
   return (
+    <ZooContext.Provider value={zooUi}>
     <div className={`app ${layout.left ? "" : "no-left"} ${!active || showSettings ? "no-rail" : railOpen ? "" : "slim-right"}`}
       data-skin={settings.skin === "agent" ? agent : custom ? custom.base : settings.skin}
       style={{ "--agent-claude": settings.agentColors.claude, "--agent-codex": settings.agentColors.codex, "--agent-grok": settings.agentColors.grok, "--agent-gemini": settings.agentColors.gemini, ...customColors } as React.CSSProperties}>
@@ -557,6 +599,7 @@ export function App() {
             <button className="icon-btn" onClick={() => setLayout({ left: false })} aria-label="Hide the sessions panel" title="Hide the sessions panel">«</button>
           </div>
           <button className="new-session" onClick={() => { setActiveId(null); setShowSettings(false); }}>+ New session</button>
+          <NeedsYou />
           <SessionNav sessions={list} dormant={dormant} past={past} hidden={hidden} pinned={pinned} folded={navFolded} setFolded={setNavFolded} activeId={activeId} label={sessionLabel} browsing={browsing}
             onResume={resumePast} onUnpin={(path) => setPinned(pinned.filter((p) => p !== path))} onDrop={onDropLoad}
             savedCount={past.filter((p) => !list.some((s) => s.info.agent === p.agent && (s.nativeId ?? s.info.nativeId) === p.id)).length}
@@ -622,10 +665,11 @@ export function App() {
               {active.model && <span className="chip">{active.model}</span>}
               <ContextRing used={active.usage?.contextUsed} total={active.usage?.contextWindow} />
               {active.usage?.costUsd !== undefined && <span className="chip">${active.usage.costUsd.toFixed(2)}</span>}
+              <SwitchAgent /><SecondOpinion /><SideChat />
               <span className="topbar-tools" role="toolbar" aria-label="Side tools">
                 {TOOLS.map((t) => (
                   <button key={t.id} className={`tool-btn ${pane === t.id ? "on" : ""}`} aria-pressed={pane === t.id} onClick={() => setPane(pane === t.id ? null : t.id)}
-                    title={pane === t.id ? `Hide the ${t.label.toLowerCase()}` : t.id === "terminal" ? `Open a terminal in ${active.info.cwd}` : t.id === "files" ? `Files in ${active.info.cwd}` : "Open a browser beside the chat"}
+                    title={pane === t.id ? `Hide the ${t.label.toLowerCase()}` : t.id === "terminal" ? `Open a terminal in ${active.info.cwd}` : t.id === "files" ? `Files in ${active.info.cwd}` : t.id === "browser" ? "Open a browser beside the chat" : t.id === "mail" ? "Letters between the agents of this project" : t.id === "work" ? "Tasks and helpers" : "Scheduled work and workflows"}
                     aria-label={t.label}>
                     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{t.icon}</svg>
                   </button>
@@ -645,7 +689,8 @@ export function App() {
         {active ? <Transcript items={active.items} onDecide={decide} empty={empty} /> : <div className="home-scroll">{empty}</div>}
         {active && (
           <div className="composer-dock" ref={dockRef}>
-          <Composer key={active.info.id} running={active.running} disabled={active.exited && Boolean(active.info.cloud)} onSend={send} onStop={stop}
+          <div className="zoo-above"><HelperRequests /><MailReview /><QueueStrip /></div>
+          <Composer key={`${active.info.id}:${draftSeq}`} running={active.running} disabled={active.exited && Boolean(active.info.cloud)} onSend={send} onStop={stop}
             commands={active.commands} models={active.models} model={active.model} effort={active.effort}
             onCommand={(cmd, args) => {
               const typed = `/${cmd.name}${args ? " " + args : ""}`;
@@ -687,6 +732,12 @@ export function App() {
             refreshKey={`${active?.info.id}:${active?.running}`} width={paneWidth} setWidth={setPaneWidth} onHide={() => setPane(null)} />
         )}
         {toolsUsed.includes("browser") && <BrowserPane visible={paneVisible && pane === "browser"} width={paneWidth} setWidth={setPaneWidth} onHide={() => setPane(null)} />}
+        {([["mail", "Mailroom", MailPane], ["work", "Tasks", WorkPane], ["automation", "Automations", AutomationPane]] as const).map(([id, label, Pane]) => toolsUsed.includes(id) && (
+          <PaneFrame key={id} hidden={!(paneVisible && pane === id)} label={label} width={paneWidth} setWidth={setPaneWidth} head={<>
+            <strong>{label}</strong><span className="pane-spacer" />
+            <button className="icon-btn" onClick={() => setPane(null)} aria-label={`Hide ${label}`} title={`Hide ${label}`}>×</button>
+          </>}><div className="zoo-pane"><Pane visible={paneVisible && pane === id} /></div></PaneFrame>
+        ))}
         {Object.keys(shells).length > 0 || (pane === "terminal" && active) ? (
           <ShellPane visible={paneVisible && pane === "terminal"} state={shells} sessionId={active?.info.id ?? null}
             folder={active?.info.cwd ?? ""} width={paneWidth} setWidth={setPaneWidth}
@@ -712,6 +763,7 @@ export function App() {
               </RailSection>
             );
           })()}
+          <HelpersRail />
           <RailSection title="Plan" id="plan" folded={folded} setFolded={setFolded}
             summary={active.plan.length ? `${active.plan.filter((p) => p.status === "done").length}/${active.plan.length}` : undefined}>
             {active.plan.length
@@ -754,5 +806,6 @@ export function App() {
       )}
       {cloudTask && <CloudTask task={cloudTask} onPickFolder={() => window.agents.pickFolder()} onClose={() => setCloudTask(null)} />}
     </div>
+    </ZooContext.Provider>
   );
 }

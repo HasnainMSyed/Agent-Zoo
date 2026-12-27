@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import type { AgentEvent, AgentId, SessionCommand, SessionInfo } from "@shared/events";
-import { ClaudeSession, type AgentSession } from "./adapters/claude";
+import { ClaudeSession, claudeZooArgs, type AgentSession } from "./adapters/claude";
 import { claudeHistory } from "./adapters/claude-mapper";
 import { ReplaySession } from "./adapters/replay";
 import { CodexSession } from "./adapters/codex";
@@ -17,9 +17,17 @@ import { GrokSession } from "./adapters/grok";
 import { AGY, GeminiSession } from "./adapters/gemini";
 import { folderProblem } from "./adapters/process";
 import { TerminalSession } from "./terminal";
+import type { OpenOptions, ZooLink } from "./together/core";
 import { AGENT_QUERIES, type ModelOption } from "@shared/commands";
 
 export type View = "gui" | "terminal";
+
+/** Agent Zoo's own tools for agents (src/main/together); absent in tests that don't need them. */
+interface Together {
+  onOpen(info: SessionInfo, o: OpenOptions): void;
+  onClose(id: string): void;
+  link(id: string): ZooLink | undefined;
+}
 
 interface Sink {
   event(sessionId: string, e: AgentEvent): void;
@@ -59,22 +67,33 @@ const STOP_MS = 15_000;
 export class SessionManager {
   private sessions = new Map<string, Entry>();
 
+  together?: Together;
+
   constructor(private sink: Sink) {}
 
   /** Starts a session; `resumeId` reopens a conversation the agent saved earlier (or, with fork, a copy of it). */
   create(agent: AgentId, cwd: string, resumeId?: string, permissionMode?: string, cloud?: string, fork?: boolean): SessionInfo {
+    // Saved mode choices from Settings are Claude's; other agents start in their own default.
+    return this.open({ agent, cwd, resumeId, permissionMode: agent === "claude" ? permissionMode : undefined, cloud, fork });
+  }
+
+  open(o: OpenOptions): SessionInfo {
+    const { agent, cwd, resumeId, permissionMode, cloud, fork } = o;
     if (fork && (!resumeId || agent === "grok")) throw new Error(agent === "grok" ? "Grok can't copy a conversation yet." : "Nothing to copy.");
     if (cloud !== undefined && (agent !== "claude" || !/^[\w:/.?=&%-]{4,300}$/.test(cloud))) throw new Error("That doesn't look like a cloud session link or ID.");
-    const info: SessionInfo = { id: randomUUID(), agent, cwd, title: cloud ? "Cloud session" : basename(cwd), cloud };
+    const info: SessionInfo = { id: randomUUID(), agent, cwd, title: o.title ?? (cloud ? "Cloud session" : basename(cwd)), cloud };
     const entry: Entry = {
       info, view: "gui", gen: 0, hadTurn: Boolean(resumeId), usedTerminal: false, running: false, exited: false,
       // A copy gets its own id: Claude's is chosen here; Codex's and Gemini's arrive when the copy is made.
       nativeId: fork ? (agent === "claude" ? randomUUID() : undefined) : resumeId ?? (agent === "claude" ? randomUUID() : undefined),
       forkFrom: fork ? resumeId : undefined,
-      permissionMode: agent === "claude" && permissionMode && permissionMode !== "default" ? permissionMode : undefined,
+      permissionMode: permissionMode && permissionMode !== "default" ? permissionMode : undefined,
+      codexAccessOverride: agent === "codex" ? permissionMode : undefined,
+      model: o.model, effort: o.effort,
     };
     info.nativeId = entry.nativeId;
     this.sessions.set(info.id, entry);
+    if (!cloud) this.together?.onOpen(info, o);
     // Cloud sessions only exist in Claude's own interface: the app opens them in the Terminal view (see setView).
     if (!cloud) this.startGui(entry);
     return info;
@@ -139,6 +158,7 @@ export class SessionManager {
     const replay = process.env.AGENTS_GUI_REPLAY;
     if (replay) { entry.agent = new ReplaySession(replay, agent, emit); return; }
     const { model, effort } = entry;
+    const zoo = this.together?.link(entry.info.id);
     if (agent === "claude") {
       const resume = claudeHasHistory(cwd, entry.nativeId!);
       // A copy that hasn't had its own first message yet still starts from the original.
@@ -149,7 +169,7 @@ export class SessionManager {
         try { emit({ kind: "history", events: claudeHistory(readFileSync(claudeFile(cwd, shown), "utf8")) }); }
         catch (err) { emit({ kind: "error", message: `Couldn't read the saved conversation: ${(err as Error).message}` }); }
       }
-      entry.agent = new ClaudeSession(cwd, emit, { sessionId: entry.nativeId!, resume, forkFrom, model, effort, permissionMode: entry.permissionMode });
+      entry.agent = new ClaudeSession(cwd, emit, { sessionId: entry.nativeId!, resume, forkFrom, model, effort, permissionMode: entry.permissionMode, zoo });
       return;
     }
     // Codex, Grok and Gemini: continue the known conversation, or the newest one if it began in the terminal.
@@ -157,10 +177,10 @@ export class SessionManager {
     // A copy is made once; after that it has its own id and resumes like any other.
     const fork = !entry.nativeId && entry.forkFrom ? entry.forkFrom : undefined;
     if (agent === "gemini") {
-      entry.agent = new GeminiSession(cwd, emit, fork ?? resume, { model, effort, mode: entry.permissionMode, fork: Boolean(fork) });
+      entry.agent = new GeminiSession(cwd, emit, fork ?? resume, { model, effort, mode: entry.permissionMode, fork: Boolean(fork), zoo });
       return;
     }
-    entry.agent = agent === "codex" ? new CodexSession(cwd, emit, fork ? undefined : resume, "codex", fork) : new GrokSession(cwd, emit, resume, { model, effort });
+    entry.agent = agent === "codex" ? new CodexSession(cwd, emit, fork ? undefined : resume, "codex", fork, zoo) : new GrokSession(cwd, emit, resume, { model, effort, zoo });
     if (agent === "codex" && (model || effort)) entry.agent.setModel?.(model, effort);
     if (entry.agent instanceof CodexSession && entry.codexAccessOverride) {
       entry.agent.setAccess(entry.codexAccessOverride);
@@ -193,7 +213,8 @@ export class SessionManager {
       const idArgs = claudeHasHistory(cwd, id!) ? ["--resume", id!]
         : entry.forkFrom && claudeHasHistory(cwd, entry.forkFrom) ? ["--resume", entry.forkFrom, "--fork-session", "--session-id", id!]
         : ["--session-id", id!];
-      return ["claude", [...idArgs, ...flags]];
+      const zoo = this.together?.link(entry.info.id);
+      return ["claude", [...idArgs, ...flags, ...(zoo ? claudeZooArgs(zoo) : [])]];
     }
     const known = id && entry.hadTurn;
     if (agent === "codex") {
@@ -380,6 +401,13 @@ export class SessionManager {
     for (const shell of this.shells.get(id) ?? []) this.closeUtility(shell);
     this.shells.delete(id);
     this.sessions.delete(id);
+    this.together?.onClose(id);
+  }
+
+  /** What the "agents together" features need to know about a session. */
+  state(id: string) {
+    const s = this.sessions.get(id);
+    return s && { info: s.info, view: s.view, running: s.running, exited: s.exited, nativeId: s.nativeId, model: s.model, effort: s.effort, permissionMode: s.codexAccessOverride ?? s.permissionMode };
   }
 
   closeAll() {

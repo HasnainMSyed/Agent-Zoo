@@ -7,11 +7,16 @@ import type { UsageLimits } from "@shared/commands";
 import { agentEnv } from "../env";
 import { AcpSession } from "./acp";
 import { GeminiMapper } from "./gemini-mapper";
+import type { ZooLink } from "../together/core";
 import { STARTUP_MS, type RpcProcess } from "./process";
 
 export const AGY = "agy";
 
-export interface GeminiOptions { model?: string; effort?: string; mode?: string; fork?: boolean }
+export interface GeminiOptions { model?: string; effort?: string; mode?: string; fork?: boolean; zoo?: ZooLink }
+
+/** Antigravity describes an MCP call with exactly these three fields; a shell command never has them. */
+export const isZooTool = (e: { input: Record<string, unknown> }) =>
+  Object.keys(e.input).sort().join() === "Arguments,ServerName,ToolName" && e.input.ServerName === "agent-zoo";
 
 export class GeminiSession extends AcpSession {
   private gemini: GeminiMapper;
@@ -19,7 +24,7 @@ export class GeminiSession extends AcpSession {
   constructor(cwd: string, emit: (e: AgentEvent) => void, resume?: string, opts: GeminiOptions = {}, bin = AGY, args = ["acp"]) {
     const mapper = new GeminiMapper(cwd);
     super(cwd, emit, mapper, {
-      name: "Gemini", bin, args, resume, fork: opts.fork, wakesItself: true,
+      name: "Gemini", bin, args, resume, fork: opts.fork, zoo: opts.zoo, ownTool: isZooTool, wakesItself: true,
       configure: async (rpc, sessionId) => {
         if (opts.model || opts.effort) await choose(rpc, sessionId, mapper, emit, opts.model, opts.effort);
         if (opts.mode && mapper.offers("mode", opts.mode)) {

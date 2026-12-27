@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { PermissionOption } from "@shared/events";
 import type { Item } from "../state";
+import { parseEnvelope } from "@shared/together";
+import { EnvelopeCard } from "../together/EnvelopeCard";
 import { ApprovalCard } from "./ApprovalCard";
 import { Markdown } from "./Markdown";
 import { ToolCard } from "./ToolCard";
@@ -20,7 +22,11 @@ const fmtSecs = (ms?: number) => (ms === undefined ? "" : ms < 1000 ? `${ms} ms`
 export function Items({ items, onDecide }: { items: Item[]; onDecide: (id: string, d: PermissionOption["id"]) => void }) {
   const render = (list: Item[]) => list.map((it) => {
     switch (it.type) {
-      case "user": return <div key={it.id} className="msg-user"><div className="bubble">{it.text}</div></div>;
+      case "user": {
+        const env = parseEnvelope(it.text);
+        if (env) return <EnvelopeCard key={it.id} env={env} />;
+        return <div key={it.id} className="msg-user"><div className="bubble">{it.text}</div></div>;
+      }
       case "assistant": return <div key={it.id} className={`msg-assistant ${it.streaming ? "streaming" : ""}`}><Markdown text={it.text} /></div>;
       case "thinking": return <Thinking key={it.id} text={it.text} streaming={it.streaming} />;
       case "tool": return <ToolCard key={it.id} item={it} renderChildren={render} />;

@@ -1,0 +1,6 @@
+/* Shared by every "agents together" part. Each feature keeps its own styles in its own file. */
+.zoo-envelope { align-self: stretch; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 10px 14px; }
+.zoo-envelope-head { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.zoo-above { display: flex; flex-direction: column; gap: 8px; }
+.zoo-above:empty { display: none; }
+.zoo-pane { flex: 1; min-height: 0; overflow-y: auto; }

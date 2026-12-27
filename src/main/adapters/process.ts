@@ -59,9 +59,9 @@ export class AgentProcess {
   closing = false;
 
   /** `name` is how messages call the agent, e.g. "Codex". */
-  constructor(readonly name: string, private bin: string, args: string[], cwd: string, private on: ProcessHandlers) {
+  constructor(readonly name: string, private bin: string, args: string[], cwd: string, private on: ProcessHandlers, env: Record<string, string> = {}) {
     // Its own process group (not on Windows), so stopping a stuck agent also stops what it started.
-    this.proc = spawn(bin, args, { cwd, env: agentEnv(), stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32" });
+    this.proc = spawn(bin, args, { cwd, env: agentEnv(env), stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32" });
     // Writing to an agent that just died raises EPIPE here; unhandled, it would crash the app.
     this.proc.stdin.on("error", () => {});
     this.proc.stderr.on("data", (d) => { this.stderr = (this.stderr + d).slice(-4000); });
@@ -116,7 +116,7 @@ export class RpcProcess {
   private calls = new Map<number, { resolve: (v: Json) => void; reject: (e: Error) => void; timer?: NodeJS.Timeout }>();
 
   /** `jsonrpc`: ACP agents want the version field; Codex leaves it out. */
-  constructor(private name: string, bin: string, args: string[], cwd: string, private jsonrpc: boolean, on: ProcessHandlers) {
+  constructor(private name: string, bin: string, args: string[], cwd: string, private jsonrpc: boolean, on: ProcessHandlers, env?: Record<string, string>) {
     this.proc = new AgentProcess(name, bin, args, cwd, {
       message: (msg) => {
         if (msg.id === undefined || msg.method || !("result" in msg || "error" in msg)) { on.message(msg); return; }
@@ -132,7 +132,7 @@ export class RpcProcess {
         for (const c of this.calls.values()) { clearTimeout(c.timer); c.reject(new Error(`${name} stopped.`)); }
         this.calls.clear();
       },
-    });
+    }, env);
   }
 
   write(obj: Json) { return this.proc.write(this.jsonrpc ? { jsonrpc: "2.0", ...obj } : obj); }

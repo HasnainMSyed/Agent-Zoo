@@ -2,6 +2,7 @@
 
 import type { AgentEvent, DiffHunk, PermissionOption, SessionInfo, ToolKind, ToolResult } from "@shared/events";
 import type { ModelOption, SlashCommand } from "@shared/commands";
+import { parseEnvelope } from "@shared/together";
 
 export type MascotState = "idle" | "thinking" | "working" | "waiting" | "done" | "error";
 
@@ -79,7 +80,8 @@ export function apply(s: Session, e: AgentEvent): Session {
     case "user.message": {
       items.push({ type: "user", id: e.id, text: e.text });
       // The first message names the session in the sidebar.
-      const title = s.title ?? (e.text.replace(/\s+/g, " ").trim().slice(0, 48) || undefined);
+      // Letters and reports from other agents don't.
+      const title = s.title ?? ((parseEnvelope(e.text) ? "" : e.text.replace(/\s+/g, " ").trim().slice(0, 48)) || undefined);
       return { ...s, items, title };
     }
     case "turn.started": return { ...s, running: true, status: "thinking" };

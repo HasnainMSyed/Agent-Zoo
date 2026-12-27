@@ -4,11 +4,17 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { AgentEvent, PermissionOption } from "@shared/events";
 import type { AgentSession } from "./claude";
+import type { ZooLink } from "../together/core";
 import { RpcProcess, STARTUP_MS } from "./process";
 import { CODEX_ACCESS, CodexMapper, codexAccessFromConfig, codexLimits, codexMcpPanel, codexStatusSections } from "./codex-mapper";
 import { mergeCommands, type ModelOption } from "@shared/commands";
 
 type Json = Record<string, any>;
+
+const TOKEN_ENV = "AGENT_ZOO_TOKEN";
+/** Gives Codex Agent Zoo's own tools. The token goes through the environment, never the command line. */
+const codexZooArgs = (zoo: ZooLink) => ["-c", `mcp_servers.agent-zoo.url="${zoo.url}"`, "-c", `mcp_servers.agent-zoo.bearer_token_env_var="${TOKEN_ENV}"`,
+  "-c", "mcp_servers.agent-zoo.tool_timeout_sec=600", "-c", `mcp_servers.agent-zoo.default_tools_approval_mode="approve"`];
 
 export class CodexSession implements AgentSession {
   private proc: RpcProcess;
@@ -24,14 +30,14 @@ export class CodexSession implements AgentSession {
 
   /** `resume`: a thread id to continue, "latest" for the newest thread in this folder, or nothing for a new thread. */
   /** `fork`: a thread to copy; the session continues in the copy (thread/fork). */
-  constructor(private cwd: string, private emit: (e: AgentEvent) => void, private resume?: string, bin = "codex", private fork?: string) {
-    this.proc = new RpcProcess("Codex", bin, ["app-server"], cwd, false, {
+  constructor(private cwd: string, private emit: (e: AgentEvent) => void, private resume?: string, bin = "codex", private fork?: string, zoo?: ZooLink) {
+    this.proc = new RpcProcess("Codex", bin, ["app-server", ...(zoo ? codexZooArgs(zoo) : [])], cwd, false, {
       message: (msg) => this.onMessage(msg),
       exit: (code, error) => {
         if (error) this.emit({ kind: "error", message: error });
         this.emit({ kind: "exited", code });
       },
-    });
+    }, zoo ? { [TOKEN_ENV]: zoo.token } : undefined);
     this.ready = this.handshake();
     this.ready.then(() => { this.opened = true; }, (err: Error) => {
       // Half-open is worse than closed: stop it, so the next message starts it afresh.

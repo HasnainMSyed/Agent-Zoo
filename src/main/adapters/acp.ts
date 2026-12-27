@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import type { AgentEvent, PermissionOption } from "@shared/events";
 import type { AgentSession } from "./claude";
+import type { ZooLink } from "../together/core";
 import { RpcProcess, STARTUP_MS } from "./process";
 
 type Json = Record<string, any>;
@@ -30,6 +31,10 @@ export interface AcpAgent {
   fork?: boolean;
   /** Applies saved choices (model, mode) once the conversation is open. */
   configure?(rpc: RpcProcess, sessionId: string): Promise<void>;
+  /** Agent Zoo's own tools, offered as an MCP server. */
+  zoo?: ZooLink;
+  /** Whether an approval is only for one of Agent Zoo's own tools (the app asks the user itself where that matters). */
+  ownTool?(e: Extract<AgentEvent, { kind: "permission.request" }>): boolean;
   /** The agent can carry on by itself after a turn ends (a background command finished). */
   wakesItself?: boolean;
 }
@@ -81,6 +86,10 @@ export class AcpSession implements AgentSession {
     for (const e of events) {
       // While a saved conversation is replaying, conversation events are collected, not drawn live.
       if (this.replaying && !SESSION_EVENTS.includes(e.kind)) { this.replaying.push(e); continue; }
+      if (e.kind === "permission.request" && this.agent.zoo && this.agent.ownTool?.(e)) {
+        const res = this.mapper.permissionResponse(e.id, "allow");
+        if (res) { this.rpc.write(res); continue; }
+      }
       if (e.kind === "permission.request") this.openPermissions.add(e.id);
       if (e.kind === "tool.started") this.openTools.add(e.id);
       if (e.kind === "tool.finished") this.openTools.delete(e.id);
@@ -111,8 +120,9 @@ export class AcpSession implements AgentSession {
   }
 
   private async open(): Promise<string> {
-    const { resume, fork, configure } = this.agent;
-    const start = (method: string, params: Json) => this.rpc.call(method, { cwd: this.cwd, mcpServers: [], ...params }, STARTUP_MS);
+    const { resume, fork, configure, zoo } = this.agent;
+    const mcpServers = zoo ? [{ type: "http", name: "agent-zoo", url: zoo.url, headers: [{ name: "Authorization", value: `Bearer ${zoo.token}` }] }] : [];
+    const start = (method: string, params: Json) => this.rpc.call(method, { cwd: this.cwd, mcpServers, ...params }, STARTUP_MS);
     // No fs or terminal capabilities: the agent uses its own tools and asks us only for approvals.
     await this.rpc.call("initialize", {
       protocolVersion: 1, clientInfo: { name: "agent-zoo", title: "Agent Zoo", version: "0.3.0" },

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { AgentEvent, AgentId, SessionCommand, SessionInfo } from "@shared/events";
+import type { ZooCalls, ZooEvents } from "@shared/together";
 import type { AccountInfo, PastSession, UsageLimits } from "@shared/commands";
 
 const api = {
@@ -10,6 +11,15 @@ const api = {
     const listener = () => cb();
     ipcRenderer.on("sessions:changed", listener);
     return () => { ipcRenderer.removeListener("sessions:changed", listener); };
+  },
+  /** Agents working together: requests and events are listed in shared/together.ts. */
+  zoo: {
+    call: <K extends keyof ZooCalls>(name: K, input: ZooCalls[K]["in"]): Promise<ZooCalls[K]["out"]> => ipcRenderer.invoke("zoo:call", name, input),
+    on<K extends keyof ZooEvents>(name: K, cb: (payload: ZooEvents[K]) => void) {
+      const listener = (_: unknown, n: string, payload: ZooEvents[K]) => { if (n === name) cb(payload); };
+      ipcRenderer.on("zoo:event", listener);
+      return () => { ipcRenderer.removeListener("zoo:event", listener); };
+    },
   },
   mascots: {
     list: (): Promise<{ id: string; name: string; agent?: string; description: string; svg: string; user: true }[]> => ipcRenderer.invoke("mascots:list"),

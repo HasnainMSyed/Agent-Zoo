@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { AgentEvent, PermissionOption } from "@shared/events";
 import { ClaudeMapper, claudeStatusModel, claudeUsageLimits, controlRequest, userMessage } from "./claude-mapper";
+import type { ZooLink } from "../together/core";
 import { AgentProcess, readJsonLines } from "./process";
 
 export interface AgentSession {
@@ -25,6 +26,9 @@ export const CLAUDE_ARGS = [
   "--include-partial-messages", "--permission-prompts", "host", "--permission-prompt-tool", "stdio",
 ];
 
+/** Gives Claude Agent Zoo's own tools. They need no approval from Claude: the app asks the user itself where that matters. */
+export const claudeZooArgs = (zoo: ZooLink) => ["--mcp-config", zoo.configFile, "--allowedTools", "mcp__agent-zoo"];
+
 /** Plan limits from a short-lived Claude process when no session is open. Sends no message. */
 export function claudeUsageOnce(cwd: string, bin = "claude"): Promise<Record<string, any> | undefined> {
   return new Promise((resolve) => {
@@ -44,7 +48,7 @@ export class ClaudeSession implements AgentSession {
   private pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
 
   /** `sessionId` is chosen by the app so the Terminal view can always resume the same conversation. */
-  constructor(cwd: string, private emit: (e: AgentEvent) => void, opts: { sessionId: string; resume: boolean; forkFrom?: string; model?: string; effort?: string; permissionMode?: string }, bin = "claude") {
+  constructor(cwd: string, private emit: (e: AgentEvent) => void, opts: { sessionId: string; resume: boolean; forkFrom?: string; model?: string; effort?: string; permissionMode?: string; zoo?: ZooLink }, bin = "claude") {
     // forkFrom: start as a copy of that conversation, under this session's own id.
     const idArgs = opts.resume ? ["--resume", opts.sessionId]
       : opts.forkFrom ? ["--resume", opts.forkFrom, "--fork-session", "--session-id", opts.sessionId]
@@ -52,6 +56,7 @@ export class ClaudeSession implements AgentSession {
     const modelArgs = [
       ...(opts.model ? ["--model", opts.model] : []), ...(opts.effort ? ["--effort", opts.effort] : []),
       ...(opts.permissionMode && opts.permissionMode !== "default" ? ["--permission-mode", opts.permissionMode] : []),
+      ...(opts.zoo ? claudeZooArgs(opts.zoo) : []),
     ];
     this.proc = new AgentProcess("Claude Code", bin, [...CLAUDE_ARGS, ...idArgs, ...modelArgs], cwd, { message: (msg) => this.onMessage(msg), exit: (code, error) => {
       if (error) this.emit({ kind: "error", message: error });
