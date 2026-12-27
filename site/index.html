@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent Zoo - Claude Code, Codex, Grok and Gemini side by side</title>
+  <meta name="description" content="A desktop app for running Claude Code, Codex, Grok and Gemini side by side, with mascots, queued messages, side chats, schedules and workflows." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="#">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <strong>Agent Zoo</strong>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="#download">Download</a>
+        <a href="#features">Features</a>
+        <a href="#install-notes">Install notes</a>
+        <a href="https://github.com/HasnainMSyed/Agent-Zoo" rel="noopener noreferrer">GitHub</a>
+        <button type="button" class="theme-btn" id="theme-toggle" aria-label="Switch light or dark theme" title="Switch theme">Theme</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero wrap">
+      <div class="mascots" aria-label="Agent Zoo original mascots: Inkling, Prompt, Void and Prism">
+        <figure class="mascot-card" data-agent="claude">
+          <div class="mascot" data-state="idle" role="img" aria-label="Inkling mascot for Claude Code">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><ellipse cx="60" cy="109" rx="28" ry="4" fill="#000" opacity=".4"/><g class="body"><g><rect x="46" y="22" width="7.3" height="7.3" fill="#ff7a59"/><rect x="53" y="22" width="7.3" height="7.3" fill="#ff7a59"/><rect x="60" y="22" width="7.3" height="7.3" fill="#ff7a59"/><rect x="67" y="22" width="7.3" height="7.3" fill="#ff7a59"/><rect x="32" y="29" width="7.3" height="7.3" fill="#ff7a59"/><rect x="39" y="29" width="7.3" height="7.3" fill="#ffc2a8"/><rect x="46" y="29" width="7.3" height="7.3" fill="#ffc2a8"/><rect x="53" y="29" width="7.3" height="7.3" fill="#ff7a59"/><rect x="60" y="29" width="7.3" height="7.3" fill="#ff7a59"/><rect x="67" y="29" width="7.3" height="7.3" fill="#ff7a59"/><rect x="74" y="29" width="7.3" height="7.3" fill="#ff7a59"/><rect x="81" y="29" width="7.3" height="7.3" fill="#ff7a59"/><rect x="25" y="36" width="7.3" height="7.3" fill="#ff7a59"/><rect x="32" y="36" width="7.3" height="7.3" fill="#ffc2a8"/><rect x="39" y="36" width="7.3" height="7.3" fill="#ffc2a8"/><rect x="46" y="36" width="7.3" height="7.3" fill="#ff7a59"/><rect x="53" y="36" width="7.3" height="7.3" fill="#ff7a59"/><rect x="60" y="36" width="7.3" height="7.3" fill="#ff7a59"/><rect x="67" y="36" width="7.3" height="7.3" fill="#ff7a59"/><rect x="74" y="36" width="7.3" height="7.3" fill="#ff7a59"/><rect x="81" y="36" width="7.3" height="7.3" fill="#ff7a59"/><rect x="88" y="36" width="7.3" height="7.3" fill="#ff7a59"/><rect x="25" y="43" width="7.3" height="7.3" fill="#ff7a59"/><rect x="32" y="43" width="7.3" height="7.3" fill="#ffc2a8"/><rect x="39" y="43" width="7.3" height="7.3" fill="#ff7a59"/><rect x="46" y="43" width="7.3" height="7.3" fill="#ff7a59"/><rect x="53" y="43" width="7.3" height="7.3" fill="#ff7a59"/><rect x="60" y="43" width="7.3" height="7.3" fill="#ff7a59"/><rect x="67" y="43" width="7.3" height="7.3" fill="#ff7a59"/><rect x="74" y="43" width="7.3" height="7.3" fill="#ff7a59"/><rect x="81" y="43" width="7.3" height="7.3" fill="#ff7a59"/><rect x="88" y="43" width="7.3" height="7.3" fill="#ff7a59"/><rect x="18" y="50" width="7.3" height="7.3" fill="#ff7a59"/><rect x="25" y="50" width="7.3" height="7.3" fill="#ff7a59"/><rect x="32" y="50" width="7.3" height="7.3" fill="#ff7a59"/><rect x="39" y="50" width="7.3" height="7.3" fill="#ff7a59"/><rect x="46" y="50" width="7.3" height="7.3" fill="#ff7a59"/><rect x="53" y="50" width="7.3" height="7.3" fill="#ff7a59"/><rect x="60" y="50" width="7.3" height="7.3" fill="#ff7a59"/><rect x="67" y="50" width="7.3" height="7.3" fill="#ff7a59"/><rect x="74" y="50" width="7.3" height="7.3" fill="#ff7a59"/><rect x="81" y="50" width="7.3" height="7.3" fill="#ff7a59"/><rect x="88" y="50" width="7.3" height="7.3" fill="#ff7a59"/><rect x="95" y="50" width="7.3" height="7.3" fill="#ff7a59"/><rect x="18" y="57" width="7.3" height="7.3" fill="#ff7a59"/><rect x="25" y="57" width="7.3" height="7.3" fill="#ff7a59"/><rect x="32" y="57" width="7.3" height="7.3" fill="#ff7a59"/><rect x="39" y="57" width="7.3" height="7.3" fill="#ff7a59"/><rect x="46" y="57" width="7.3" height="7.3" fill="#ff7a59"/><rect x="53" y="57" width="7.3" height="7.3" fill="#ff7a59"/><rect x="60" y="57" width="7.3" height="7.3" fill="#ff7a59"/><rect x="67" y="57" width="7.3" height="7.3" fill="#ff7a59"/><rect x="74" y="57" width="7.3" height="7.3" fill="#ff7a59"/><rect x="81" y="57" width="7.3" height="7.3" fill="#ff7a59"/><rect x="88" y="57" width="7.3" height="7.3" fill="#ff7a59"/><rect x="95" y="57" width="7.3" height="7.3" fill="#ff7a59"/><rect x="18" y="64" width="7.3" height="7.3" fill="#e0482c"/><rect x="25" y="64" width="7.3" height="7.3" fill="#ff7a59"/><rect x="32" y="64" width="7.3" height="7.3" fill="#ff7a59"/><rect x="39" y="64" width="7.3" height="7.3" fill="#ff7a59"/><rect x="46" y="64" width="7.3" height="7.3" fill="#ff7a59"/><rect x="53" y="64" width="7.3" height="7.3" fill="#ff7a59"/><rect x="60" y="64" width="7.3" height="7.3" fill="#ff7a59"/><rect x="67" y="64" width="7.3" height="7.3" fill="#ff7a59"/><rect x="74" y="64" width="7.3" height="7.3" fill="#ff7a59"/><rect x="81" y="64" width="7.3" height="7.3" fill="#ff7a59"/><rect x="88" y="64" width="7.3" height="7.3" fill="#ff7a59"/><rect x="95" y="64" width="7.3" height="7.3" fill="#e0482c"/><rect x="25" y="71" width="7.3" height="7.3" fill="#e0482c"/><rect x="32" y="71" width="7.3" height="7.3" fill="#ff7a59"/><rect x="39" y="71" width="7.3" height="7.3" fill="#ff7a59"/><rect x="46" y="71" width="7.3" height="7.3" fill="#ff7a59"/><rect x="53" y="71" width="7.3" height="7.3" fill="#ff7a59"/><rect x="60" y="71" width="7.3" height="7.3" fill="#ff7a59"/><rect x="67" y="71" width="7.3" height="7.3" fill="#ff7a59"/><rect x="74" y="71" width="7.3" height="7.3" fill="#ff7a59"/><rect x="81" y="71" width="7.3" height="7.3" fill="#ff7a59"/><rect x="88" y="71" width="7.3" height="7.3" fill="#e0482c"/></g><g class="fa"><rect x="18" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="25" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="39" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="46" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="67" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="74" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="88" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="95" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="18" y="85" width="7.3" height="7.3" fill="#ff7a59"/><rect x="39" y="85" width="7.3" height="7.3" fill="#ff7a59"/><rect x="74" y="85" width="7.3" height="7.3" fill="#ff7a59"/><rect x="95" y="85" width="7.3" height="7.3" fill="#ff7a59"/><rect x="25" y="92" width="7.3" height="7.3" fill="#ff7a59"/><rect x="46" y="92" width="7.3" height="7.3" fill="#ff7a59"/><rect x="67" y="92" width="7.3" height="7.3" fill="#ff7a59"/><rect x="88" y="92" width="7.3" height="7.3" fill="#ff7a59"/></g><g class="fb"><rect x="18" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="25" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="39" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="46" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="67" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="74" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="88" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="95" y="78" width="7.3" height="7.3" fill="#ff7a59"/><rect x="25" y="85" width="7.3" height="7.3" fill="#ff7a59"/><rect x="46" y="85" width="7.3" height="7.3" fill="#ff7a59"/><rect x="67" y="85" width="7.3" height="7.3" fill="#ff7a59"/><rect x="88" y="85" width="7.3" height="7.3" fill="#ff7a59"/><rect x="18" y="92" width="7.3" height="7.3" fill="#ff7a59"/><rect x="39" y="92" width="7.3" height="7.3" fill="#ff7a59"/><rect x="74" y="92" width="7.3" height="7.3" fill="#ff7a59"/><rect x="95" y="92" width="7.3" height="7.3" fill="#ff7a59"/></g><rect x="25" y="64" width="7" height="5" fill="#ff4f87" opacity=".8"/><rect x="88" y="64" width="7" height="5" fill="#ff4f87" opacity=".8"/><g class="eyes"><g class="e-open"><rect x="42" y="50.2" width="8" height="9.6" rx="1.2" fill="#2a0d08"/><rect x="70" y="50.2" width="8" height="9.6" rx="1.2" fill="#2a0d08"/></g></g></g></svg>
+          </div>
+          <figcaption><strong>Inkling</strong><span>Claude Code</span></figcaption>
+        </figure>
+
+        <figure class="mascot-card" data-agent="codex">
+          <div class="mascot" data-state="idle" role="img" aria-label="Prompt mascot for Codex">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><ellipse cx="60" cy="109" rx="28" ry="4" fill="#000" opacity=".4"/><g class="body"><rect x="38" y="95" width="7" height="10" rx="2" fill="#3ff0a8"/><rect x="75" y="95" width="7" height="10" rx="2" fill="#3ff0a8"/><rect x="18" y="30" width="84" height="66" rx="11" fill="#0c241d" stroke="#3ff0a8" stroke-width="3"/><path d="M19.5 45 H100.5" stroke="#3ff0a8" stroke-width="2" opacity=".45"/><circle cx="29" cy="37.5" r="2.8" fill="#ff6b8b"/><circle cx="38" cy="37.5" r="2.8" fill="#ffd166"/><circle cx="47" cy="37.5" r="2.8" fill="#3ff0a8"/><path d="M30 60 l6 5 -6 5" stroke="#b6ff6a" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><g class="eyes"><g class="e-open"><rect x="47.5" y="57.6" width="9" height="10.8" rx="1.35" fill="#3ff0a8"/><rect x="71.5" y="57.6" width="9" height="10.8" rx="1.35" fill="#3ff0a8"/></g></g><rect class="cursor" x="58" y="79" width="13" height="4.5" rx="1" fill="#b6ff6a"/></g></svg>
+          </div>
+          <figcaption><strong>Prompt</strong><span>Codex</span></figcaption>
+        </figure>
+
+        <figure class="mascot-card" data-agent="grok">
+          <div class="mascot" data-state="idle" role="img" aria-label="Void mascot for Grok">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><radialGradient id="site-void-s" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#3b3175"/><stop offset="1" stop-color="#07060f"/></radialGradient><linearGradient id="site-void-r" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff4fd8"/><stop offset=".5" stop-color="#ffb347"/><stop offset="1" stop-color="#5ce1ff"/></linearGradient></defs><ellipse cx="60" cy="109" rx="28" ry="4" fill="#000" opacity=".4"/><g class="body"><g transform="rotate(-12 60 64)"><path class="ring" d="M12 66 A48 14 0 0 1 108 66" stroke="url(#site-void-r)" stroke-width="4" fill="none" opacity=".55"/></g><circle cx="60" cy="62" r="31" fill="url(#site-void-s)" stroke="#8b7bff" stroke-width="1.8"/><ellipse cx="49" cy="47" rx="9" ry="5" fill="#fff" opacity=".18" transform="rotate(-25 49 47)"/><g class="eyes"><g class="e-open"><ellipse cx="50" cy="57" rx="4.2" ry="4.83" fill="#f2f0ff"/><circle cx="51.47" cy="55.11" r="1.344" fill="#fff" opacity=".85"/><ellipse cx="70" cy="57" rx="4.2" ry="4.83" fill="#f2f0ff"/><circle cx="71.47" cy="55.11" r="1.344" fill="#fff" opacity=".85"/></g></g><g transform="rotate(-12 60 64)"><path class="ring" d="M12 66 A48 14 0 0 0 108 66" stroke="url(#site-void-r)" stroke-width="5" fill="none"/></g></g></svg>
+          </div>
+          <figcaption><strong>Void</strong><span>Grok</span></figcaption>
+        </figure>
+
+        <figure class="mascot-card" data-agent="gemini">
+          <div class="mascot" data-state="idle" role="img" aria-label="Prism mascot for Gemini">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><radialGradient id="site-prism-aura" cx=".5" cy=".54" r=".5"><stop offset="0" stop-color="#38bdf8" stop-opacity=".34"/><stop offset=".55" stop-color="#818cf8" stop-opacity=".14"/><stop offset="1" stop-color="#c084fc" stop-opacity="0"/></radialGradient><linearGradient id="site-prism-face" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#e0f2fe"/><stop offset=".48" stop-color="#93c5fd"/><stop offset="1" stop-color="#818cf8"/></linearGradient><linearGradient id="site-prism-left" x1=".15" y1=".1" x2=".85" y2=".95"><stop offset="0" stop-color="#ecfeff"/><stop offset=".45" stop-color="#67e8f9"/><stop offset="1" stop-color="#0284c7"/></linearGradient><linearGradient id="site-prism-right" x1=".1" y1=".1" x2=".9" y2=".95"><stop offset="0" stop-color="#a78bfa"/><stop offset=".5" stop-color="#c084fc"/><stop offset="1" stop-color="#ec4899"/></linearGradient><linearGradient id="site-prism-base" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0284c7"/><stop offset=".5" stop-color="#4338ca"/><stop offset="1" stop-color="#be185d"/></linearGradient><linearGradient id="site-prism-edge" x1=".1" y1=".05" x2=".9" y2=".95"><stop offset="0" stop-color="#0ea5e9"/><stop offset=".5" stop-color="#6366f1"/><stop offset="1" stop-color="#ec4899"/></linearGradient><linearGradient id="site-prism-in" gradientUnits="userSpaceOnUse" x1="9" y1="44" x2="38" y2="54"><stop offset="0" stop-color="#38bdf8" stop-opacity=".4"/><stop offset=".5" stop-color="#38bdf8" stop-opacity=".95"/><stop offset="1" stop-color="#e0f2fe"/></linearGradient><linearGradient id="site-prism-r1" gradientUnits="userSpaceOnUse" x1="80" y1="53" x2="112" y2="39"><stop offset="0" stop-color="#06b6d4"/><stop offset="1" stop-color="#22d3ee"/></linearGradient><linearGradient id="site-prism-r2" gradientUnits="userSpaceOnUse" x1="82" y1="57" x2="114" y2="57"><stop offset="0" stop-color="#a855f7"/><stop offset="1" stop-color="#ec4899"/></linearGradient><linearGradient id="site-prism-r3" gradientUnits="userSpaceOnUse" x1="84" y1="61" x2="112" y2="73"><stop offset="0" stop-color="#f97316"/><stop offset="1" stop-color="#fbbf24"/></linearGradient><clipPath id="site-prism-clip"><path d="M54.5 20.5 Q60 12.5 65.5 20.5 L94.5 74.5 Q100.5 85.5 90 93 Q85 96.5 76 96.8 Q60 97.5 44 96.8 Q35 96.5 30 93 Q19.5 85.5 25.5 74.5 Z"/></clipPath></defs><ellipse cx="60" cy="109" rx="29" ry="4" fill="#000" opacity=".28"/><g class="body"><circle class="halo" cx="60" cy="64" r="46" fill="url(#site-prism-aura)"/><g class="fa"><path d="M9 44 L38 54" stroke="url(#site-prism-in)" stroke-width="4.2" stroke-linecap="round"/><path d="M80 53 L111 39" stroke="url(#site-prism-r1)" stroke-width="4.4" stroke-linecap="round"/><path d="M82 57 L108 57" stroke="url(#site-prism-r2)" stroke-width="4.4" stroke-linecap="round"/><path d="M84 61 L111 73" stroke="url(#site-prism-r3)" stroke-width="4.4" stroke-linecap="round"/></g><g class="fb"><path d="M12 45 L38 54" stroke="url(#site-prism-in)" stroke-width="4.2" stroke-linecap="round"/><path d="M80 53 L106 41.2" stroke="url(#site-prism-r1)" stroke-width="4.4" stroke-linecap="round"/><path d="M82 57 L114 57" stroke="url(#site-prism-r2)" stroke-width="4.4" stroke-linecap="round"/><path d="M84 61 L105.5 70.5" stroke="url(#site-prism-r3)" stroke-width="4.4" stroke-linecap="round"/></g><g clip-path="url(#site-prism-clip)"><path d="M54.5 20.5 Q60 12.5 65.5 20.5 L94.5 74.5 Q100.5 85.5 90 93 Q85 96.5 76 96.8 Q60 97.5 44 96.8 Q35 96.5 30 93 Q19.5 85.5 25.5 74.5 Z" fill="url(#site-prism-face)"/><polygon points="60,12 60,28 31,84 15,100 15,74" fill="url(#site-prism-left)"/><polygon points="60,12 60,28 89,84 105,100 105,74" fill="url(#site-prism-right)"/><polygon points="31,84 89,84 105,100 15,100" fill="url(#site-prism-base)"/></g><path d="M54.5 20.5 Q60 12.5 65.5 20.5 L94.5 74.5 Q100.5 85.5 90 93 Q85 96.5 76 96.8 Q60 97.5 44 96.8 Q35 96.5 30 93 Q19.5 85.5 25.5 74.5 Z" fill="none" stroke="url(#site-prism-edge)" stroke-width="2.6" stroke-linejoin="round"/><g class="spin"><circle cx="60" cy="44" r="6.6" fill="#fff" opacity=".2"/><polygon points="60,38 65.2,41 65.2,47 60,50 54.8,47 54.8,41" fill="none" stroke="#fff" stroke-width="1.45" stroke-linejoin="round" opacity=".92"/><circle cx="60" cy="44" r="2.1" fill="#fff"/></g><g class="eyes"><g class="e-open"><ellipse cx="49.5" cy="66.5" rx="4.5" ry="5.2" fill="#12183b"/><circle cx="51.1" cy="64.4" r="1.6" fill="#fff" opacity=".95"/><ellipse cx="70.5" cy="66.5" rx="4.5" ry="5.2" fill="#12183b"/><circle cx="72.1" cy="64.4" r="1.6" fill="#fff" opacity=".95"/></g></g><path class="m-ok" d="M56 76.5 Q60 80.2 64 76.5" stroke="#12183b" stroke-width="2.4" fill="none" stroke-linecap="round"/></g></svg>
+          </div>
+          <figcaption><strong>Prism</strong><span>Gemini</span></figcaption>
+        </figure>
+      </div>
+
+      <h1>All four coding agents in one calm desktop app.</h1>
+      <p class="lead">
+        Run Claude Code, Codex, Grok and Gemini side by side on your own computer. Switch between a clear chat view and each agent's own terminal view, let them work together, and keep every tool call easy to read.
+      </p>
+      <p class="release-line" id="release-status">Latest release from GitHub</p>
+    </section>
+
+    <section class="wrap section" id="download" aria-labelledby="download-heading">
+      <div class="section-head">
+        <h2 id="download-heading">Download Agent Zoo</h2>
+        <p class="muted" id="os-hint">Choose the package for your computer. Every link points to the latest GitHub release.</p>
+      </div>
+
+      <div class="dl-grid">
+        <article class="dl-card" data-platform="deb">
+          <div class="dl-top">
+            <h3>Linux (.deb)</h3>
+            <span class="dl-badge" hidden>For your system</span>
+          </div>
+          <p class="muted">For Ubuntu, Debian, Pop!_OS and Linux Mint (x64).</p>
+          <a class="dl-btn" data-asset="deb" href="https://github.com/HasnainMSyed/Agent-Zoo/releases/latest">Download .deb</a>
+          <p class="dl-meta" data-meta="deb">Opens latest release on GitHub</p>
+        </article>
+
+        <article class="dl-card" data-platform="appimage">
+          <div class="dl-top">
+            <h3>Linux (AppImage)</h3>
+            <span class="dl-badge" hidden>For your system</span>
+          </div>
+          <p class="muted">Portable package for any Linux distro. Updates without asking for a password.</p>
+          <a class="dl-btn" data-asset="appimage" href="https://github.com/HasnainMSyed/Agent-Zoo/releases/latest">Download AppImage</a>
+          <p class="dl-meta" data-meta="appimage">Opens latest release on GitHub</p>
+        </article>
+
+        <article class="dl-card" data-platform="win">
+          <div class="dl-top">
+            <h3>Windows</h3>
+            <span class="dl-badge" hidden>For your system</span>
+          </div>
+          <p class="muted">Per-user installer for Windows 10 and 11 (x64).</p>
+          <a class="dl-btn" data-asset="win" href="https://github.com/HasnainMSyed/Agent-Zoo/releases/latest">Download installer (.exe)</a>
+          <p class="dl-meta" data-meta="win">Opens latest release on GitHub</p>
+        </article>
+
+        <article class="dl-card" data-platform="mac">
+          <div class="dl-top">
+            <h3>macOS</h3>
+            <span class="dl-badge" hidden>For your system</span>
+          </div>
+          <p class="muted">Disk image for Apple Silicon Macs (M1 and newer, arm64).</p>
+          <a class="dl-btn" data-asset="mac" href="https://github.com/HasnainMSyed/Agent-Zoo/releases/latest">Download for Mac (.dmg)</a>
+          <p class="dl-meta" data-meta="mac">Opens latest release on GitHub</p>
+        </article>
+      </div>
+
+      <p class="all-releases">
+        <a id="releases-link" href="https://github.com/HasnainMSyed/Agent-Zoo/releases" rel="noopener noreferrer">See all releases and release notes on GitHub</a>
+      </p>
+    </section>
+
+    <section class="wrap section" id="install-notes" aria-labelledby="notes-heading">
+      <h2 id="notes-heading">Honest install notes</h2>
+      <div class="notes-grid">
+        <article class="note-card">
+          <h3>macOS (unsigned build)</h3>
+          <p>The Mac build is not code-signed with an Apple Developer certificate yet. The first time you open Agent Zoo, macOS will block a normal double-click. Instead, open Applications, <strong>right-click Agent Zoo and choose Open</strong>, then confirm Open. Automatic updates on macOS also wait on code signing.</p>
+        </article>
+
+        <article class="note-card">
+          <h3>Windows (first-run warning)</h3>
+          <p>The Windows installer is unsigned, so Windows Defender SmartScreen will show a blue "Windows protected your PC" warning the first time you run it. Click <strong>More info</strong>, then <strong>Run anyway</strong>. It installs only for your user account and uninstalls cleanly from Windows Settings.</p>
+        </article>
+
+        <article class="note-card">
+          <h3>Linux (.deb and AppImage)</h3>
+          <p>For <strong>.deb</strong>, double-click the file or run <code>sudo apt install ./agent-zoo_*.deb</code>. For <strong>AppImage</strong>, mark it executable (<code>chmod +x Agent*.AppImage</code>) and run it directly. Both check GitHub Releases for updates.</p>
+        </article>
+
+        <article class="note-card">
+          <h3>Your existing agent logins</h3>
+          <p>Agent Zoo talks to the CLI tools already installed on your computer (<code>claude</code>, <code>codex</code>, <code>grok</code> and <code>agy</code>) and reuses their own sign-in. It never collects telemetry or sends your keys anywhere.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="wrap section" id="features" aria-labelledby="features-heading">
+      <h2 id="features-heading">Built for working with more than one agent</h2>
+      <div class="feat-grid">
+        <article class="feat-card">
+          <h3>Structured chat plus full terminal</h3>
+          <p>Read diffs, shell output, plans and approval cards in one clean view, or flip any conversation into the agent's own terminal interface whenever you need it.</p>
+        </article>
+        <article class="feat-card">
+          <h3>Queue messages while an agent works</h3>
+          <p>Type your next thought before a turn finishes. Edit, reorder, send now, or keep waiting messages safe if the app closes.</p>
+        </article>
+        <article class="feat-card">
+          <h3>Switch agents mid-conversation</h3>
+          <p>Hand a conversation from one agent to another in the same folder with a clean summary of files changed, commands run and open questions.</p>
+        </article>
+        <article class="feat-card">
+          <h3>Side chats without losing your place</h3>
+          <p>Open a read-only or plan-mode side question about the current conversation, drop the answer into your main draft, or keep it as its own session.</p>
+        </article>
+        <article class="feat-card">
+          <h3>Schedules and multi-step workflows</h3>
+          <p>Run prompts on a schedule while Agent Zoo is open, or chain agents together in reusable workflows like Build then review and Two takes then pick.</p>
+        </article>
+        <article class="feat-card">
+          <h3>Original mascots, light and dark</h3>
+          <p>Every agent has its own animated mascot that reacts to thinking, tool calls, approvals and errors, with light, dark and custom themes.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-inner">
+      <span>Agent Zoo · MIT License · No trackers, no external fonts.</span>
+      <a href="https://github.com/HasnainMSyed/Agent-Zoo" rel="noopener noreferrer">Source code on GitHub</a>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
