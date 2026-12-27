@@ -1,11 +1,17 @@
 import type { KeyboardEvent } from "react";
-import { agents } from "@shared/helpers";
+import { agents, helperMode, rank } from "@shared/helpers";
 import { AGENT_LABEL, usePeople, useZoo } from "./ui";
 
 export function useMentions(text: string, choose: (value: string) => void, highlight: number, move: (i: number) => void, dismiss: () => void, dismissed: boolean) {
   const { active, error } = useZoo();
   const people = usePeople(active?.info.project);
-  const choices = [...agents.map(a => ({ name: a as string, label: "New " + AGENT_LABEL[a] + " helper" })),
+  // A helper may never do more than the session that sends it.
+  const limit = (a: typeof agents[number]) => {
+    if (!active) return "";
+    const mode = helperMode(a, rank(active.info.agent, active.permissionMode));
+    return !mode ? " (can't work read only)" : mode === "plan" ? " (can only read, because of this chat's permissions)" : "";
+  };
+  const choices = [...agents.map(a => ({ name: a as string, label: "New " + AGENT_LABEL[a] + " helper" + limit(a) })),
     ...people.filter(p => !p.guest && p.sessionId !== active?.info.id && !agents.some(a => a === p.handle)).map(p => ({ name: p.handle, label: p.title }))];
   const query = !dismissed && /^@([a-z0-9-]*)$/i.exec(text);
   const matches = query ? choices.filter(c => c.name.startsWith(query[1]!.toLowerCase())) : [];

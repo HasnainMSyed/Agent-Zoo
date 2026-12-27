@@ -76,7 +76,8 @@ export class SessionManager {
   /** Starts a session; `resumeId` reopens a conversation the agent saved earlier (or, with fork, a copy of it). */
   create(agent: AgentId, cwd: string, resumeId?: string, permissionMode?: string, cloud?: string, fork?: boolean): SessionInfo {
     // Saved mode choices from Settings are Claude's; other agents start in their own default.
-    return this.open({ agent, cwd, resumeId, permissionMode: agent === "claude" ? permissionMode : undefined, cloud, fork });
+    // "default" stays unsaid, so the mode from Claude's own settings applies.
+    return this.open({ agent, cwd, resumeId, permissionMode: agent === "claude" && permissionMode !== "default" ? permissionMode : undefined, cloud, fork });
   }
 
   open(o: OpenOptions): SessionInfo {

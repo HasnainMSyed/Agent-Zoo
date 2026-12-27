@@ -33,12 +33,12 @@ export function usageWarning(usage: Partial<Record<AgentId, UsageLimits>>, agent
 
 export interface Request {
   id: string; project: string; from: string; parentKey?: string; agent: AgentId; task: string;
-  model?: string; effort?: string; separate: boolean; ceiling: number; review?: boolean;
+  model?: string; effort?: string; separate: boolean; ceiling: number; review?: boolean; byUser?: boolean;
   phase: "approval" | "queued" | "starting"; warning?: string;
 }
 export interface Helper {
   id: string; project: string; from: string; parentKey?: string; handle: string; key?: string;
-  agent: AgentId; task: string; cwd: string; branch?: string; review?: boolean; outcome?: string;
+  agent: AgentId; task: string; cwd: string; branch?: string; review?: boolean; byUser?: boolean; outcome?: string;
   removed?: boolean; mode: string; model?: string; effort?: string;
 }
 export interface HelperState { requests: Request[]; helpers: Helper[] }

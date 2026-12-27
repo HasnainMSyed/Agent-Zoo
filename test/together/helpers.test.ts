@@ -50,12 +50,12 @@ it("validates requests, waits for the user, changes agent, then delivers one rep
   await z.core.onCall("helpers:decide", { id: r.id, allow: true, agent: "codex", model: "fast" });
   expect(z.opened[1]).toMatchObject({ agent: "codex", model: "fast", effort: undefined, permissionMode: "read-only" });
   await expect(z.core.onCall("helpers:decide", { id: r.id, allow: true })).rejects.toThrow();
-  const child = z.core.find("/p", "codex")!.sessionId!;
+  const child = z.core.find("/p", "codex-2")!.sessionId!;
   expect((await finish(id)).isError).toBe(true);
   expect((await finish(child)).isError).toBeFalsy();
   z.finish(child);
-  expect(z.core.queued(id).map(q => parseEnvelope(q.text)?.kind)).toEqual(["helper-decision", "helper-report"]);
-  expect(z.core.queued(id)[1]?.text).toContain("a.ts");
+  expect(z.core.queued(id).map(q => parseEnvelope(q.text)?.kind)).toEqual(["helper-report"]);
+  expect(z.core.queued(id)[0]?.text).toContain("a.ts");
 });
 
 it("keeps requests after a restart and sends a decline to the original caller", async () => {
@@ -73,7 +73,7 @@ it("reminds once, then reports the last answer honestly", async () => {
   const { z, id, mention } = setup();
   z.start(id);
   await mention();
-  const sub = z.core.find("/p", "codex")!.sessionId!;
+  const sub = z.core.find("/p", "codex-2")!.sessionId!;
   z.finish(sub, "answer");
   await z.settle();
   expect(z.sent.filter(([i]) => i === sub)).toHaveLength(2);
@@ -88,7 +88,7 @@ it("limits starts, recovers a slot on exit and stops descendants and pending mes
   z.start(id);
   await mention(); await mention();
   expect(z.opened).toHaveLength(2);
-  z.emit(z.core.find("/p", "codex")!.sessionId!, { kind: "exited", code: 1 });
+  z.emit(z.core.find("/p", "codex-2")!.sessionId!, { kind: "exited", code: 1 });
   await z.settle();
   expect(z.opened).toHaveLength(3);
   expect(z.core.queued(id).some(q => q.text.includes("failed"))).toBe(true);
@@ -108,11 +108,11 @@ it("limits starts, recovers a slot on exit and stops descendants and pending mes
 it("reopens only the caller's own helper with the original mode", async () => {
   const { z, id, mention, finish } = setup();
   await mention();
-  const sub = z.core.find("/p", "codex")!.sessionId!;
+  const sub = z.core.find("/p", "codex-2")!.sessionId!;
   await finish(sub); z.finish(sub); z.finish(id);
   z.core.shutdown();
   const b = zoo(z.dir);
-  const args = { handle: "@codex", message: "continue", permissionMode: "full" };
+  const args = { handle: "@codex-2", message: "continue", permissionMode: "full" };
   const outsider = b.core.open({ agent: "claude", cwd: "/q" }).id;
   expect((await b.tool(outsider, "zoo_message_helper", args)).isError).toBe(true);
   const caller = b.core.wake(b.core.find("/p", "claude")!);
@@ -142,10 +142,10 @@ it("holds the fourth failed start and lets the user continue", async () => {
   z.start(id);
   for (let i = 1; i <= 3; i++) {
     await mention();
-    z.emit(z.core.find("/p", i === 1 ? "codex" : "codex-" + i)!.sessionId!, { kind: "exited", code: 1 });
+    z.emit(z.core.find("/p", `codex-${i + 1}`)!.sessionId!, { kind: "exited", code: 1 });
   }
   await mention();
-  const fourth = z.core.find("/p", "codex-4")!.sessionId!;
+  const fourth = z.core.find("/p", "codex-5")!.sessionId!;
   const item = z.core.queued(fourth)[0]!;
   expect(item.held).toMatch(/three times/);
   await z.core.onCall("helpers:continue", { id: item.id });
@@ -157,7 +157,7 @@ it("pauses deeply nested work and leaves other projects alone", async () => {
   let caller = id;
   for (let i = 1; i <= 4; i++) {
     await mention(caller);
-    caller = z.core.find("/p", i === 1 ? "codex" : "codex-" + i)!.sessionId!;
+    caller = z.core.find("/p", `codex-${i + 1}`)!.sessionId!;
   }
   const item = z.core.queued(caller)[0]!;
   expect(item.held).toMatch(/deep/);
@@ -168,13 +168,13 @@ it("pauses deeply nested work and leaves other projects alone", async () => {
 it("keeps a queued report through shutdown, delivering only once", async () => {
   const { z, id, mention, finish } = setup();
   z.start(id); await mention();
-  const sub = z.core.find("/p", "codex")!.sessionId!;
+  const sub = z.core.find("/p", "codex-2")!.sessionId!;
   await finish(sub); z.finish(sub);
   z.core.shutdown();
   const b = zoo(z.dir);
   const parent = b.core.wake(b.core.find("/p", "claude")!);
   await b.settle(); b.finish(parent); await b.settle();
-  expect(b.sent.map(([, msg]) => parseEnvelope(msg)?.kind)).toEqual(["helper-decision", "helper-report"]);
+  expect(b.sent.map(([, msg]) => parseEnvelope(msg)?.kind)).toEqual(["helper-report"]);
   b.core.close(parent);
   b.core.wake(b.core.find("/p", "claude")!);
   await b.settle();
@@ -196,7 +196,7 @@ it("handles changes to settings, renamed helpers, and explicit mode changes", as
   await mention(); await mention();
   await z.core.onCall("zoo:settings", { helperLimit: 2 });
   expect(z.opened).toHaveLength(3);
-  const sub = z.core.find("/p", "codex")!.sessionId!;
+  const sub = z.core.find("/p", "codex-2")!.sessionId!;
   z.core.userMode(sub, "auto");
   z.core.rename(sub, "reviewer");
   await finish(sub); z.finish(sub); z.core.close(sub);

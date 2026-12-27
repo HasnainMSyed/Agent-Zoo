@@ -24,6 +24,7 @@ const outcomes = ["done", "partly", "failed", "needs input"];
 const string = { type: "string" };
 const schema = (properties: object, ...required: string[]) => ({ type: "object", properties, required, additionalProperties: false });
 const instructions = "Call zoo_finish before ending this task. Include the outcome, summary and files changed.";
+const readOnly = "You may only read here, because the session that sent you may not edit either. Don't wait for approval of a plan: put what you would change in the report. ";
 type Job = Request | Helper;
 
 export function addHelpers(core: ZooCore) {
@@ -88,7 +89,8 @@ export function addHelpers(core: ZooCore) {
     turns.delete(h.id);
     h.outcome = outcome;
     changed();
-    if (!silent) notify(h, body, outcome);
+    // The parent didn't see what the user typed after "@codex".
+    if (!silent) notify(h, h.byUser && !h.review ? `The user gave @${child(h)?.handle ?? h.handle} this task from your chat:\n${h.task}\n\nReport:\n${body}` : body, outcome);
   }
   function drop(r: Request) {
     const i = requests.indexOf(r);
@@ -100,7 +102,7 @@ export function addHelpers(core: ZooCore) {
     if (!p || p.guest) throw new Error("Open a local session first.");
     const ceiling = review ? 0 : rank(p.agent, core.state(id)?.permissionMode);
     if (approved && !helperMode(agent, ceiling)) throw new Error("Grok can't start in read-only mode. Choose another agent.");
-    const r: Request = { id: randomUUID(), from: p.handle, parentKey: p.key, project: p.project, agent, task, model, effort, separate, review,
+    const r: Request = { id: randomUUID(), from: p.handle, parentKey: p.key, project: p.project, agent, task, model, effort, separate, review, byUser: approved,
       ceiling, phase: approved ? "queued" : "approval", warning: usageWarning(core.usage(), agent) };
     parents.set(r.id, id);
     requests.push(r);
@@ -126,7 +128,7 @@ export function addHelpers(core: ZooCore) {
     const target = child(h);
     if (target?.status === "terminal") throw new Error("Switch the helper back to Chat first.");
     const id = wake(target);
-    core.enqueue(id, envelope("helper-task", { from: parent(h)?.handle ?? h.from }, `${task}\n\n${instructions}`), "helper");
+    core.enqueue(id, envelope("helper-task", { from: parent(h)?.handle ?? h.from }, `${task}\n\n${helperMode(h.agent, rank(h.agent, h.mode)) === "plan" ? readOnly : ""}${instructions}`), "helper");
   }
   async function launch(r: Request) {
     r.phase = "starting";
@@ -146,11 +148,11 @@ export function addHelpers(core: ZooCore) {
         permissionMode: mode, model: r.model, effort: r.effort });
       children.set(r.id, info.id);
       h = { id: r.id, project: p.project, from: p.handle, parentKey: p.key, handle: core.me(info.id)!.handle, agent: r.agent, task: r.task,
-        cwd, branch: copy?.branch, mode, model: r.model, effort: r.effort, review: r.review };
+        cwd, branch: copy?.branch, mode, model: r.model, effort: r.effort, review: r.review, byUser: r.byUser };
       helpers.push(h);
       drop(r);
-      assign(h, r.task);
-      if (!r.review) notify(r, `Allowed. @${h.handle} has the task.${copy?.dirty ? " The copy excludes uncommitted changes." : ""}`);
+      // No "it was allowed" message to the parent: that would start a turn for nothing.
+      assign(h, r.task + (copy?.dirty ? "\n\nThis is a separate copy from the last commit. The project has uncommitted changes that aren't in it; say so in your report if that matters." : ""));
     } catch (err) {
       limits.failed(r.project);
       if (h) report(h, "failed", String(err));
@@ -194,7 +196,6 @@ export function addHelpers(core: ZooCore) {
     Object.assign(r, { agent: choice, model: selected, phase: "queued" });
     changed();
     drain();
-    if (r.phase === "queued" && requests.includes(r)) notify(r, "Allowed. The helper is waiting for a free spot.");
   });
   core.handle("helpers:mention", ({ sessionId, handle, text: message }) => {
     const p = core.me(sessionId)!;
@@ -322,12 +323,12 @@ export function addHelpers(core: ZooCore) {
   });
 
   core.tool({
-    name: "zoo_start_helper", description: "Ask the user to approve one helper. Wait for the decision and report in this chat. A separate copy starts from the last commit.",
+    name: "zoo_start_helper", description: "Ask the user to approve one helper. The report arrives in this chat; if the user declines, you are told. A separate copy starts from the last commit.",
     input: schema({ agent: { ...string, enum: agents }, task: string, model: string, effort: string, separate: { type: "boolean" } }, "agent", "task"),
     run(a, { caller }) {
       if (a.separate !== undefined && typeof a.separate !== "boolean") throw new Error("Separate must be true or false.");
       const r = request(caller, agentId(a.agent), text(a.task), false, a.separate, option(a.model), option(a.effort));
-      return `Waiting for the user. Request ${r.id}. Do not ask again. The decision and report will arrive here.`;
+      return `Waiting for the user. Request ${r.id}. Do not ask again or wait for it: the report arrives here as a new message, and you are told if the user declines. zoo_helpers shows how it stands.`;
     },
   });
   core.tool({
