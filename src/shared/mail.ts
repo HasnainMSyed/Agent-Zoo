@@ -18,6 +18,8 @@ export interface Letter {
   /** Written to a group: every copy has the same batch, and the group as it was written ("@all"). */
   batch?: string;
   group?: string;
+  /** The crew it was written in, by its lead's handle then (letters from before 0.6.0 have none). */
+  crew?: string;
   kind: LetterKind;
   subject?: string;
   body: string;
@@ -34,7 +36,9 @@ export interface Letter {
   unread?: boolean;
 }
 
-export interface NewLetter { project: string; to: string; body: string; subject?: string; kind?: LetterKind; urgent?: boolean; re?: string }
+export interface NewLetter { project: string; to: string; body: string; subject?: string; kind?: LetterKind; urgent?: boolean; re?: string;
+  /** The user writes to a group ("@all"): only this crew, by its lead's handle. */
+  crew?: string }
 
 declare module "./together" {
   interface ZooCalls {

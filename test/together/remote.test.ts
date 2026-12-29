@@ -35,6 +35,7 @@ describe("agents in ordinary terminals", () => {
     expect(await tool("zoo_people")).toMatch(/zoo_join first/);
     expect(await tool("zoo_join", { agent: "claude", folder: "/no/such/folder" })).toMatch(/must be the full path/);
     expect(await tool("zoo_join", { agent: "claude", folder: "/tmp" })).toMatch(/You are claude-terminal. Here now: codex/);
+    await z.core.onCall("crews:move", { project: "/tmp", handle: "claude-terminal", crew: "codex" });
     await tool("zoo_send_mail", { to: "codex", body: "hello from outside" });
     expect(z.sent[0]![1]).toContain("hello from outside");
     await z.tool(inside, "zoo_send_mail", { to: "claude-terminal", body: "hello back" });

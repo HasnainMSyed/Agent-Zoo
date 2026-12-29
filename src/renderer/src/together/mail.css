@@ -21,7 +21,20 @@
 .mail-bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; position: sticky; top: 0; background: var(--canvas); z-index: 1; }
 .mail-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
 .mail-people { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px; }
-.mail-people button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: none; color: var(--text); border-radius: 99px; padding: 2px 10px 2px 4px; font-size: 12px; }
+.mail-chip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 99px; font-size: 12px; }
+.mail-chip[data-asleep] { opacity: .55; }
+.mail-chip button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; color: var(--text); border-radius: 99px; padding: 2px 10px 2px 4px; font-size: inherit; }
+.mail-chip .mail-chip-x { color: var(--muted); padding: 2px 8px 2px 2px; margin-left: -6px; } .mail-chip .mail-chip-x:hover { color: var(--bad); }
+.mail-add { border: 1px dashed var(--line); border-radius: 99px; background: none; color: var(--muted); font-size: 12px; padding: 3px 8px; max-width: 170px; }
+.mail-crew { border-top: 1px solid var(--line); padding-top: 10px; margin-bottom: 14px; }
+.mail-crew > header { display: flex; align-items: baseline; gap: 8px; padding: 0 12px 8px; font-size: 13.5px; }
+.mail-crew > header strong { flex: none; } .mail-crew > header small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.mail-crew li:not(:first-child) .mail-row:not(.mail-row-chat) { padding-left: 24px; }
+.mail-row-chat { background: var(--surface); }
+.mail-faces { display: inline-flex; flex: none; } .mail-faces > * + * { margin-left: -9px; }
+.mail-paused { margin: 0 12px 10px; padding: 10px 12px; border: 1px solid var(--warn); border-radius: var(--r-lg); background: color-mix(in srgb, var(--warn) 9%, var(--surface)); font-size: 13px; }
+.mail-paused p { margin: 0 0 8px; } .mail-paused .mail-actions { flex-wrap: wrap; }
+.mail-always { margin: 0; padding: 0 12px 10px; color: var(--muted); font-size: 12px; } .mail-empty { flex: 1; }
 .mail-list, .mail-thread { list-style: none; margin: 0; padding: 0; }
 .mail-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); padding: 10px 12px; }
 .mail-row:hover, .mail-row:focus-visible { background: var(--surface); }

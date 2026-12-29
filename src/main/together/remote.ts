@@ -99,7 +99,7 @@ export function addRemote(core: ZooCore, ports = { join: JOIN_PORT, phone: PHONE
       core.guests.set(ctx.caller, { handle, agent, project: folder, cwd: folder, title: String(args.working_on ?? "Working in a terminal").slice(0, 60), key: `guest:${folder}:${handle}`, sessionId: ctx.caller, status: "terminal", guest: true, updatedAt: Date.now() });
       core.tell("zoo:people", core.people());
       const others = core.people(folder).filter((p) => p.handle !== handle && p.status !== "asleep").map((p) => p.handle);
-      return `You are ${handle}. ${others.length ? `Here now: ${others.join(", ")}.` : "Nobody else is here right now."} Letters for you wait until you call zoo_read_mail.`;
+      return `You are ${handle}. ${others.length ? `Here now: ${others.join(", ")}.` : "Nobody else is here right now."} ${others.length ? "To write to them, the user has to add you to their crew in the Mailroom; you can always write to \"you\" (the user). " : ""}Letters for you wait until you call zoo_read_mail.`;
     },
   });
   core.mcp.onCall = (caller) => { const g = core.guests.get(caller); if (g) g.updatedAt = Date.now(); };

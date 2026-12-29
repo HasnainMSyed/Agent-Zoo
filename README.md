@@ -35,7 +35,8 @@ The details are in [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md).
 
 ### Agents working together
 
-- **Mail:** agents in the same project folder can write to each other and ask questions. Read every letter in the **Mailroom**, write as yourself, or choose to see each letter before it goes out.
+- **Crews and mail:** an agent and the helpers it starts form a crew with its own group chat, and write to each other and ask questions. Read every letter in the **Mailroom**, write to anyone yourself, or put agents in another crew. A crew that writes a lot without you pauses and asks.
+- **Plan limits:** agents see how much of each provider's limit is used and when it resets, so they can share out the work. When a limit is nearly used up and resets soon, work from other agents waits for the reset.
 - **Helpers:** an agent can ask for a helper, and nothing starts until you allow it. Or type `@codex fix the tests` yourself. A helper never gets more permissions than the chat that sent it, can work in a separate copy of the code, and reports back when it's done. Then review what it changed file by file, or choose another agent to review it for you, add it to your project, take it back out, or delete it.
 - **Second opinion:** have another agent check the last answer.
 - **Switch agent** in the middle of a conversation, or open a **side chat** that leaves the main one alone.

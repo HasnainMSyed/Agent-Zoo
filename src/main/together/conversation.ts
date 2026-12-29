@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { AgentEvent, AgentId, ToolKind } from "@shared/events";
-import { envelope, parseEnvelope } from "@shared/together";
+import { envelope, parseEnvelopes, type Envelope } from "@shared/together";
 import type { HandoffLink, SavedQueueItem, SideChatState } from "@shared/conversation";
 import type { ZooCore } from "./core";
 
@@ -32,8 +32,11 @@ export function createTranscriptState(): TranscriptState {
 }
 
 function cleanUserText(text: string): string {
-  const env = parseEnvelope(text);
-  if (!env) return text.trim();
+  const all = parseEnvelopes(text);
+  if (!all.length) return text.trim();
+  return all.map(cleanEnvelope).join("\n\n");
+}
+function cleanEnvelope(env: Envelope): string {
   if (env.kind === "handoff") return `[Previous handoff from ${env.attrs.from || env.attrs.fromAgent || "another agent"}]\n${env.body.slice(0, 1200)}`;
   const who = env.attrs.from ? `From ${env.attrs.from}` : env.kind;
   return `[${who}] ${env.body.trim()}`;
@@ -441,7 +444,7 @@ export function addConversation(core: ZooCore) {
     if (!item) return;
     await core.onCall("zoo:queue-edit", { id, to: 0 });
     const st = core.state(sessionId);
-    if (st?.running) core.command(sessionId, { kind: "interrupt" });
+    if (st?.running) core.makeWay(sessionId, id);
     else core.pump();
   });
 

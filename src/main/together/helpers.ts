@@ -3,6 +3,7 @@ import type { AgentId } from "@shared/events";
 import { WAITING_FOR_SPOT, agents, helperMode, rank, usageWarning, type Helper, type HelperState, type Request } from "@shared/helpers";
 import { matchModel } from "@shared/models";
 import { envelope, parseEnvelope, type Person } from "@shared/together";
+import { budgetNote } from "@shared/budget";
 import type { ZooCore } from "./core";
 import { commitDiff, commitFiles, gitLog } from "./history";
 import { addLimits } from "./limits";
@@ -132,7 +133,7 @@ export function addHelpers(core: ZooCore) {
     parents.set(r.id, id);
     requests.push(r);
     changed();
-    if (approved) { limits.reset(p.project); drain(); }
+    if (approved) { limits.reset(p); drain(); }
     return r;
   }
 
@@ -149,11 +150,13 @@ export function addHelpers(core: ZooCore) {
     Object.assign(o, { permissionMode: h.mode, project: h.project, cwd: h.cwd, parent: parent(h)?.sessionId, model: h.model, effort: h.effort });
   };
 
-  function assign(h: Helper, task: string) {
+  function assign(h: Helper, task: string, dontWait = false) {
     const target = child(h);
     if (target?.status === "terminal") throw new Error("Switch the helper back to Chat first.");
     const id = wake(target);
-    core.enqueue(id, envelope("helper-task", { from: parent(h)?.handle ?? h.from }, `${task}\n\n${helperMode(h.agent, rank(h.agent, h.mode)) === "plan" ? readOnly : ""}${instructions}`), "helper");
+    const item = randomUUID();
+    if (dontWait) limits.dontWait(item);
+    core.enqueue(id, envelope("helper-task", { from: parent(h)?.handle ?? h.from }, `${task}\n\n${helperMode(h.agent, rank(h.agent, h.mode)) === "plan" ? readOnly : ""}${instructions}`), "helper", { id: item });
   }
   async function launch(r: Request) {
     r.phase = "starting";
@@ -177,7 +180,7 @@ export function addHelpers(core: ZooCore) {
       helpers.push(h);
       drop(r);
       // No "it was allowed" message to the parent: that would start a turn for nothing.
-      assign(h, r.task + (copy?.dirty ? "\n\nThis is a separate copy from the last commit. The project has uncommitted changes that aren't in it; say so in your report if that matters." : ""));
+      assign(h, r.task + (copy?.dirty ? "\n\nThis is a separate copy from the last commit. The project has uncommitted changes that aren't in it; say so in your report if that matters." : ""), r.byUser);
     } catch (err) {
       limits.failed(r.project);
       if (h) report(h, "failed", String(err));
@@ -230,9 +233,9 @@ export function addHelpers(core: ZooCore) {
     if (agents.includes(handle as AgentId)) { request(sessionId, agentId(handle), task, true); return; }
     const target = core.find(p.project, handle);
     if (!target || target.guest || target.sessionId === sessionId) throw new Error("Choose another session in this project.");
-    limits.reset(p.project);
+    limits.reset(p);
     const h = owned(sessionId).find(x => child(x)?.handle === target.handle);
-    if (h) assign(h, task);
+    if (h) assign(h, task, true);
     else core.enqueue(wake(target), task, "user");
   });
   core.handle("helpers:review", async ({ sessionId, agent, question, answer }) => {
@@ -277,7 +280,7 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
   core.handle("helpers:sendReview", ({ id }) => {
     const r = find(id);
     if (!r.reviews || !r.report) throw new Error("There's no finished review to send.");
-    assign(withCopy(r.reviews, true), `The user had ${agentName[r.agent]} review your work. Check each point yourself first: fix the ones that are right in your copy, commit, and say why you left any out. Don't touch the project's own folder.\n\nThe review:\n${r.report}`);
+    assign(withCopy(r.reviews, true), `The user had ${agentName[r.agent]} review your work. Check each point yourself first: fix the ones that are right in your copy, commit, and say why you left any out. Don't touch the project's own folder.\n\nThe review:\n${r.report}`, true);
   });
   const here = (sessionId: string) => { const p = core.me(sessionId); if (!p || p.guest) throw new Error("Open a session first."); return p.cwd; };
   core.handle("git:log", ({ sessionId, helper, limit }) => {
@@ -290,8 +293,8 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
   core.handle("helpers:fix", async ({ id }) => {
     const h = withCopy(id, true);
     const c = await copyChanges(h.project, h.cwd, h.branch);
-    if (c.state === "unsaved") assign(h, "The user is looking at your work, but these files in your copy aren't committed. Commit what belongs to your task, and remove or ignore leftovers you made. Don't touch the project's own folder.\n" + c.blocking.slice(0, 40).join("\n"));
-    else if (c.state === "conflict") assign(h, `Your work conflicts with the project's branch ${c.into}. In your own copy, run "git merge ${c.into}", settle the conflicts so that both sides' intent is kept, check that it still works, and commit. Don't touch the project's own folder. Conflicting files:\n${c.blocking.slice(0, 40).join("\n")}`);
+    if (c.state === "unsaved") assign(h, "The user is looking at your work, but these files in your copy aren't committed. Commit what belongs to your task, and remove or ignore leftovers you made. Don't touch the project's own folder.\n" + c.blocking.slice(0, 40).join("\n"), true);
+    else if (c.state === "conflict") assign(h, `Your work conflicts with the project's branch ${c.into}. In your own copy, run "git merge ${c.into}", settle the conflicts so that both sides' intent is kept, check that it still works, and commit. Don't touch the project's own folder. Conflicting files:\n${c.blocking.slice(0, 40).join("\n")}`, true);
     else throw new Error("There's nothing to sort out any more.");
   });
   core.handle("helpers:undo", async ({ id }) => {
@@ -399,7 +402,9 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     if (e.kind === "exited" || e.kind === "turn.done" && !e.ok) {
       limits.failed(h.project);
       const why = e.kind === "turn.done" && e.error || turn.last || "The helper exited unexpectedly.";
-      report(h, why === "Stopped" ? "stopped" : "failed", why);
+      // Often it simply ran into its plan limit: then the parent knows when to come back to it.
+      const note = why === "Stopped" ? undefined : budgetNote(core.usage(), h.agent, core.settings.value.limitWaits);
+      report(h, why === "Stopped" ? "stopped" : "failed", note ? `${why}\n\n${note} Its work so far is kept: give it a follow-up with zoo_message_helper to carry on.` : why);
     } else if (e.kind === "turn.done") {
       limits.started(h.project);
       if (turn.reminded) report(h, "ended without a report", turn.last || "No answer was given.");
@@ -434,17 +439,20 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     queueMicrotask(drain);
   });
 
+  const budget = (agent: AgentId) => { const n = budgetNote(core.usage(), agent, core.settings.value.limitWaits); return n ? ` ${n}` : ""; };
   core.tool({
-    name: "zoo_start_helper", description: "Ask the user to approve one helper. The report arrives in this chat; if the user declines, you are told. A separate copy starts from the last commit.",
+    name: "zoo_start_helper", description: "Ask the user to approve one helper. Look at the plan limits in zoo_people first and pick an agent with enough left. The report arrives in this chat; if the user declines, you are told. A separate copy starts from the last commit.",
     input: schema({ agent: { ...string, enum: agents }, task: string, model: string, effort: string, separate: { type: "boolean" } }, "agent", "task"),
     async run(a, { caller }) {
       if (a.separate !== undefined && typeof a.separate !== "boolean") throw new Error("Separate must be true or false.");
       const agent = agentId(a.agent), task = text(a.task), wanted = [option(a.model), option(a.effort)] as const;
       const { model, effort } = matchModel(agent, await core.models(agent), ...wanted);
+      // Numbers from a while ago would mislead both the agent and the user; a slow answer isn't waited for.
+      await Promise.race([core.freshUsage([agent]), new Promise(r => setTimeout(r, 8000).unref())]);
       const r = request(caller, agent, task, false, a.separate, model, effort);
       const mode = helperMode(agent, r.ceiling);
       const limit = mode === "plan" || mode === "read-only" ? " With this session's current permissions it can only read, not change files. If the task needs edits, tell the user: they can decline, change this session's mode and have you ask again." : "";
-      return `Waiting for the user.${limit} Request ${r.id}. Do not ask again or wait for it: the report arrives here as a new message, and you are told if the user declines. zoo_helpers shows how it stands.`;
+      return `Waiting for the user.${limit} Request ${r.id}. Do not ask again or wait for it: the report arrives here as a new message, and you are told if the user declines. zoo_helpers shows how it stands.${budget(agent)}`;
     },
   });
   core.tool({
@@ -474,7 +482,7 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     } });
   core.tool({ name: "zoo_message_helper", description: "Give a follow-up task to one of your helpers in the same conversation.",
     input: schema({ handle: string, message: string }, "handle", "message"),
-    run(a, { caller }) { assign(lookup(caller, a.handle), text(a.message)); return "Queued. The report will arrive here."; } });
+    run(a, { caller }) { assign(lookup(caller, a.handle), text(a.message)); return `Queued. The report will arrive here.${budget(lookup(caller, a.handle).agent)}`; } });
   core.tool({ name: "zoo_stop_helper", description: "Stop one of your helpers and its helpers.", input: schema({ handle: string }, "handle"),
     run(a, { caller }) { stopJob(lookup(caller, a.handle).id); return "Stopped."; } });
 

@@ -137,6 +137,10 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 5. **Control** ✅: helpers can't outrank their parent, Stop stops everyone, loop guard, "Needs you" list, check plan limits first.
 6. **Beyond** ✅: terminal agents can join, scheduled work, workflows, phone and other computers.
 
+### 0.6.0 (in progress)
+Mail (built by Claude): crews instead of everyone in the folder (the user's idea: "agents within the same group can talk to each other"); one count of letters per crew, 30 by default, with a letter to everyone counted once and a "Keep going" card; letters that pile up arrive in one turn; agents see plan limits and work waits for a reset that's within 5 hours; "Send now" and urgent letters let the current edit or command finish.
+Still to come: voice typing, agents using the built-in browser.
+
 ### 0.5.3
 
 - [x] A helper's card closes once its work is in the project (or in the branch the project follows), and any card can be closed by hand; nothing is deleted
@@ -166,7 +170,7 @@ Team section with a real review of a helper's work, Chat and Terminal without st
 
 Next (0.6.0): voice typing in Chat for every agent, on this computer, and agents using the built-in browser (asking before each new site).
 
-Rules: an agent may ask for a helper whenever it likes, but the user approves each one. Only sessions in the same project folder can write to each other. Mail is delivered by itself and readable in the Mailroom; a setting shows each letter to the user first instead. Not planned: compare mode.
+Rules: an agent may ask for a helper whenever it likes, but the user approves each one. Agents write only within their crew (since 0.6.0; before that, within the project folder). The user can write to anyone. Mail is delivered by itself and readable in the Mailroom; a setting shows each letter to the user first instead. Not planned: compare mode.
 
 Website with one-click downloads (.deb, AppImage, Windows, macOS): `site/`, hosted on Vercel (project `agent-zoo`; publish a change with `vercel deploy --prod` from `site/`). Its buttons always point at the latest GitHub release. Linux is x64 only and tested on Ubuntu 22.04 and 24.04. The Mac build (Apple Silicon) is only signed ad hoc and the Windows one not at all, so both show a warning the first time.
 

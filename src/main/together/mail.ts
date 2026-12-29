@@ -1,10 +1,12 @@
 // Mail between agents. A letter is saved first and delivered when its receiver is free, so nothing
-// is lost if the receiver is busy, asleep or the app closes. Letters stay inside one project.
+// is lost if the receiver is busy, asleep or the app closes. Agents write within their crew (crews.ts);
+// the user can write to anyone in the project.
 
 import { randomUUID } from "node:crypto";
 import type { AgentId } from "@shared/events";
 import type { Letter, LetterKind, NewLetter, Party } from "@shared/mail";
-import { envelope, parseEnvelope, type Person } from "@shared/together";
+import { budgetLines, budgetNote } from "@shared/budget";
+import { envelope, parseEnvelopes, type Person } from "@shared/together";
 import type { ZooCore } from "./core";
 import type { ToolContext } from "./mcp-server";
 
@@ -16,6 +18,8 @@ const KEEP = 2000;
 const WAIT_MS = 40_000;
 /** One session can't flood the others. */
 const PER_10_MIN = 40;
+/** Urgent letters don't wait for anyone's OK, so an agent only gets a few. */
+const URGENT_PER_10_MIN = 3;
 
 const text = (v: unknown, name: string, max: number, needed = false): string | undefined => {
   if (v === undefined || v === null || v === "") { if (needed) throw new Error(`"${name}" is missing.`); return undefined; }
@@ -33,7 +37,7 @@ export function addMail(core: ZooCore) {
   const waiters = new Map<string, (answer: Letter) => void>(); // question id → an agent waiting inside zoo_ask
   const reading = new Map<string, string>(); // session id → the question it's working on now
   const lastWords = new Map<string, string>(); // session id → its last message this turn
-  const sent = new Map<string, number[]>();
+  const sent = new Map<string, number[]>(), hurried = new Map<string, number[]>();
 
   const changed = () => {
     if (letters().length > KEEP) store.value.letters = letters().filter((l, i, all) => i >= all.length - KEEP || l.state === "waiting" || l.state === "review");
@@ -51,18 +55,21 @@ export function addMail(core: ZooCore) {
   /** Whoever the letter names, as they are now (sessions get new ids when the app restarts). */
   const person = (p: Party): Person | undefined => (p.key ? core.byKey(p.key) : undefined) ?? (p.sessionId ? core.me(p.sessionId) : undefined);
 
-  function receivers(project: string, to: string, self?: Person): { people: Person[]; group?: string } {
+  function receivers(project: string, to: string, self?: Person, crew?: string, answer = false): { people: Person[]; group?: string } {
     const name = to.trim().toLowerCase();
-    const others = core.people(project).filter((p) => p.sessionId !== self?.sessionId || !self);
+    // An answer goes back to whoever wrote, also when the user has moved one of them since.
+    const others = self && !answer ? core.crews.mates(self) : crew ? core.crews.members(project, crew) : core.people(project).filter((p) => p.sessionId !== self?.sessionId || !self);
     const awake = others.filter((p) => p.status !== "asleep");
     const group = name === "@all" ? awake : name === "@idle" ? awake.filter((p) => p.status === "idle") : AGENTS.includes(name.slice(1) as AgentId) && name[0] === "@" ? awake.filter((p) => p.agent === name.slice(1)) : undefined;
     if (group) {
-      if (!group.length) throw new Error(`Nobody matches ${name} right now.`);
+      if (!group.length) throw new Error(`Nobody${self ? " in your crew" : ""} matches ${name} right now.`);
       return { people: group, group: name };
     }
     const one = core.find(project, name);
     if (one && one.sessionId && one.sessionId === self?.sessionId) throw new Error("That's you. Write to someone else.");
-    if (!one) throw new Error(`There is no ${to} in this project. ${others.length ? `You can write to: ${others.slice(0, 20).map((p) => p.handle).join(", ")}.` : "Nobody else is here."}`);
+    const writeTo = others.length ? `You can write to: ${others.slice(0, 20).map((p) => p.handle).join(", ")}.` : self ? "Nobody else is in your crew yet." : "Nobody else is here.";
+    if (!one) throw new Error(`There is no ${to} in this project. ${writeTo}`);
+    if (self && !answer && !others.some((p) => p.handle === one.handle)) throw new Error(`${one.handle} works in another crew, so you can't write to it. ${writeTo} The user can put you in one crew in the Mailroom.`);
     return { people: [one] };
   }
 
@@ -72,18 +79,18 @@ export function addMail(core: ZooCore) {
     if (n.re && (!answered || answered.project !== n.project)) throw new Error(`There is no letter ${n.re} here.`);
     const toUser = /^@?(you|user)$/i.test(n.to.trim());
     const base = { project: n.project, re: n.re, kind: n.kind ?? "note", subject: n.subject ?? (answered?.subject ? answered.subject : undefined), body: n.body, urgent: n.urgent || undefined, at: Date.now(), from };
-    const { people, group } = toUser ? { people: [undefined], group: undefined } : receivers(n.project, n.to, self);
+    const { people, group } = toUser ? { people: [undefined], group: undefined } : receivers(n.project, n.to, self, n.crew, Boolean(answered));
     const batch = group ? randomUUID().slice(0, 8) : undefined;
     const out = people.map((p): Letter => {
       const id = randomUUID().slice(0, 8);
-      return { ...base, id, thread: answered?.thread ?? batch ?? id, batch, group, to: p ? party(p) : { handle: "you" }, state: "waiting", unread: p ? undefined : true };
+      return { ...base, id, thread: answered?.thread ?? batch ?? id, batch, group, crew: self ? core.crews.of(self) : p && core.crews.of(p), to: p ? party(p) : { handle: "you" }, state: "waiting", unread: p ? undefined : true };
     });
     letters().push(...out);
     for (const l of out) {
       const waiting = l.re ? waiters.get(l.re) : undefined;
       if (l.to.handle === "you" && !l.to.agent) { l.state = "delivered"; fly(l); }
       else if (l.kind === "status") l.state = "posted";
-      else if (from.agent && core.settings.value.mailDelivery === "review") l.state = "review";
+      else if (from.agent && core.settings.value.mailDelivery === "review" && !l.urgent) l.state = "review";
       else if (waiting) { l.state = "delivered"; waiters.delete(l.re!); fly(l); waiting(l); }
       else deliver(l);
     }
@@ -93,6 +100,9 @@ export function addMail(core: ZooCore) {
     return out;
   }
   const fly = (l: Letter) => core.tell("mail:flight", { from: l.from, to: l.to, project: l.project });
+
+  /** A question gets a turn of its own, because what the agent says then is the answer. */
+  const how = (l: Letter) => ({ id: l.id, joins: l.kind !== "question", tally: l.batch });
 
   /** Hands a letter to its receiver's queue, waking it when needed. */
   function deliver(l: Letter) {
@@ -107,9 +117,9 @@ export function addMail(core: ZooCore) {
     }
     if (core.queued(id).some((q) => q.id === l.id)) return;
     if (l.urgent && core.state(id)?.running && !core.me(id)?.status.startsWith("waiting")) {
-      core.enqueue(id, wrap(l), "mail", { front: true, id: l.id });
-      core.command(id, { kind: "interrupt" });
-    } else core.enqueue(id, wrap(l), "mail", { front: l.urgent, id: l.id });
+      core.enqueue(id, wrap(l), "mail", { front: true, ...how(l) });
+      core.makeWay(id, l.id);
+    } else core.enqueue(id, wrap(l), "mail", { front: l.urgent, ...how(l) });
   }
 
   function stop(l: Letter, why: string) {
@@ -130,7 +140,7 @@ export function addMail(core: ZooCore) {
   const wrap = (l: Letter) => envelope("mail", {
     id: l.id, from: l.from.handle, agent: l.from.agent, type: l.kind, subject: l.subject, re: l.re, group: l.group, urgent: l.urgent ? "yes" : undefined,
     how: l.kind === "question" ? "Someone is waiting for your answer. Answer with zoo_reply, or just write it as your final message: that is sent back for you."
-      : l.urgent ? "Your turn was interrupted for this. Deal with it, then carry on with what you were doing."
+      : l.urgent ? "Your turn was ended early for this, after the step you were on. Deal with it, then carry on with what you were doing."
       : "No answer is needed unless the letter asks for one. Write back with zoo_reply.",
   }, l.body);
 
@@ -156,7 +166,7 @@ export function addMail(core: ZooCore) {
   core.on("event", (id, e) => {
     if (e.kind === "turn.started") lastWords.delete(id);
     // Whatever the user says next isn't about the letter any more.
-    if (e.kind === "user.message" && parseEnvelope(e.text)?.attrs.id !== reading.get(id)) reading.delete(id);
+    if (e.kind === "user.message" && !parseEnvelopes(e.text).some((x) => x.attrs.id === reading.get(id))) reading.delete(id);
     if (e.kind === "message.done" && !e.parentToolId && e.text.trim()) lastWords.set(id, e.text);
     if (e.kind === "session.started" || e.kind === "turn.done") lasting(id);
     if (e.kind !== "turn.done" && e.kind !== "exited") return;
@@ -197,7 +207,21 @@ export function addMail(core: ZooCore) {
     if (recent.length >= PER_10_MIN) throw new Error("You've sent a lot of letters in the last few minutes. Carry on with your own work and write again later.");
     sent.set(ctx.caller, [...recent, now]);
   };
+  /** Whether this one may still be urgent. Beyond a few it goes as an ordinary letter, and the sender is told. */
+  const urgent = (ctx: ToolContext, asked: unknown): boolean => {
+    if (asked !== true) return false;
+    const now = Date.now(), recent = (hurried.get(ctx.caller) ?? []).filter((t) => now - t < 600_000);
+    if (recent.length >= URGENT_PER_10_MIN) return false;
+    hurried.set(ctx.caller, [...recent, now]);
+    return true;
+  };
+  const calmed = (asked: unknown, n: NewLetter) => (asked === true && !n.urgent ? ["Sent as an ordinary letter: you've marked several as urgent in the last few minutes."] : []);
   const track = (l: Letter) => ({ review: "waits for the user's OK", waiting: person(l.to)?.guest ? "waiting to be collected" : { running: "arrives when its current turn ends", waiting: "arrives when it's free", terminal: "arrives when it's back in the Chat view", asleep: "arrives when it wakes up", idle: "on its way" }[person(l.to)?.status ?? "idle"], delivered: "delivered", posted: "posted in the Mailroom", stopped: l.why ?? "stopped" })[l.state];
+  /** What the sender should know about the receivers' plan limits. */
+  const budget = (list: Letter[]) => {
+    const agents = new Set(list.filter((l) => l.state === "waiting" || l.state === "review").flatMap((l) => l.to.agent ?? []));
+    return [...agents].flatMap((a) => budgetNote(core.usage(), a, core.settings.value.limitWaits) ?? []);
+  };
   const show = (l: Letter) => `[${l.id}] ${l.kind} from ${l.from.handle} to ${l.group ?? l.to.handle}${l.subject ? ` · ${l.subject}` : ""}${l.re ? ` · answers ${l.re}` : ""}\n${l.body}`;
 
   /** Waits a little for the answer to a question; the letter arrives by itself later otherwise. */
@@ -213,47 +237,56 @@ export function addMail(core: ZooCore) {
 
   core.tool({
     name: "zoo_people", guests: true,
-    description: "Lists the other agents in this project, with the name to write to, what each is working on and whether it's free.",
+    description: "Lists your crew (the agents you work with), with the name to write to, what each is working on and whether it's free. Also shows how much of each provider's plan limit is used and when it resets: look here before you hand out work.",
     input: { type: "object", properties: {} },
     run(_args, ctx) {
       const me = caller(ctx);
-      const list = core.people(me.project).filter((p) => p.sessionId !== me.sessionId);
-      return [`You are ${me.handle}.`, ...(list.length ? list.slice(0, 40).map((p) => `${p.handle} (${p.agent}, ${p.status}${p.parent ? `, helper of ${p.parent}` : ""}): ${p.title}`) : ["Nobody else is here yet."]), "You can also write to \"you\" (the user), @all, @idle, @claude, @codex, @grok or @gemini."].join("\n");
+      const list = core.crews.mates(me), lead = core.crews.of(me);
+      const elsewhere = core.people(me.project).filter((p) => p.sessionId && p.handle !== me.handle && !list.some((x) => x.handle === p.handle)).length;
+      void core.freshUsage();
+      return [`You are ${me.handle}${list.length ? `, in ${lead === me.handle ? "your own" : `${lead}'s`} crew` : ""}.`, ...(list.length ? list.slice(0, 40).map((p) => `${p.handle} (${p.agent}, ${p.status}${p.parent ? `, helper of ${p.parent}` : ""}): ${p.title}`) : ["Nobody else is in your crew yet."]),
+        ...(elsewhere ? [`${elsewhere} more ${elsewhere === 1 ? "agent is" : "agents are"} open here in other crews; you can't write to them.`] : []),
+        "You can also write to \"you\" (the user), or to your crew with @all, @idle, @claude, @codex, @grok or @gemini.",
+        "", "Plan limits (each is shared by all of that provider's sessions):", ...budgetLines(core.usage()),
+        "Give long tasks to whoever has the most left. When one is nearly used up but resets soon, plan the work for after the reset."].join("\n");
     },
   });
   core.tool({
     name: "zoo_send_mail", guests: true,
-    description: "Sends a letter to another agent in this project. It arrives when the receiver's current turn ends. Use it to share findings or hand something over; use zoo_ask when you need an answer.",
+    description: "Sends a letter to another agent in your crew. It arrives when the receiver's current turn ends, and reading it costs the receiver a turn: write to @all only when everyone needs it. Use it to share findings or hand something over; use zoo_ask when you need an answer.",
     input: { type: "object", required: ["to", "body"], properties: {
       to: { type: "string", description: "A name from zoo_people, \"you\" for the user, or a group: @all, @idle, @claude, @codex, @grok, @gemini" },
       subject: { type: "string", description: "A few words" }, body: { type: "string" },
       type: { type: "string", enum: ["note", "handoff", "status"], description: "handoff: the receiver takes over the work. status: only shown in the Mailroom, interrupts nobody. Default: note" },
-      urgent: { type: "boolean", description: "Stops the receiver's current turn. Only when it would otherwise do harm or waste a lot of work." },
+      urgent: { type: "boolean", description: "Ends the receiver's turn after the step it is on. It never waits for the user's OK, a pause or a plan limit, so use it only when waiting would do harm or waste a lot of work, such as someone about to overwrite your files." },
     } },
     run(args, ctx) {
       const me = caller(ctx);
       const kind = (args.type ?? "note") as LetterKind;
       if (!KINDS.includes(kind) || kind === "question") throw new Error("\"type\" is note, handoff or status. To ask something, use zoo_ask.");
-      const n: NewLetter = { project: me.project, to: text(args.to, "to", 60, true)!, body: text(args.body, "body", MAX_BODY, true)!, subject: text(args.subject, "subject", 120), kind, urgent: args.urgent === true };
+      const n: NewLetter = { project: me.project, to: text(args.to, "to", 60, true)!, body: text(args.body, "body", MAX_BODY, true)!, subject: text(args.subject, "subject", 120), kind, urgent: false };
       paced(ctx);
-      return write(party(me), n, me).map((l) => `Letter ${l.id} to ${l.to.handle}: ${track(l)}.`).join("\n");
+      n.urgent = urgent(ctx, args.urgent);
+      const out = write(party(me), n, me);
+      return [...out.map((l) => `Letter ${l.id} to ${l.to.handle}: ${track(l)}.`), ...calmed(args.urgent, n), ...budget(out)].join("\n");
     },
   });
   core.tool({
     name: "zoo_ask", guests: true,
-    description: "Asks another agent (or the user) a question. Waits up to 40 seconds for the answer. If it takes longer, end your turn: the answer arrives as a letter and wakes you.",
-    input: { type: "object", required: ["to", "question"], properties: { to: { type: "string", description: "A name from zoo_people, or \"you\" for the user" }, subject: { type: "string" }, question: { type: "string" }, urgent: { type: "boolean", description: "Stops the receiver's current turn. Rarely right." } } },
+    description: "Asks another agent in your crew (or the user) a question. Waits up to 40 seconds for the answer. If it takes longer, end your turn: the answer arrives as a letter and wakes you.",
+    input: { type: "object", required: ["to", "question"], properties: { to: { type: "string", description: "A name from zoo_people, or \"you\" for the user" }, subject: { type: "string" }, question: { type: "string" }, urgent: { type: "boolean", description: "Ends the receiver's turn after the step it is on. Rarely right." } } },
     async run(args, ctx) {
       const me = caller(ctx);
-      const n: NewLetter = { project: me.project, to: text(args.to, "to", 60, true)!, body: text(args.question, "question", MAX_BODY, true)!, subject: text(args.subject, "subject", 120), kind: "question", urgent: args.urgent === true };
+      const n: NewLetter = { project: me.project, to: text(args.to, "to", 60, true)!, body: text(args.question, "question", MAX_BODY, true)!, subject: text(args.subject, "subject", 120), kind: "question", urgent: false };
       paced(ctx);
+      n.urgent = urgent(ctx, args.urgent);
       const sentNow = write(party(me), n, me);
       const q = sentNow[0]!;
       if (sentNow.length > 1) return `Asked ${sentNow.length} agents. End your turn when you have nothing else to do: each answer arrives as a letter.`;
       if (q.state === "stopped") throw new Error(q.why);
       const answer = await answerTo(q, ctx, WAIT_MS);
       if (answer) return `Answer from ${answer.from.handle}:\n${answer.body}`;
-      return `No answer yet (${track(q)}). Carry on with something else, or end your turn: the answer arrives as a letter and wakes you.`;
+      return `No answer yet (${track(q)}). Carry on with something else, or end your turn: the answer arrives as a letter and wakes you.${budget([q]).map((s) => ` ${s}`).join("")}`;
     },
   });
   core.tool({
@@ -271,6 +304,8 @@ export function addMail(core: ZooCore) {
   });
   /** A letter the user hasn't let through is nobody's business but the sender's. */
   const hidden = (l: Letter, me: Person) => (l.state === "review" || l.state === "stopped") && (person(l.from)?.handle ?? l.from.handle) !== me.handle;
+  /** Written in this one's crew. */
+  const ours = (l: Letter, me: Person) => l.project === me.project && (l.crew === undefined || (core.find(l.project, l.crew) ? core.crews.of(core.find(l.project, l.crew)!) : l.crew) === core.crews.of(me));
   core.tool({
     name: "zoo_read_mail", guests: true,
     description: "Shows your recent letters, or one conversation in full. New letters are delivered to you by themselves, so there's no need to check for them.",
@@ -282,13 +317,13 @@ export function addMail(core: ZooCore) {
       if (id) {
         const one = byId(id);
         const list = one ? letters().filter((l) => l.thread === one.thread && !hidden(l, me)) : [];
-        if (!one || one.project !== me.project || !list.some((l) => mine(l) || l.state === "posted")) throw new Error("There is no letter of yours with that id.");
+        if (!one || one.project !== me.project || !list.some((l) => mine(l) || (l.state === "posted" && ours(l, me)))) throw new Error("There is no letter of yours with that id.");
         return list.slice(-30).map(show).join("\n\n");
       }
       // A terminal agent has no other way to get its mail.
       const fresh = me.guest ? letters().filter((l) => l.state === "waiting" && person(l.to)?.key === me.key) : [];
       if (fresh.length) { fresh.forEach((l) => { l.state = "delivered"; fly(l); }); changed(); return fresh.map(show).join("\n\n"); }
-      const list = letters().filter((l) => (mine(l) && !hidden(l, me)) || (l.project === me.project && l.state === "posted")).slice(-15);
+      const list = letters().filter((l) => (mine(l) && !hidden(l, me)) || (l.state === "posted" && ours(l, me))).slice(-15);
       return list.length ? list.map((l) => `${show({ ...l, body: l.body.length > 300 ? `${l.body.slice(0, 300)}…` : l.body })}\n(${track(l)})`).join("\n\n") : "No letters yet.";
     },
   });

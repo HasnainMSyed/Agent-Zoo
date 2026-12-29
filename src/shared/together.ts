@@ -60,6 +60,10 @@ export interface QueueItem {
   text: string;
   source: QueueSource;
   createdAt: number;
+  /** May arrive in one turn together with others like it. */
+  joins?: boolean;
+  /** Copies of one letter share this, so they count once. */
+  tally?: string;
   /** Why it isn't being delivered although the session is free (a gate stopped it). */
   held?: string;
 }
@@ -79,11 +83,18 @@ export function envelope(kind: string, attrs: Record<string, string | undefined>
   return `<agent-zoo kind="${esc(kind)}"${list}>\n${body.replace(/<(\/?)agent-zoo/gi, "<$1agent\u200b-zoo")}\n</agent-zoo>`;
 }
 
-export function parseEnvelope(text: string): Envelope | undefined {
-  const m = /^\s*<agent-zoo ([^>]*)>\n([\s\S]*)\n<\/agent-zoo>\s*$/.exec(text);
-  if (!m) return undefined;
-  const attrs: Record<string, string> = {};
-  for (const a of m[1]!.matchAll(/([\w-]+)="([^"]*)"/g)) attrs[a[1]!] = unesc(a[2]!);
-  const { kind = "", ...rest } = attrs;
-  return { kind, attrs: rest, body: m[2]! };
+/** Every envelope in a message; none when any of it is something else. Letters can arrive several at once. */
+export function parseEnvelopes(text: string): Envelope[] {
+  const out: Envelope[] = [], one = /\s*<agent-zoo ([^>]*)>\n([\s\S]*?)\n<\/agent-zoo>\s*/y;
+  while (one.lastIndex < text.length) {
+    const m = one.exec(text);
+    if (!m) return [];
+    const attrs: Record<string, string> = {};
+    for (const a of m[1]!.matchAll(/([\w-]+)="([^"]*)"/g)) attrs[a[1]!] = unesc(a[2]!);
+    const { kind = "", ...rest } = attrs;
+    out.push({ kind, attrs: rest, body: m[2]! });
+  }
+  return out;
 }
+/** The first envelope, when the message is made of envelopes. */
+export const parseEnvelope = (text: string): Envelope | undefined => parseEnvelopes(text)[0];

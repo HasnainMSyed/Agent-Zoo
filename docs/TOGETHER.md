@@ -27,7 +27,15 @@ Main: `core.handle("mail:list", fn)`, `core.tell("mail:changed", x)`. Page: `win
 
 **People.** Every session has a handle, unique in its project (`codex`, `codex-2`) and kept across restarts. The lasting identity is `person.key` (`agent:nativeId`); the GUI id (`sessionId`) changes with every launch. Save `key`, never `sessionId`. `core.wake(person)` reopens a sleeping one.
 
-**Queue.** Never send into a busy session: `core.enqueue(sessionId, text, source)` delivers when it's free, one at a time, the user's messages first. `core.gate(fn)` can hold messages back with a reason; call `core.pump()` when that may have changed.
+**Crews** (`crews.ts`, `shared/crews.ts`). An agent and the helpers it started, however deep, are a crew, named after its lead. `core.crews.mates(person)` is who it can write to. Nothing is saved for this: `crewOf` follows `parent`, and only the user's own moves are kept. Answers still go through after two agents were split.
+
+**Limits** (`limits.ts`, `shared/budget.ts`). A crew pauses after `crewLimit` letters without the user; copies of one letter share a `tally` and count once. When a provider's limit is at 95% or more and resets within about 5 hours, work from other agents is held until then; what the user sends or starts, urgent letters and report reminders are not. A longer wait only adds a sentence for the sender. `core.freshUsage()` reads old numbers again.
+
+**Cutting in.** Use `core.makeWay(sessionId, itemId)`, never a plain interrupt: it lets the running edits and commands finish first. Only the user's Stop is immediate.
+
+**Urgent letters** pass the user's review, a paused crew and plan limits, because they are worthless later. In return an agent gets three in ten minutes; further ones go as ordinary letters. They still count towards the pause, and the Mailroom shows them.
+
+**Queue.** Never send into a busy session: `core.enqueue(sessionId, text, source)` delivers when it's free, one at a time, the user's messages first. Letters that aren't questions (`joins`) arrive together in one turn, so read messages with `parseEnvelopes`. `core.gate(fn)` can hold messages back with a reason; call `core.pump()` when that may have changed.
 
 **Envelopes.** Anything an agent receives that the user didn't type is wrapped with `envelope(kind, attrs, body)`; the chat draws a card for it (`EnvelopeCard`).
 
@@ -39,7 +47,7 @@ Main: `core.handle("mail:list", fn)`, `core.tell("mail:changed", x)`. Page: `win
 
 Checked live 2026-12-27: all four agents list and call the tools.
 
-**Rules from the user:** an agent may ask for a helper whenever it likes, but the user approves each one. Only sessions in the same project can write to each other. Mail is delivered by itself and readable in the Mailroom; a setting shows each letter first instead. Helpers can't be allowed more than their parent.
+**Rules from the user:** an agent may ask for a helper whenever it likes, but the user approves each one. Agents write only within their crew. Mail is delivered by itself and readable in the Mailroom; a setting shows each letter first instead. Helpers can't be allowed more than their parent.
 
 **Side chats** are sessions with `info.sideChat`: left out of `people()`, the sidebar and the phone until the user keeps them.
 

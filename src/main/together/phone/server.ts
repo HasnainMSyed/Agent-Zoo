@@ -7,7 +7,7 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { networkInterfaces } from "node:os";
 import type { AgentEvent, PermissionOption } from "@shared/events";
-import { parseEnvelope, type Need } from "@shared/together";
+import { parseEnvelope, parseEnvelopes, type Need } from "@shared/together";
 import { apply, newSession, type Item, type Session } from "../../../renderer/src/state";
 import type { ZooCore } from "../core";
 import page from "./page.html?raw";
@@ -201,7 +201,7 @@ export class PhoneServer {
 /** What the phone shows of one item in the chat. */
 function simple(i: Item): Record<string, unknown>[] {
   switch (i.type) {
-    case "user": { const e = parseEnvelope(i.text); return [e ? { type: "letter", from: e.attrs.from ?? "Agent Zoo", text: e.body } : { type: "user", text: i.text }]; }
+    case "user": { const all = parseEnvelopes(i.text); return all.length ? all.map((e) => ({ type: "letter", from: e.attrs.from ?? "Agent Zoo", text: e.body })) : [{ type: "user", text: i.text }]; }
     case "assistant": return i.text ? [{ type: "agent", text: i.text }] : [];
     case "tool": return [{ type: "tool", text: `${i.name}: ${i.title}`.slice(0, 200), ok: i.ok }];
     case "permission": return [{ type: "ask", id: i.id, name: i.name, title: i.title, reason: i.reason, question: i.question, decision: i.decision && (i.options.find((o) => o.id === i.decision)?.label ?? "Answered"),

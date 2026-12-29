@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { parseEnvelope, type QueueItem } from "@shared/together";
+import { WAITS_FOR_RESET } from "@shared/budget";
+import { CREW_PAUSED } from "@shared/crews";
+import { WAITING_FOR_SPOT } from "@shared/helpers";
 import type { SavedQueueItem } from "@shared/conversation";
 import "@shared/conversation";
 import { errorText, useQueue, useZoo } from "./ui";
@@ -61,8 +64,8 @@ export function QueueStrip() {
   const sendNow = async (id: string) => {
     setBusyId(id);
     try { await window.agents.zoo.call("conv:send-now", { sessionId: sid, id }); }
-    catch (err) { zoo.error(sid, errorText(err)); }
-    finally { setBusyId(null); }
+    catch (err) { zoo.error(sid, errorText(err)); setBusyId(null); }
+    // It stays "finishing a step" until the message has gone and its row with it.
   };
 
   return (
@@ -109,7 +112,7 @@ export function QueueStrip() {
                     <div className="conv-queue-meta">
                       <span className={`conv-src ${item.source}`}>{who}</span>
                       {(item.source === "mail" || item.source === "helper") && <span className="muted tiny">From another agent</span>}
-                      {item.held && <span className="conv-held" title={item.held}>Held: {item.held}</span>}
+                      {item.held && <span className="conv-held" title={item.held}>{item.held.startsWith(WAITS_FOR_RESET) ? "" : "Held: "}{item.held}</span>}
                     </div>
                     {isEditing ? (
                       <div className="conv-queue-edit">
@@ -129,11 +132,13 @@ export function QueueStrip() {
                   </div>
                   {!isEditing && (
                     <div className="conv-queue-controls">
-                      <button className="btn-small" disabled={busyId === item.id || Boolean(item.held)}
-                        title={item.held ? `Held: ${item.held}` : "Stop the current turn and send this now"}
+                      {item.held && item.held !== WAITING_FOR_SPOT && item.held !== CREW_PAUSED ? <button className="btn-small" title="Deliver it now all the same"
+                        onClick={() => window.agents.zoo.call("helpers:continue", { id: item.id }).catch((err) => zoo.error(sid, errorText(err)))}>Send anyway</button>
+                      : <button className="btn-small" disabled={busyId === item.id || Boolean(item.held)}
+                        title={item.held ? `Held: ${item.held}` : "Send this as soon as the step it's on is finished. An edit or command isn't cut off."}
                         onClick={() => sendNow(item.id)}>
-                        {busyId === item.id ? "Stopping…" : "Send now"}
-                      </button>
+                        {busyId === item.id ? "Finishing a step…" : "Send now"}
+                      </button>}
                       {editable && (
                         <button className="icon-btn" title="Edit message" aria-label="Edit message"
                           onClick={() => { setEditingId(item.id); setDraft(item.text); }}>✎</button>

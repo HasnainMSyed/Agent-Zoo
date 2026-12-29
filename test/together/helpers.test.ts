@@ -145,7 +145,7 @@ it("reopens only the caller's own helper with the original mode", async () => {
 
 it("holds agent traffic until the user continues", async () => {
   const { z, id } = setup();
-  await z.core.onCall("zoo:settings", { exchangeLimit: 1 });
+  await z.core.onCall("zoo:settings", { crewLimit: 1 });
   z.core.enqueue(id, "first", "mail"); z.finish(id);
   const item = z.core.enqueue(id, "second", "helper");
   expect(item.held).toContain("without you");

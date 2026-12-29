@@ -66,7 +66,7 @@ export interface CopyChanges {
 export interface HelperState { requests: Request[]; helpers: Helper[] }
 
 declare module "./together" {
-  interface TogetherSettings { helperLimit: number; exchangeLimit: number }
+  interface TogetherSettings { helperLimit: number; /** A crew pauses after this many letters without the user. */ crewLimit: number }
   interface ZooEvents { "helpers:state": HelperState }
   interface ZooCalls {
     "zoo:needs": { in: {}; out: Need[] };

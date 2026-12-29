@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join as path } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseEnvelope } from "../../src/shared/together";
 import type { Letter } from "../../src/shared/mail";
@@ -11,7 +11,9 @@ const open: ReturnType<typeof fakeZoo>[] = [];
 const zoo = (dir?: string) => { const z = fakeZoo(dir, addMail); open.push(z); return z; };
 afterEach(() => { vi.useRealTimers(); open.splice(0).forEach((z) => z.end()); });
 const letters = (z: ReturnType<typeof zoo>) => z.core.onCall("mail:list", {}) as Promise<Letter[]>;
-const pair = (z: ReturnType<typeof zoo>) => { const a = z.core.open({ agent: "claude", cwd: "/p" }).id, b = z.core.open({ agent: "codex", cwd: "/p" }).id; return { a, b }; };
+/** Puts someone in claude's crew, as the user does in the Mailroom. */
+const join = (z: ReturnType<typeof fakeZoo>, handle: string) => void z.core.onCall("crews:move", { project: "/p", handle, crew: "claude" });
+const pair = (z: ReturnType<typeof zoo>) => { const a = z.core.open({ agent: "claude", cwd: "/p" }).id, b = z.core.open({ agent: "codex", cwd: "/p" }).id; join(z, "codex"); return { a, b }; };
 const words = (r: { content: { text: string }[] }) => r.content[0]!.text;
 
 describe("mail between agents", () => {
@@ -82,7 +84,7 @@ describe("mail between agents", () => {
 
   it("writes to groups, and status letters disturb nobody", async () => {
     const z = zoo(), { a, b } = pair(z);
-    const c = z.core.open({ agent: "codex", cwd: "/p" }).id;
+    const c = z.core.open({ agent: "codex", cwd: "/p" }).id; join(z, "codex-2");
     z.start(c);
     await z.tool(a, "zoo_send_mail", { to: "@idle", body: "one" });
     expect(z.sent.map((s) => s[0])).toEqual([b]);
@@ -111,7 +113,7 @@ describe("mail between agents", () => {
   });
 
   it("survives a restart and wakes a sleeping receiver", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "zoo-"));
+    const dir = mkdtempSync(path(tmpdir(), "zoo-"));
     const one = zoo(dir), { a, b } = pair(one);
     one.turn(a, "hello"); one.turn(b, "hello");
     one.start(b);
@@ -179,7 +181,7 @@ describe("mail between agents", () => {
     await z.settle(); z.core.close(b);
     expect(words(await asked)).toMatch(/No answer: codex was closed/);
 
-    const dir = mkdtempSync(join(tmpdir(), "zoo-mail-"));
+    const dir = mkdtempSync(path(tmpdir(), "zoo-mail-"));
     try {
       const y = zoo(dir), p = pair(y);
       y.turn(p.a, "hello"); y.turn(p.b, "hello");
@@ -196,7 +198,7 @@ describe("mail between agents", () => {
   });
 
   it("still shows letters that wait for an OK after a restart", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "zoo-mail-"));
+    const dir = mkdtempSync(path(tmpdir(), "zoo-mail-"));
     try {
       const z = zoo(dir), { a } = pair(z);
       await review(z); await z.tool(a, "zoo_send_mail", { to: "codex", body: "x" }); z.core.shutdown();

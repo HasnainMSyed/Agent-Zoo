@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { WAITS_FOR_RESET } from "@shared/budget";
+import { CREW_PAUSED } from "@shared/crews";
 import { WAITING_FOR_SPOT } from "@shared/helpers";
 import type { Need } from "@shared/together";
 import { errorText, useQueue, useZoo } from "./ui";
@@ -6,7 +8,7 @@ import { errorText, useQueue, useZoo } from "./ui";
 export function NeedsYou() {
   const { sessions, select, openPane, label } = useZoo();
   const [needs, set] = useState<Need[]>([]), [error, show] = useState("");
-  const held = useQueue().filter(q => q.held && q.held !== WAITING_FOR_SPOT);
+  const held = useQueue().filter(q => q.held && q.held !== WAITING_FOR_SPOT && q.held !== CREW_PAUSED && !q.held.startsWith(WAITS_FOR_RESET));
   useEffect(() => {
     window.agents.zoo.call("zoo:needs", {}).then(set).catch(() => {});
     return window.agents.zoo.on("zoo:needs", set);

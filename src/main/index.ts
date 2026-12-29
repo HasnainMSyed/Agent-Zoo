@@ -133,7 +133,7 @@ ipcMain.handle("mascots:newFolder", (_e, name: string) => mascots?.newFolder(nam
 /** Gemini's plan limits, from Antigravity's own usage command. */
 const readGemini = () => geminiUsage().then((r) => { if (r?.limits) usage?.update(r.limits); });
 // Refresh buttons: re-read plan limits for one agent, or all. No messages are sent.
-ipcMain.handle("usage:refresh", async (_e, agent?: AgentId) => {
+const readUsage = async (agent?: AgentId) => {
   const apply = (evs: AgentEvent[]) => evs.forEach((e) => { if (e.kind === "limits") usage?.update(e.limits); });
   const jobs: Promise<unknown>[] = [];
   if (!agent || agent === "claude") {
@@ -144,7 +144,10 @@ ipcMain.handle("usage:refresh", async (_e, agent?: AgentId) => {
   if (!agent || agent === "gemini") jobs.push(readGemini());
   await Promise.all(jobs);
   return usage?.all() ?? {};
-});
+};
+ipcMain.handle("usage:refresh", (_e, agent?: AgentId) => readUsage(agent));
+// Screenshot runs never start an agent just to read its limits.
+if (!process.env.AGENTS_GUI_SCREENSHOT) zoo.readUsage = readUsage;
 ipcMain.handle("account:run", (_e, agent: AgentId, action: "login" | "logout", cols?: number, rows?: number) => {
   const cmd = ACCOUNT_COMMANDS[agent]?.[action];
   if (!cmd) throw new Error("Unknown account action.");
@@ -251,7 +254,7 @@ app.whenReady().then(async () => {
   // Installed copies start from the desktop menu, without a terminal's PATH (see env.ts).
   if (app.isPackaged) await loadShellPath();
   setUpBrowserSession();
-  usage =new UsageStore((all) => win?.webContents.send("usage:update", all));
+  usage = new UsageStore((all) => { win?.webContents.send("usage:update", all); zoo.pump(); });
   mascots = new MascotStore(join(app.getPath("userData"), "mascots"));
   // New or edited packs (including ones Claude draws in "Make a mascot") show up by themselves.
   let mascotTimer: NodeJS.Timeout | undefined;
