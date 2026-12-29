@@ -2,7 +2,7 @@ import { usePictures } from "../usePictures";
 import { Pictures } from "./Pictures";
 import { PromptEditor } from "./PromptEditor";
 import { useMentions } from "../together/useMentions";
-import { EffortSlider } from "./EffortSlider";
+import { EffortSlider, effortColor, effortName } from "./EffortSlider";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { modelInUse, type ModelOption, type SlashCommand } from "@shared/commands";
 import { formatDuration, type AgentVoice } from "../voice";
@@ -280,7 +280,7 @@ export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, s
       )}
       <div className="composer-foot">
         <button className="model-chip" onClick={() => setPicker(picker === "model" ? null : "model")} title="Choose the model and effort">
-          {modelLabel ?? "Model"}{effort ? ` · ${effort}` : ""}<span aria-hidden="true"> ▾</span>
+          {modelLabel ?? "Model"}{effort && <> · <span style={{ color: effortColor(inUse?.efforts, effort) }}>{effortName(effort)}</span></>}<span aria-hidden="true"> ▾</span>
         </button>
         {modeLabel && onMode && (
           <button className="model-chip" onClick={onMode} title="Choose what the agent may do without asking">
