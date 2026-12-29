@@ -146,7 +146,7 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 - [x] "Write as a document" opens inside the prompt box, with the microphone
 - [x] Paste or drop pictures into the message box, for every agent
 - [x] A helper gets a name after its job ("voice-typing") from the agent that asks for it
-- [ ] The effort level is a slider that changes colour
+- [x] The effort level is a slider that changes colour
 - [ ] Agents weigh up doing it themselves, a new helper or one that already knows the work, and which model fits
 
 ### 0.6.1
