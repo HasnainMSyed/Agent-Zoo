@@ -118,8 +118,8 @@ em svg { position: absolute; bottom: -.27em; left: 0; width: 100%; height: .29em
 .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--navy) }
 .btn .icon { font-size: 1.25em }
 #main-download small { display: block; font-size: .8rem; font-weight: 500 }
-#other { display: inline-flex; align-items: center; gap: 5px; padding-block: 12px; font-size: .92rem }
-#other:hover { text-decoration: underline }
+.watch, #other { display: inline-flex; align-items: center; gap: 6px; padding-block: 12px; font-size: .92rem }
+.watch:hover, #other:hover { text-decoration: underline }
 .art { position: relative; aspect-ratio: 560 / 510 }
 .art::before {
   content: "";
@@ -215,6 +215,26 @@ button.pal:is(:hover, :focus-visible, .happy) span { opacity: 1; transform: tran
 @keyframes spin { to { transform: rotate(360deg) } }
 @keyframes alternate-frame { 0%, 100% { visibility: visible } 50% { visibility: hidden } }
 
+/* Advert video */
+#ad { padding-block: clamp(8px, 1.5vw, 20px) clamp(54px, 6vw, 84px); text-align: center }
+.ad-head p { margin: 14px auto 0; color: var(--muted); text-wrap: balance; max-width: 54ch; font-size: 1.08rem }
+.stage {
+  max-width: 960px;
+  margin: clamp(24px, 3vw, 34px) auto 0;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #0f0d1b;
+  border: 2.5px solid light-dark(var(--navy), var(--rule));
+  box-shadow: 0 6px 0 light-dark(var(--navy), #0c0a16);
+}
+.stage video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #0f0d1b;
+}
+
 /* Illustrated feature cards */
 #features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px }
 article, #coffee { --focus: #1642ad; color: var(--navy); border-radius: 28px }
@@ -225,6 +245,8 @@ article { padding: 22px clamp(20px, 2.3vw, 32px) 32px }
 .butter { background: #ffe59b }
 .sky { background: #c0e5ff }
 .pink { background: #ffd5e5 }
+.sage { background: #d5f0c7 }
+.orchid { background: #ebd4ff }
 article h2 { margin-top: 20px; font-size: clamp(1.35rem, 2vw, 1.72rem); line-height: 1.15 }
 article p { margin-top: 10px; color: #413959; font-size: .98rem; letter-spacing: -.01em; text-wrap: pretty }
 .scene { position: relative; aspect-ratio: 320 / 180; width: min(100%, 330px); margin-inline: auto; container-type: inline-size }
@@ -298,6 +320,59 @@ article p { margin-top: 10px; color: #413959; font-size: .98rem; letter-spacing:
 .draw .pal { width: 34%; left: 0; bottom: 5% }
 .draw .pal:nth-of-type(2) { bottom: -2%; width: 42%; left: 28% }
 .draw .pal:last-child { left: auto; right: -2%; width: 37%; bottom: 0 }
+.web { width: 80%; left: 10%; top: 8%; overflow: hidden; rotate: -2deg }
+.web .bar {
+  display: flex;
+  align-items: center;
+  gap: 1.8cqw;
+  padding: 2.4cqw 3.2cqw;
+  background: #e4ddf8;
+  border-bottom: .65cqw solid var(--navy);
+}
+.web .bar i { width: 2.6cqw; height: 2.6cqw; border-radius: 50%; background: #ff8b81; display: block }
+.web .bar i:nth-child(2) { background: #ffd166 }
+.web .bar i:nth-child(3) { background: #64e5ad }
+.web .bar span { margin-left: 1.5cqw; background: #fffdf8; padding: .6cqw 2.6cqw; font: 600 3.8cqw/1.3 var(--mono) }
+.web .ask { padding: 3.4cqw 4cqw; text-align: left }
+.web .ask strong { display: block; font-size: 5.2cqw }
+.web .ask div { display: flex; gap: 2cqw; margin-top: 2.8cqw }
+.browser .pointer { left: 32%; top: 72% }
+.mic {
+  top: 12%;
+  left: 50%;
+  translate: -50%;
+  display: flex;
+  align-items: center;
+  gap: 4cqw;
+  padding: 3.4cqw 5cqw;
+  rotate: -3deg;
+}
+.mic .badge {
+  display: grid;
+  place-items: center;
+  width: 11cqw;
+  height: 11cqw;
+  padding: 0;
+  border-radius: 50%;
+  background: #6942db;
+  color: #fff;
+  font-size: 6cqw;
+}
+.mic .waves { display: flex; align-items: center; gap: 1.8cqw; background: none; padding: 0; height: 10cqw }
+.mic .waves i {
+  display: block;
+  width: 1.8cqw;
+  height: 45%;
+  border-radius: 2cqw;
+  background: var(--navy);
+  animation: wave 1.6s ease-in-out infinite;
+}
+.mic .waves i:nth-child(2) { height: 85%; animation-delay: .18s }
+.mic .waves i:nth-child(3) { height: 100%; animation-delay: .36s }
+.mic .waves i:nth-child(4) { height: 70%; animation-delay: .54s }
+.mic .waves i:nth-child(5) { height: 40%; animation-delay: .72s }
+@keyframes wave { 0%, 100% { transform: scaleY(.55) } 50% { transform: scaleY(1) } }
+.spoken { bottom: 6%; left: 50%; translate: -50%; padding: 2.6cqw 5.5cqw; white-space: nowrap; rotate: 2deg }
 
 /* Downloads and guides */
 .block { padding-top: clamp(70px, 8vw, 112px); text-align: center }
@@ -381,6 +456,12 @@ footer { flex-wrap: wrap; gap: 16px 28px; padding-block: 38px; font-size: .92rem
 footer div { margin-right: auto }
 footer p { width: 100%; color: var(--muted); font-size: .85rem }
 
+@media (min-width: 901px) {
+  /* Eight cards: the last two share a row. */
+  #features { grid-template-columns: repeat(6, minmax(0, 1fr)) }
+  #features > article { grid-column: span 2 }
+  #features > article:nth-last-child(-n+2) { grid-column: span 3 }
+}
 @media (max-width: 1050px) {
   .actions { gap: 18px }
   .btn { font-size: 1rem; padding: 14px 19px }
@@ -432,7 +513,10 @@ footer p { width: 100%; color: var(--muted); font-size: .85rem }
   .hero p { font-size: clamp(.78rem, 3.76vw, 1.04rem); letter-spacing: -.022em }
   .actions { gap: 8px 16px; margin-top: 20px }
   .actions .btn { padding: 13px 22px }
-  #other { padding: 6px; font-size: .85rem }
+  .watch, #other { padding: 6px; font-size: .85rem }
+  #ad { padding-bottom: 42px }
+  .ad-head p { font-size: .98rem }
+  .stage { border-radius: 18px }
   .art { width: min(100%, 370px) }
   .art::before { background-size: 13px 13px }
   article { padding: 18px 24px 26px }
