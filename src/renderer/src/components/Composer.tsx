@@ -2,6 +2,7 @@ import { usePictures } from "../usePictures";
 import { Pictures } from "./Pictures";
 import { PromptEditor } from "./PromptEditor";
 import { useMentions } from "../together/useMentions";
+import { EffortSlider } from "./EffortSlider";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { modelInUse, type ModelOption, type SlashCommand } from "@shared/commands";
 import { formatDuration, type AgentVoice } from "../voice";
@@ -30,8 +31,8 @@ function matchCommands(commands: SlashCommand[], query: string): SlashCommand[] 
   return [...starts, ...contains].slice(0, 50);
 }
 
-function ModelPicker({ models, model, effort, focus, onPick, onClose }: {
-  models: ModelOption[]; model?: string; effort?: string; focus: "model" | "effort";
+function ModelPicker({ models, model, effort, running, focus, onPick, onClose }: {
+  models: ModelOption[]; model?: string; effort?: string; running: boolean; focus: "model" | "effort";
   onPick: (model?: string, effort?: string) => void; onClose: () => void;
 }) {
   const current = modelInUse(models, model);
@@ -49,15 +50,14 @@ function ModelPicker({ models, model, effort, focus, onPick, onClose }: {
           ))}
         </div>
       )}
-      {efforts.length > 0 && (
+      {efforts.length > 1 && (
         <div className="picker-efforts">
           {focus === "model" && <span className="muted small">Effort</span>}
-          <div className="effort-row">
-            {efforts.map((e) => <button key={e} aria-pressed={e === effort} onClick={() => onPick(undefined, e)}>{e}</button>)}
-          </div>
+          <EffortSlider key={current?.id} efforts={efforts} effort={effort} model={current?.id === "default" ? model : current?.label ?? model}
+            busy={running} autoFocus={focus === "effort"} onPick={(e) => onPick(undefined, e)} onClose={onClose} />
         </div>
       )}
-      {focus === "effort" && efforts.length === 0 && <p className="muted small">This model doesn't offer effort levels.</p>}
+      {focus === "effort" && efforts.length < 2 && <p className="muted small">This model doesn't offer effort levels.</p>}
     </div>
   );
 }
@@ -202,7 +202,7 @@ export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, s
       )}
       {!picker && !dict.setupOpen && panel}
       {dict.setupOpen && dict.voiceModel.status !== "installed" && <VoiceSetupCard state={dict.voiceModel} onClose={() => dict.setSetupOpen(false)} />}
-      {picker && <ModelPicker models={models} model={model} effort={effort} focus={picker} onClose={() => setPicker(null)} onPick={(m, e) => { onPickModel(m, e); setPicker(null); }} />}
+      {picker && <ModelPicker models={models} model={model} effort={effort} running={running} focus={picker} onClose={() => setPicker(null)} onPick={(m, e) => { onPickModel(m, e); if (m) setPicker(null); }} />}
       <div className={`composer-box ${big ? "doc" : ""} ${dict.active ? "live" : ""} ${pics.over ? "picture-over" : ""}`} onPasteCapture={pics.onPasteCapture} {...pics.drop}>
         {pics.images.length > 0 && <Pictures images={pics.images} onRemove={pics.remove} />}
         {big ? (

@@ -313,9 +313,6 @@ code, pre { font-family: var(--font-mono); font-size: 12.5px; }
 .picker-row:hover { background: var(--surface-2); }
 .picker-row[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .picker-efforts { display: flex; flex-direction: column; gap: 6px; }
-.effort-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.effort-row button { border: 1px solid var(--line); background: var(--canvas); border-radius: 999px; padding: 3px 12px; font-size: 12px; }
-.effort-row button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 
 /* Empty state */
 .empty-state { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12vh 0 0; text-align: center; }

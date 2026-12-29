@@ -1,0 +1,22 @@
+/* The model picker's effort slider. --at is the chosen level from 0 to 1; --k is the knob's size. */
+.effort-slider { --k: 30px; display: flex; flex-direction: column; gap: 8px; }
+.effort-head { display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.35; }
+.effort-name { color: var(--ink); font-size: 16px; font-weight: 600; transition: color .2s; }
+.effort-name.none { color: var(--muted); }
+.effort-model { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+/* Always a line tall, so the picker doesn't jump while you drag. */
+.effort-hint { color: var(--muted); font-size: 11.5px; min-height: 1.35em; margin-top: 2px; }
+.effort-note { color: var(--text); font-size: 12px; margin-top: 4px; padding: 4px 8px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--warn) 18%, transparent); }
+.effort-track { position: relative; height: var(--k); flex: none; border-radius: 99px; background: color-mix(in srgb, var(--text) 12%, var(--surface)); cursor: pointer; touch-action: none; user-select: none; }
+.effort-fill { position: absolute; inset: 0 auto 0 0; width: calc(var(--k) + (100% - var(--k)) * var(--at)); border-radius: inherit; background: linear-gradient(90deg, var(--calm), var(--paint)); overflow: hidden; transition: width .12s var(--ease); }
+.effort-fill i { position: absolute; width: 2.5px; height: 2.5px; border-radius: 50%; background: #fff; opacity: .9; animation: effort-spark 2.6s ease-in-out infinite; }
+.effort-fill i:nth-child(odd) { width: 1.5px; height: 1.5px; }
+
+@keyframes effort-spark { 50% { opacity: .15; translate: 5px -3px; } }
+.effort-dot { position: absolute; top: 50%; left: calc(var(--k) / 2 + (100% - var(--k)) * var(--dot)); width: 6px; height: 6px; translate: -50% -50%; border-radius: 50%; background: color-mix(in srgb, var(--text) 40%, transparent); }
+.effort-dot.on { background: rgba(255, 255, 255, .7); }
+.effort-knob { position: absolute; top: 0; left: calc((100% - var(--k)) * var(--at)); width: var(--k); height: var(--k); border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .18), 0 2px 8px rgba(0, 0, 0, .35); transition: left .12s var(--ease); }
+/* The slider is taller than a row of buttons: in a short window the model list above it gives way. */
+.picker:has(.effort-slider) .picker-list { max-height: clamp(90px, 100vh - 460px, 260px); }
+/* Settings → reduce motion is handled for the whole app; this is the system's setting. */
+@media (prefers-reduced-motion: reduce) { .effort-fill i { animation: none !important; } .effort-name, .effort-fill, .effort-knob { transition: none !important; } }
