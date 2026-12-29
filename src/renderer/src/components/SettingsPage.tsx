@@ -282,7 +282,7 @@ export function SettingsPage({ update, onUpdate, settings, onChange, dark, user,
               <button className="btn-small" onClick={() => set("agentColors", AGENT_COLOR_DEFAULTS)}>Reset</button>
             </div>
           </Row>
-          <Row title="Text size"><Choice label="Text size" value={settings.textSize} onChange={(v) => set("textSize", v)} options={[["small", "Small"], ["default", "Default"], ["large", "Large"]]} /></Row>
+          <Row title="Text size" hint="Chats, prompts, files and terminals. Buttons and menus stay the same."><Choice label="Text size" value={settings.textSize} onChange={(v) => set("textSize", v)} options={[["small", "Small"], ["default", "Default"], ["large", "Large"]]} /></Row>
           <Row title="Reduce motion" hint="Turns off folding animations and mascot movement"><Toggle label="Reduce motion" on={settings.reduceMotion} onChange={(v) => set("reduceMotion", v)} /></Row>
         </section>
 

@@ -7,7 +7,7 @@ import type { ZooCore } from "./core";
 import { commitDiff, commitFiles, gitLog } from "./history";
 import { addLimits } from "./limits";
 import { addTasks } from "./tasks";
-import { copyAction, copyChanges, copyDiff, copyPatch, createCopy, diffSummary, dropCopy, headOf, undoMerge } from "./worktrees";
+import { copyAction, copyChanges, copyDiff, copyPatch, createCopy, diffSummary, dropCopy, headOf, isAdded, undoMerge } from "./worktrees";
 
 function text(v: unknown, max = 50_000): string {
   if (typeof v !== "string" || !v.trim() || v.length > max || v.includes("\0")) throw new Error(`Expected text up to ${max} characters.`);
@@ -88,6 +88,25 @@ export function addHelpers(core: ZooCore) {
     if (defer || closing) return;
     try { core.enqueue(wake(p), message, "helper", { id }); }
     catch { /* Retry when the user reopens the parent. */ }
+  }
+  const working = (h: Helper) => turns.has(h.id) || ["running", "waiting", "terminal"].includes(child(h)?.status ?? "") || core.queued().some(q => q.sessionId === child(h)?.sessionId);
+  /** Reviews of a helper's work are put away with it. */
+  function close(h: Helper, how: Helper["closed"]) {
+    for (const x of [h, ...reviewsOf(h.id)]) if (x === h || !working(x)) x.closed = how;
+  }
+  // Finished helpers whose work reached the project are put away, whoever merged it: the user here, an agent, or Git elsewhere.
+  let tidying: NodeJS.Timeout | undefined;
+  function tidySoon() {
+    clearTimeout(tidying);
+    tidying = setTimeout(() => void tidy().catch(() => {}), 300);
+    tidying.unref();
+  }
+  async function tidy() {
+    const ready = (h: Helper) => !h.removed && !h.closed && !h.kept && h.outcome === "done" && !working(h);
+    for (const h of helpers.filter(h => h.branch && ready(h))) {
+      const added = await isAdded(h.project, h.cwd, h.branch!).catch(() => false);
+      if (added && !closing && ready(h)) { close(h, "added"); changed(); }
+    }
   }
   function report(h: Helper, outcome: string, body: string, silent = false) {
     turns.delete(h.id);
@@ -280,6 +299,18 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     if (!h.merged) throw new Error("This helper's work isn't in the project.");
     await undoMerge(h.project, h.cwd, h.branch, h.merged.from, h.merged.to);
     delete h.merged;
+    delete h.closed;
+    changed();
+  });
+  core.handle("helpers:close", ({ id, closed }) => {
+    const h = find(id);
+    if (closed) {
+      if (working(h)) throw new Error("It's still working. Stop it first, or wait until it's finished.");
+      close(h, "user");
+    } else {
+      for (const x of [h, ...reviewsOf(id)]) delete x.closed;
+      h.kept = true;
+    }
     changed();
   });
   core.handle("helpers:drop", async ({ id }) => {
@@ -300,7 +331,7 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     if (action === "remove" && core.people().some(p => p.sessionId && p.cwd === h.cwd)) throw new Error("Close the sessions in this copy first.");
     const from = action === "merge" ? await headOf(h.project) : "";
     const result = await copyAction(h.project, h.cwd, h.branch, action);
-    if (action === "merge") { const to = await headOf(h.project); if (to !== from) { h.merged = { from, to }; changed(); } }
+    if (action === "merge") { const to = await headOf(h.project); if (to !== from) { h.merged = { from, to }; changed(); tidySoon(); } }
     if (action === "remove") { h.removed = true; changed(); }
     return result;
   });
@@ -344,11 +375,12 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     if (h && parseEnvelope(q.text)?.kind === "helper-task") {
       turns.set(h.id, { last: "", reminded: false });
       h.outcome = undefined;
+      delete h.closed; delete h.kept; // a new task brings it back
       changed();
     }
   });
   core.on("event", (id, e) => {
-    if (e.kind === "turn.done" || e.kind === "exited") queueMicrotask(drain);
+    if (e.kind === "turn.done" || e.kind === "exited") { queueMicrotask(drain); tidySoon(); }
     if (e.kind === "session.started" || e.kind === "turn.done" || e.kind === "user.message") {
       const pending = [...requests, ...helpers].filter(j => !j.parentKey && parents.get(j.id) === id);
       const h = mine(id);
@@ -454,4 +486,5 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     store.save();
   }
   if (requests.length) changed();
+  tidySoon();
 }

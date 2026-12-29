@@ -137,6 +137,13 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 5. **Control** ✅: helpers can't outrank their parent, Stop stops everyone, loop guard, "Needs you" list, check plan limits first.
 6. **Beyond** ✅: terminal agents can join, scheduled work, workflows, phone and other computers.
 
+### 0.5.3
+
+- [x] A helper's card closes once its work is in the project (or in the branch the project follows), and any card can be closed by hand; nothing is deleted
+- [x] "Write as a document" sits right above the message box and lights up as you type
+- [x] Text size changes the words you read and write, not the size of the whole app
+- [x] Coffee: a bigger scene, and the mascots pull the window open together
+
 ### 0.5.2
 
 - [x] Restarting after an update no longer blocks admin rights (`app.relaunch()` sets "no new privileges"), which made every second `.deb` update fail

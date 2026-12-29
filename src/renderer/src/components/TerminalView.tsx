@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
+import { TEXT_SIZE_EVENT } from "../settings";
 
 // Output is buffered until a terminal is first shown, so nothing printed before that is lost. After
 // that the terminal itself is kept while you look at another chat and goes on taking in output.
@@ -42,13 +43,15 @@ function themeFrom(el: HTMLElement) {
   return { background: v("--canvas"), foreground: v("--text"), cursor: v("--accent"), cursorAccent: v("--canvas"), selectionBackground: v("--surface-2") };
 }
 
+const fontSize = () => Math.round(13 * (Number(document.documentElement.style.getPropertyValue("--text-scale")) || 1));
+
 function create(sessionId: string, el: HTMLElement): Kept {
   const box = document.createElement("div");
   box.className = "terminal-box";
   el.appendChild(box);
   const term = new Terminal({
     fontFamily: getComputedStyle(el).getPropertyValue("--font-mono").trim() || "monospace",
-    fontSize: 13, lineHeight: 1.15, cursorBlink: true, scrollback: 10000,
+    fontSize: fontSize(), lineHeight: 1.15, cursorBlink: true, scrollback: 10000,
     theme: themeFrom(el),
   });
   const fit = new FitAddon();
@@ -85,14 +88,17 @@ export function TerminalView({ sessionId }: { sessionId: string }) {
       try { fit.fit(); } catch { return; }
       window.agents.termResize(sessionId, term.cols, term.rows);
     };
+    const sized = () => { if (kept.get(sessionId) === here) { term.options.fontSize = fontSize(); resize(); } };
+    window.addEventListener(TEXT_SIZE_EVENT, sized);
     const ro = new ResizeObserver(resize);
     ro.observe(el);
-    resize();
+    sized();
     if (again) term.refresh(0, term.rows - 1);
     term.focus();
 
     return () => {
       ro.disconnect();
+      window.removeEventListener(TEXT_SIZE_EVENT, sized);
       clearTimeout(later);
       app?.removeEventListener("transitionend", blended);
       box.remove();

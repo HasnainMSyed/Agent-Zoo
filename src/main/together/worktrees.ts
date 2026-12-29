@@ -224,6 +224,17 @@ export async function copyPatch(project: string, cwd: string, branch: string, ma
   return out.length > max ? `${out.slice(0, max)}\n… (the rest is too long; read the files themselves)` : out;
 }
 
+/** Whether a helper made commits and all of them are in the project, or in the branch the project follows (someone else may have merged and pushed them). */
+export async function isAdded(project: string, cwd: string, branch: string): Promise<boolean> {
+  const { root, copy } = await findCopy(project, cwd, branch);
+  const ref = `refs/heads/${branch}`;
+  if ((await status(copy)).length) return false;
+  // The branch's own log has one entry when it was made, and more once something was committed.
+  if (new Set((await git(root, "reflog", "show", "--format=%H", ref, "--")).split("\n").filter(Boolean)).size < 2) return false;
+  for (const into of ["HEAD", "@{upstream}"]) if ((await run(root, ["merge-base", "--is-ancestor", ref, into])).code === 0) return true;
+  return false;
+}
+
 export const headOf = async (project: string) => (await git(await top(project), "rev-parse", "HEAD")).trim();
 
 /** Takes a merge back, if it is still the newest thing in the project and was never pushed. The helper's branch keeps the work. */

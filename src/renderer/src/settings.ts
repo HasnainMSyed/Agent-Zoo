@@ -95,14 +95,20 @@ export function saveSettings(s: Settings) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage unavailable */ }
 }
 
-const ZOOM: Record<Settings["textSize"], string> = { small: "0.92", default: "1", large: "1.1" };
+/** Text size: how much bigger the words you read and write get (--text-scale in the styles). Buttons, menus and panels keep their size. */
+export const TEXT_SCALE: Record<Settings["textSize"], number> = { small: 0.9, default: 1, large: 1.2 };
+export const TEXT_SIZE_EVENT = "zoo:text-size"; // for terminals, which can't read the styles
 
 /** Puts the page-wide preferences on <html>; per-agent colours go on .app (see App). */
 export function applySettings(s: Settings) {
   const root = document.documentElement;
   if (s.theme === "system") delete root.dataset.theme; else root.dataset.theme = s.theme;
   root.style.colorScheme = s.theme === "system" ? "light dark" : s.theme;
-  root.style.setProperty("zoom", ZOOM[s.textSize]);
+  const scale = String(TEXT_SCALE[s.textSize]);
+  if (root.style.getPropertyValue("--text-scale") !== scale) {
+    root.style.setProperty("--text-scale", scale);
+    window.dispatchEvent(new Event(TEXT_SIZE_EVENT));
+  }
   root.classList.toggle("reduce-motion", s.reduceMotion);
   root.classList.toggle("no-mascots", !s.showMascots);
 }

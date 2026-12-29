@@ -1,7 +1,8 @@
 // "Buy me a coffee" (Settings → Coffee): a pot fills a cup while the mascots wait for theirs.
-// They cheer when you point at the button.
+// They cheer when you point at the button, and pull the window open together when you press it.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type { AgentId } from "@shared/events";
 import type { MascotPack } from "../mascots";
 import { openInApp } from "./InAppPage";
@@ -28,8 +29,31 @@ export function CoffeeScene() {
   );
 }
 
-export function CoffeeCard({ packs }: { packs: [AgentId, MascotPack | undefined][] }) {
-  const [cheer, setCheer] = useState(false);
+type Packs = [AgentId, MascotPack | undefined][];
+const PULL_MS = 750; // as long as the coffee-pull animation
+
+/** One mascot at each corner, pulling an empty window to the size the real one has. */
+function PullOpen({ packs, onOpen, onGone }: { packs: Packs; onOpen: () => void; onGone: () => void }) {
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    // The real window fades in underneath before this one goes, so nothing blinks.
+    const open = setTimeout(() => { onOpen(); setLeaving(true); }, PULL_MS), gone = setTimeout(onGone, PULL_MS + 400);
+    return () => { clearTimeout(open); clearTimeout(gone); };
+  }, []);
+  return createPortal(
+    <div className={`coffee-pull ${leaving ? "leaving" : ""}`} aria-hidden="true"><div className="coffee-pull-window">
+      <span className="coffee-pull-cup">☕</span>
+      {packs.map(([a, pack]) => <span key={a} className="coffee-puller"><Mascot pack={pack} state="working" size={64} /></span>)}
+    </div></div>, document.querySelector(".app") ?? document.body);
+}
+
+export function CoffeeCard({ packs }: { packs: Packs }) {
+  const [cheer, setCheer] = useState(false), [pulling, setPulling] = useState(false);
+  const show = () => openInApp("Buy me a coffee", COFFEE_URL);
+  const press = () => {
+    const calm = document.documentElement.matches(".reduce-motion, .no-mascots") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (calm) show(); else setPulling(true);
+  };
   const on = () => setCheer(true), off = () => setCheer(false);
   return (
     <section id="set-coffee" className={`set-card coffee ${cheer ? "cheer" : ""}`}>
@@ -37,10 +61,11 @@ export function CoffeeCard({ packs }: { packs: [AgentId, MascotPack | undefined]
       <div className="coffee-body">
         <CoffeeScene />
         <div>
-          <p>Agent Zoo is free, and it keeps four agents fed. If it saves you some time, you can buy its keeper a coffee.</p>
+          <p>Agent Zoo is free, and it keeps the agents fed. If it saves you some time, you can buy its keeper a coffee.</p>
           <p className="muted small">The zoo runs on caffeine and good bug reports. Both are welcome.</p>
-          <div className="coffee-queue">{packs.map(([a, pack]) => <Mascot key={a} pack={pack} state={cheer ? "done" : "idle"} size={44} />)}</div>
-          <button className="btn-primary" onMouseEnter={on} onMouseLeave={off} onFocus={on} onBlur={off} onClick={() => openInApp("Buy me a coffee", COFFEE_URL)}>☕ Buy me a coffee</button>
+          <div className="coffee-queue">{packs.map(([a, pack]) => <Mascot key={a} pack={pack} state={cheer ? "done" : "idle"} size={60} />)}</div>
+          <button className="btn-primary big coffee-btn" onMouseEnter={on} onMouseLeave={off} onFocus={on} onBlur={off} onClick={press} disabled={pulling}><span className="coffee-btn-cup" aria-hidden="true">☕</span> Buy me a coffee</button>
+          {pulling && <PullOpen packs={packs} onOpen={show} onGone={() => setPulling(false)} />}
         </div>
       </div>
     </section>

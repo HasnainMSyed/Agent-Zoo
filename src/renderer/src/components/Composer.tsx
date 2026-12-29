@@ -9,6 +9,10 @@ const MicIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
 );
 
+const DocIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9zM13 3v6h6M9 13h6M9 17h4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+);
+
 const RUN_LABEL: Record<SlashCommand["run"], string | null> = { send: null, action: null, model: "Picker", effort: "Picker", terminal: "Opens in Terminal", panel: "Panel" };
 
 interface DictationJob { controller: AbortController; stop?: () => void }
@@ -156,7 +160,11 @@ export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, s
     <div className="composer" onKeyDownCapture={(e) => {
       if (e.key === "Escape" && recording.current) { e.preventDefault(); e.stopPropagation(); cancelDictation(); }
     }}>
-      <div className="composer-mascot">{mascot}<span className="composer-status">{status}</span></div>
+      <div className="composer-mascot">{mascot}<span className="composer-status">{status}</span>
+        <button className={`doc-btn ${text.trim() ? "typing" : ""}`} onClick={() => onBig(true)} disabled={disabled} title="More room for a long prompt, with headings and lists. Enter never sends it.">
+          <DocIcon />Write as a document
+        </button>
+      </div>
       {mentions.menu}
       {menuOpen && (
         <div className="slash-menu" role="listbox" aria-label="Commands">
@@ -228,7 +236,6 @@ export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, s
             {modeLabel}<span aria-hidden="true"> ▾</span>
           </button>
         )}
-        <button className="model-chip" onClick={() => onBig(true)} disabled={disabled} title="Write your prompt as a Markdown document. Enter never sends it.">Write as a document</button>
         <span className="composer-hint">{running && onQueue ? "Enter to queue · Shift+Enter for a new line · Esc to stop" : `Enter to send · Shift+Enter for a new line · / for commands${running ? " · Esc to stop" : ""}`}</span>
       </div>
     </div>

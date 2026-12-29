@@ -46,6 +46,10 @@ export interface Helper {
   reviews?: string;
   /** What it found, for a review. */
   report?: string;
+  /** Its card is put away; its chat, copy and commits stay. "added": by itself, because the work is in the project. */
+  closed?: "added" | "user";
+  /** Brought back by the user, so it isn't put away by itself again until it gets a new task. */
+  kept?: boolean;
   removed?: boolean; mode: string; model?: string; effort?: string;
 }
 /** A helper's work in its separate copy, and whether it can go into the project. */
@@ -81,6 +85,8 @@ declare module "./together" {
     "helpers:sendReview": { in: { id: string }; out: void };
     "helpers:fix": { in: { id: string }; out: void };
     "helpers:undo": { in: { id: string }; out: void };
+    /** Puts a helper's card away, or brings it back. Deletes nothing. */
+    "helpers:close": { in: { id: string; closed: boolean }; out: void };
     "helpers:drop": { in: { id: string }; out: void };
     "helpers:copy": { in: { id: string; action: "show" | "merge" | "remove" }; out: string };
   }
