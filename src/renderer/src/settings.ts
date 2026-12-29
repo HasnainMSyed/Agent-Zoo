@@ -28,6 +28,7 @@ export interface Settings {
   textSize: "small" | "default" | "large";
   reduceMotion: boolean;
   showMascots: boolean;
+  mascotTint: boolean; // a mascot made for another agent takes on a shade of this agent's colour
   mascots: Partial<Record<AgentId, string>>; // chosen pack id per agent (built-in or "user:<folder>")
   defaultAgent: "last" | AgentId;
   claudeMode: string;                  // permission mode new Claude sessions start in
@@ -63,7 +64,7 @@ export const AGENT_COLOR_DEFAULTS: Record<AgentId, string> = { claude: "#e07b55"
 
 export const DEFAULT_SETTINGS: Settings = {
   displayName: "", avatar: AVATAR_DEFAULT, theme: "system", skin: "agent", agentColors: AGENT_COLOR_DEFAULTS,
-  textSize: "default", reduceMotion: false, showMascots: true, mascots: {}, defaultAgent: "last", claudeMode: "default",
+  textSize: "default", reduceMotion: false, showMascots: true, mascotTint: true, mascots: {}, defaultAgent: "last", claudeMode: "default",
   reopenLast: true,
   alerts: "background", sound: "off", askFeedback: true, askStar: true,
   customTheme: CUSTOM_DEFAULT,

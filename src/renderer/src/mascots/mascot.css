@@ -3,6 +3,8 @@
    .glow .tassel .cursor .leaves .beacon .rgb-c/.rgb-m .ring). The wrapper carries data-state. */
 
 .mascot svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.mascot[data-tint="claude"] svg { filter: url(#zoo-tint-claude); } .mascot[data-tint="codex"] svg { filter: url(#zoo-tint-codex); }
+.mascot[data-tint="grok"] svg { filter: url(#zoo-tint-grok); } .mascot[data-tint="gemini"] svg { filter: url(#zoo-tint-gemini); }
 .mascot .body { transform-box: fill-box; transform-origin: 50% 100%; animation: m-bob 3s ease-in-out infinite; }
 .mascot[data-state="thinking"] .body { animation: m-sway 2.4s ease-in-out infinite; }
 .mascot[data-state="working"] .body { animation: m-bob-fast .45s ease-in-out infinite; }

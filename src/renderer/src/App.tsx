@@ -9,7 +9,7 @@ import { apply, newSession, type Session } from "./state";
 import type React from "react";
 import { allPacks, packFor, setChosenMascots, setUserPacks, type MascotPack } from "./mascots";
 import { makeMascotPrompt } from "./mascots/make-prompt";
-import { Mascot, mascotLabel } from "./components/Mascot";
+import { Mascot, mascotLabel, TintFilters } from "./components/Mascot";
 import { Transcript } from "./components/Transcript";
 import { Composer } from "./components/Composer";
 import { HomeScreen } from "./components/HomeScreen";
@@ -249,7 +249,7 @@ export function App() {
     window.agents.mascots.list().then((raw) => { setUserPacks(raw as MascotPack[]); setPacks(allPacks()); }).catch(() => {});
   }, []);
   useEffect(() => { loadPacks(); return window.agents.mascots.onChanged(loadPacks); }, [loadPacks]);
-  setChosenMascots(settings.mascots);
+  setChosenMascots(settings.mascots, settings.mascotTint);
   const [showSettings, setShowSettings] = useState(false);
   const [reading, setReading] = useState<string | null>(null); // the terminal session whose whole chat is open to read
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
@@ -641,6 +641,7 @@ export function App() {
     <div className={`app ${layout.left ? "" : "no-left"} ${!active || showSettings ? "no-rail" : railOpen ? "" : "slim-right"}`}
       data-skin={settings.skin === "agent" ? agent : custom ? custom.base : settings.skin}
       style={{ "--agent-claude": settings.agentColors.claude, "--agent-codex": settings.agentColors.codex, "--agent-grok": settings.agentColors.grok, "--agent-gemini": settings.agentColors.gemini, ...customColors } as React.CSSProperties}>
+      <TintFilters />
       {layout.left ? (
         <aside className="sidebar">
           <div className="sidebar-head">

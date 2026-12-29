@@ -370,37 +370,42 @@ function MascotSettings({ settings, set, packs, accts, onMake, onChanged }: {
   settings: Settings; set: <K extends keyof Settings>(k: K, v: Settings[K]) => void; packs: MascotPack[];
   accts: Record<AgentId, AccountInfo> | null; onMake: (agent: AgentId, description: string) => void; onChanged: () => void;
 }) {
-  const [focus, setFocus] = useState<AgentId>("claude");
+  const [open, setOpen] = useState(""), [find, setFind] = useState("");
   const [making, setMaking] = useState<string | null>(null);
   const [maker, setMaker] = useState<AgentId>("claude");
   const able = (a: AgentId) => !accts || (accts[a].installed && accts[a].signedIn !== false);
   const by = able(maker) ? maker : AGENTS.find(able) ?? maker;
   const [error, setError] = useState("");
-  const chosen = packFor(focus);
   const pick = (agent: AgentId, id: string) => set("mascots", { ...settings.mascots, [agent]: id });
-  const userPacks = packs.filter((p) => p.user);
+  const q = find.trim().toLowerCase();
+  const rows = packs.filter((p) => !q || `${p.name} ${p.description}`.toLowerCase().includes(q)).sort((a, b) => Number(!!b.user) - Number(!!a.user) || a.name.localeCompare(b.name));
   const run = async (fn: () => Promise<unknown>) => { setError(""); try { await fn(); onChanged(); } catch (e) { setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(e)); } };
   return (
     <>
       <h2>Mascots</h2>
       <Row title="Show mascots"><Toggle label="Show mascots" on={settings.showMascots} onChange={(v) => set("showMascots", v)} /></Row>
-      <div className="mascot-agents seg" role="tablist" aria-label="Agent">
-        {AGENTS.map((a) => <button key={a} role="tab" aria-checked={a === focus} onClick={() => setFocus(a)}>{AGENT_NAMES[a]}</button>)}
+      <Row title="Shade in the agent's colour" hint="A mascot made for another agent takes on a shade of the one it works for.">
+        <Toggle label="Shade in the agent's colour" on={settings.mascotTint} onChange={(v) => set("mascotTint", v)} /></Row>
+      {packs.length > 8 && <input className="text-input pack-find" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={`Search ${packs.length} mascots`} aria-label="Search mascots" />}
+      <div className="pack-table">
+        <table>
+          <thead><tr><th scope="col">Mascot</th>{AGENTS.map((a) => <th key={a} scope="col" className="pack-use">{AGENT_NAMES[a].split(" ")[0]}</th>)}<th aria-label="Remove" /></tr></thead>
+          <tbody>
+            {rows.map((p) => <Fragment key={p.id}>
+              <tr>
+                <td><button className="pack-name" aria-expanded={open === p.id} title="Show its faces" onClick={() => setOpen(open === p.id ? "" : p.id)}>
+                  <Mascot pack={p} state="idle" size={34} /><span><strong>{p.name}{p.user && <span className="tag">Yours</span>}</strong><span className="muted tiny">{p.description}</span></span></button></td>
+                {AGENTS.map((a) => { const mine = packFor(a), on = mine?.id === p.id; return (
+                  <td key={a} className="pack-use"><button data-skin={a} role="radio" aria-checked={on} aria-label={`${p.name} for ${AGENT_NAMES[a]}`} title={`Use for ${AGENT_NAMES[a]}`} onClick={() => pick(a, p.id)}>{on && <Mascot pack={mine} state="idle" size={28} />}</button></td>); })}
+                <td>{p.user && <button className="icon-btn" aria-label={`Remove ${p.name}`} title="Remove this mascot" onClick={() => { if (window.confirm(`Remove the mascot “${p.name}”? This deletes it for good.`)) run(() => window.agents.mascots.remove(p.id)); }}>×</button>}</td>
+              </tr>
+              {open === p.id && <tr className="pack-faces"><td colSpan={AGENTS.length + 2}><div className="pack-preview">
+                {STATES.map((st) => <div key={st} className="pp-state"><Mascot pack={p} state={st} size={48} /><span className="muted tiny">{st}</span></div>)}</div></td></tr>}
+            </Fragment>)}
+          </tbody>
+        </table>
+        {rows.length === 0 && <p className="muted small">No mascot by that name.</p>}
       </div>
-      <div className="pack-grid" role="radiogroup" aria-label={`Mascot for ${AGENT_NAMES[focus]}`}>
-        {packs.map((p) => (
-          <button key={p.id} role="radio" aria-checked={chosen?.id === p.id} className="pack-card" data-skin={focus} onClick={() => pick(focus, p.id)} title={p.description || p.name}>
-            <Mascot pack={p} state="idle" size={52} />
-            <strong>{p.name}</strong>
-            <span className="muted tiny">{p.user ? "Yours" : p.agent ? `Made for ${AGENT_NAMES[p.agent]}` : "Built in"}</span>
-          </button>
-        ))}
-      </div>
-      {chosen && (
-        <div className="pack-preview" data-skin={focus}>
-          {STATES.map((st) => <div key={st} className="pp-state"><Mascot pack={chosen} state={st} size={48} /><span className="muted tiny">{st}</span></div>)}
-        </div>
-      )}
       <div className="pack-actions">
         {making === null
           ? <button className="btn-small primary" onClick={() => setMaking("")}>✦ Make a mascot…</button>
@@ -416,16 +421,6 @@ function MascotSettings({ settings, set, packs, accts, onMake, onChanged }: {
           )}
       </div>
       {error && <p className="panel-error" role="alert">{error}</p>}
-      {userPacks.length > 0 && (
-        <div className="user-packs">
-          <span className="muted small">Mascots you made</span>
-          {userPacks.map((p) => (
-            <span key={p.id} className="user-pack">{p.name}
-              <button aria-label={`Remove ${p.name}`} title="Remove this mascot" onClick={() => { if (window.confirm(`Remove the mascot “${p.name}”? This deletes it for good.`)) run(() => window.agents.mascots.remove(p.id)); }}>×</button>
-            </span>
-          ))}
-        </div>
-      )}
       <p className="muted small">Describe a mascot and pick who draws it. The agent works in a chat of its own, and the mascot appears here when it's done.</p>
     </>
   );

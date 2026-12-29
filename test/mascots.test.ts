@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MascotStore } from "../src/main/mascots";
-import { defaultMascot, ownIds, sanitizeSvg } from "../src/renderer/src/mascots";
+import { defaultMascot, ownIds, packFor, sanitizeSvg, setChosenMascots } from "../src/renderer/src/mascots";
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><g class="body"><circle cx="60" cy="60" r="30"/></g></svg>';
 
@@ -32,6 +32,15 @@ describe("user mascot packs", () => {
     expect(clean).not.toMatch(/script|onload|x\.test/);
     expect(clean).toContain('xlink:href="#ok"');
     expect(clean).toContain('href="data:image/png;base64,AA"');
+  });
+
+  it("shades a mascot only when it works for another agent", () => {
+    setChosenMascots({ claude: "hootnap", codex: "hootnap" });
+    expect(packFor("claude")).toMatchObject({ id: "hootnap", tint: "claude" });
+    expect(packFor("codex")!.tint).toBeUndefined();
+    setChosenMascots({ claude: "hootnap" }, false);
+    expect(packFor("claude")!.tint).toBeUndefined();
+    setChosenMascots({});
   });
 
   it("keeps the ids of two mascots apart", () => {

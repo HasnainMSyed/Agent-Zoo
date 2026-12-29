@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="dozer-slowl-coat" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8d92d6"/>
+      <stop offset="1" stop-color="#5f63a8"/>
+    </linearGradient>
+    <linearGradient id="dozer-slowl-cap" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffc766"/>
+      <stop offset="1" stop-color="#f09a45"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="60" cy="109" rx="28" ry="4" fill="#000" opacity=".4"/>
+  <g class="body">
+    <!-- feet -->
+    <g fill="none" stroke="#f0954a" stroke-width="4.5" stroke-linecap="round">
+      <path d="M49 101v5M49 103l-5 4M49 103l5 4"/>
+      <path d="M71 101v5M71 103l-5 4M71 103l5 4"/>
+    </g>
+    <!-- ear tufts -->
+    <path d="M34 58C29 50 27 43 28 35c8 2 15 6 20 12zM86 58c5-8 7-15 6-23-8 2-15 6-20 12z" fill="#5f63a8"/>
+    <!-- coat -->
+    <path d="M60 38c20 0 32 14 32 34 0 21-13 32-32 32S28 93 28 72c0-20 12-34 32-34z" fill="url(#dozer-slowl-coat)"/>
+    <!-- tummy -->
+    <path d="M60 74c12 0 19 7 19 15 0 9-8 13-19 13s-19-4-19-13c0-8 7-15 19-15z" fill="#e9e4fa"/>
+    <path d="M48 89q4 4 8 0M64 89q4 4 8 0M56 95q4 4 8 0" fill="none" stroke="#a9a4d8" stroke-width="2.4" stroke-linecap="round"/>
+    <!-- folded wings -->
+    <path d="M30 68c-6 8-6 21 3 29 8-5 11-16 7-26z" fill="#4c5092"/>
+    <path d="M90 68c6 8 6 21-3 29-8-5-11-16-7-26z" fill="#4c5092"/>
+    <!-- face discs -->
+    <circle cx="46" cy="65" r="15" fill="#fbf4e6"/>
+    <circle cx="74" cy="65" r="15" fill="#fbf4e6"/>
+    <g fill="#f7a8a8" opacity=".75">
+      <ellipse cx="37.5" cy="74" rx="4" ry="2.4"/>
+      <ellipse cx="82.5" cy="74" rx="4" ry="2.4"/>
+    </g>
+    <g class="eyes">
+      <g class="e-open">
+        <circle cx="47" cy="66" r="9" fill="#2b2a52"/>
+        <circle cx="73" cy="66" r="9" fill="#2b2a52"/>
+        <circle cx="50" cy="71" r="2.2" fill="#fff"/>
+        <circle cx="76" cy="71" r="2.2" fill="#fff"/>
+        <!-- heavy eyelids -->
+        <path d="M36.7 68A10.5 10.5 0 0 1 57.3 64Q48 70 36.7 68zM62.7 64A10.5 10.5 0 0 1 83.3 68Q72 70 62.7 64z" fill="#a9addf"/>
+        <path d="M36.7 68Q48 70 57.3 64M62.7 64Q72 70 83.3 68" fill="none" stroke="#2b2a52" stroke-width="2.6" stroke-linecap="round"/>
+      </g>
+      <g class="e-happy" fill="none" stroke="#2b2a52" stroke-width="4.5" stroke-linecap="round">
+        <path d="M39 68q7.500-10 15 0M66 68q7.500-10 15 0"/>
+      </g>
+      <g class="e-x" fill="none" stroke="#2b2a52" stroke-width="4.5" stroke-linecap="round">
+        <path d="M41 60l11 11M52 60L41 71M68 60l11 11M79 60L68 71"/>
+      </g>
+    </g>
+    <!-- beak -->
+    <path d="M60 69c3.500 0 5.500 2 5 4-.7 3-3 5.500-5 7-2-1.500-4.300-4-5-7-.5-2 1.500-4 5-4z" fill="#f0954a"/>
+    <!-- drooping nightcap -->
+    <path d="M40 46C42 31 53 22 67 23c15 1 25 10 28 24-7-7-13-9-18-8 2 2 3 4 3 7-12-5-28-5-40 0z" fill="url(#dozer-slowl-cap)"/>
+    <path d="M54.500 30.500c2 4 3 7 3 11.500M69 26.500c2 5 2.500 10 1.500 15.500" fill="none" stroke="#fff1cf" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M40 47c12-6 28-6 40 0" fill="none" stroke="#fff6e2" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="95" cy="49" r="6" fill="#fff6e2"/>
+    <!-- snores: two alternating frames -->
+    <g fill="none" stroke="#a9addf" stroke-linecap="round" stroke-linejoin="round">
+      <path class="fa" stroke-width="3.5" d="M94 27h8l-8 9h8"/>
+      <path class="fb" stroke-width="4" d="M101 10h10l-10 11h10"/>
+    </g>
+  </g>
+</svg>

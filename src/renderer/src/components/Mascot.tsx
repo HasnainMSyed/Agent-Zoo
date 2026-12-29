@@ -18,8 +18,23 @@ export function Mascot({ pack, state, size = 64 }: { pack?: MascotPack; state: M
   }, [state]);
   if (!pack) return null;
   return (
-    <div className="mascot" data-state={shown} style={{ width: size, height: size }} title={`${pack.name}: ${LABELS[shown]}`}
+    <div className="mascot" data-state={shown} data-tint={pack.tint} style={{ width: size, height: size }} title={`${pack.name}: ${LABELS[shown]}`}
       role="img" aria-label={`${pack.name}, ${LABELS[shown]}`} dangerouslySetInnerHTML={{ __html: pack.svg }} />
+  );
+}
+
+/** The shades: each agent's own colour (as set in Settings) laid over the drawing, keeping its light and dark. Rendered once, inside the app. */
+export function TintFilters() {
+  return (
+    <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
+      {(["claude", "codex", "grok", "gemini"] as const).map((a) => (
+        <filter key={a} id={`zoo-tint-${a}`} x="-30%" y="-30%" width="160%" height="160%" colorInterpolationFilters="sRGB">
+          <feFlood style={{ floodColor: `var(--agent-${a})` }} floodOpacity=".6" result="shade" />
+          <feBlend in="shade" in2="SourceGraphic" mode="color" result="mixed" />
+          <feComposite in="mixed" in2="SourceAlpha" operator="in" />
+        </filter>
+      ))}
+    </svg>
   );
 }
 

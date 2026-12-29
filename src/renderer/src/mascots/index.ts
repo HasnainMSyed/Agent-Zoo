@@ -3,7 +3,7 @@
 
 import type { AgentId } from "@shared/events";
 
-export interface MascotPack { id: string; name: string; agent?: AgentId; description: string; svg: string; user?: boolean }
+export interface MascotPack { id: string; name: string; agent?: AgentId; description: string; svg: string; user?: boolean; /** Shaded in this agent's colour (see TintFilters). */ tint?: AgentId }
 
 const metas = import.meta.glob<{ id: string; name: string; agent?: AgentId; description: string }>("./packs/*/mascot.json", { eager: true, import: "default" });
 const svgs = import.meta.glob<string>("./packs/*/mascot.svg", { eager: true, query: "?raw", import: "default" });
@@ -39,11 +39,13 @@ export const defaultMascot: Record<AgentId, string> = { claude: "inkling", codex
 let userPacks: MascotPack[] = [];
 let chosenMascot: Partial<Record<AgentId, string>> = {};
 export function setUserPacks(raw: MascotPack[]) { userPacks = raw.map((p) => ({ ...p, svg: ownIds(sanitizeSvg(p.svg), p.id.replace(/[^a-z0-9]+/gi, "-")), agent: undefined, user: true })); }
-export function setChosenMascots(choice: Partial<Record<AgentId, string>>) { chosenMascot = choice; }
+let tinting = true;
+export function setChosenMascots(choice: Partial<Record<AgentId, string>>, tint = true) { chosenMascot = choice; tinting = tint; }
 export const allPacks = () => [...builtInPacks, ...userPacks];
 
 export function packFor(agent: AgentId, chosen?: string): MascotPack | undefined {
   const id = chosen ?? chosenMascot[agent] ?? defaultMascot[agent];
   const all = allPacks();
-  return all.find((p) => p.id === id) ?? builtInPacks.find((p) => p.id === defaultMascot[agent]) ?? builtInPacks.find((p) => p.agent === agent);
+  const pack = all.find((p) => p.id === id) ?? builtInPacks.find((p) => p.id === defaultMascot[agent]) ?? builtInPacks.find((p) => p.agent === agent);
+  return pack && tinting && pack.agent !== agent ? { ...pack, tint: agent } : pack;
 }
