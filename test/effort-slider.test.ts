@@ -21,6 +21,17 @@ describe("effort slider", () => {
     expect(SEVEN.map(effortName)).toEqual(["Minimal", "Low", "Medium", "High", "Extra high", "Max", "Ultra"]);
     expect(orderEfforts(["high", "low", "medium"])).toEqual(["low", "medium", "high"]);
     expect(orderEfforts(["turbo", "low"])).toEqual(["turbo", "low"]);
+    expect(orderEfforts(["xhigh", "high", "medium", "low"])).toEqual(["low", "medium", "high", "xhigh"]); // as Grok lists them
+    expect(orderEfforts(["turbo", "high", "low"])).toEqual(["low", "high", "turbo"]);
+    expect(orderEfforts(["low", "turbo", "high"])).toEqual(["low", "turbo", "high"]);
+  });
+
+  it("puts Codex's persistent level last, in the most vivid colour", () => {
+    const codex = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
+    expect(orderEfforts(["persistent", ...codex.slice(0, -1)])).toEqual(codex);
+    expect(effortName("persistent")).toBe("Persistent");
+    expect(effortColor(codex, "persistent")).toBe(effortColor(["low", "high"], "high"));
+    expect(isHeavy(codex, 6)).toBe(true);
   });
 
   it("colours by position between lowest and highest, for any number of levels", () => {

@@ -7,8 +7,16 @@ import "./EffortSlider.css";
 
 const NAMES: Record<string, string> = { xhigh: "Extra high" };
 export const effortName = (id: string) => NAMES[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
-/** Lowest first. A list with a name we don't know keeps the agent's own order. */
-export const orderEfforts = (list: string[]) => (list.every((e) => EFFORTS.includes(e)) ? [...list].sort((a, b) => EFFORTS.indexOf(a) - EFFORTS.indexOf(b)) : list);
+/** Codex also has "persistent", above ultra. */
+const ORDER = [...EFFORTS, "persistent"];
+const rank = (e: string) => ORDER.indexOf(e);
+/** Lowest first. Names we don't know stay where the agent put them, also when it lists from the top down. */
+export function orderEfforts(list: string[]) {
+  const known = list.filter((e) => rank(e) >= 0), downward = known.length > 1 && rank(known[0]!) > rank(known[known.length - 1]!);
+  known.sort((a, b) => rank(a) - rank(b));
+  let next = 0;
+  return (downward ? [...list].reverse() : list).map((e) => (rank(e) < 0 ? e : known[next++]!));
+}
 /** Where a level sits between the lowest (0) and the highest (1). */
 export const levelPosition = (i: number, count: number) => (count > 1 ? i / (count - 1) : 0);
 /** Calm blue at the bottom to vivid violet-pink at the top. */
@@ -24,7 +32,7 @@ export function effortColor(efforts: string[] | undefined, effort: string | unde
 /** The level nearest to a point on the track. The knob's centre stops half a knob short of each end. */
 export const levelAt = (x: number, width: number, knob: number, count: number) => Math.round(Math.max(0, Math.min(1, (x - knob / 2) / Math.max(1, width - knob))) * (count - 1));
 /** Levels that use noticeably more: extra high and up, and whatever is highest. */
-export const isHeavy = (levels: string[], i: number) => i >= 0 && (i === levels.length - 1 || EFFORTS.indexOf(levels[i]!) >= EFFORTS.indexOf("xhigh"));
+export const isHeavy = (levels: string[], i: number) => i >= 0 && (i === levels.length - 1 || rank(levels[i]!) >= rank("xhigh"));
 /** Where a key moves to, or null if it isn't a slider key. From "not chosen" (-1), a step starts at the lowest. */
 export function keyLevel(key: string, i: number, count: number): number | null {
   const step = key === "ArrowRight" || key === "ArrowUp" || key === "PageUp" ? 1 : key === "ArrowLeft" || key === "ArrowDown" || key === "PageDown" ? -1 : 0;
