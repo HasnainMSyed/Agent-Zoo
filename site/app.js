@@ -1,116 +1,180 @@
-// Plain vanilla JS for Agent Zoo downloads: detects the visitor's OS and resolves the latest GitHub release assets.
-(function () {
-  var REPO = "HasnainMSyed/Agent-Zoo";
-  var API_URL = "https://api.github.com/repos/" + REPO + "/releases/latest";
-  var FALLBACK_URL = "https://github.com/" + REPO + "/releases/latest";
+(() => {
+  "use strict";
 
-  // Theme toggle (no tracking or cookies).
-  var themeBtn = document.getElementById("theme-toggle");
-  var root = document.documentElement;
-  function currentDark() {
-    var attr = root.getAttribute("data-theme");
-    if (attr === "dark") return true;
-    if (attr === "light") return false;
-    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-  }
-  function syncThemeLabel() {
-    if (themeBtn) themeBtn.textContent = currentDark() ? "Light" : "Dark";
-  }
-  if (themeBtn) {
-    syncThemeLabel();
-    themeBtn.addEventListener("click", function () {
-      root.setAttribute("data-theme", currentDark() ? "light" : "dark");
-      syncThemeLabel();
-    });
+  const repo = "HasnainMSyed/Agent-Zoo";
+  const api = `https://api.github.com/repos/${repo}/releases/latest`;
+  const releases = `https://github.com/${repo}/releases`;
+  const formats = {
+    deb: { file: /_amd64\.deb$/i, label: "Ubuntu" },
+    appimage: { file: /\.AppImage$/i, label: "Linux" },
+    win: { file: /\.exe$/i, label: "Windows" },
+    mac: { file: /-arm64\.dmg$/i, label: "Mac" }
+  };
+
+  async function platform() {
+    const ua = navigator.userAgent;
+    const hints = navigator.userAgentData;
+    const system = hints?.platform || navigator.platform;
+    const device = `${ua} ${system}`;
+    if (hints?.mobile || /android|iphone|ipad|ipod|mobile|cros|chrome os/i.test(device)) return null;
+    // Many Apple Silicon browsers still report "Intel Mac" in the user agent.
+    const mac = /macintosh|macintel|macos|mac os x/i.test(device);
+    if (mac && navigator.maxTouchPoints > 1) return null; // iPad in desktop mode
+    let cpu;
+    if (hints?.getHighEntropyValues) {
+      try {
+        cpu = await hints.getHighEntropyValues(["architecture", "bitness"]);
+      } catch {
+        // Browsers can withhold these hints.
+      }
+    }
+    if (cpu?.bitness === "32") return null;
+    if (mac) return cpu?.architecture === "x86" ? "intelMac" : "mac";
+    if (/arm|aarch|i[3-6]86|riscv|ppc|s390/i.test(device) || cpu?.architecture === "arm") return null;
+    if (/windows nt [1-6]\.|windows phone/i.test(ua)) return null;
+    if (/windows|win32|win64/i.test(device)) return "win";
+    if (/ubuntu|linux mint/i.test(device)) return "deb";
+    if (/linux/i.test(device)) return "appimage";
+    return null;
   }
 
-  // Detect the visitor's operating system.
-  function detectPlatform() {
-    var uaData = navigator.userAgentData && navigator.userAgentData.platform ? String(navigator.userAgentData.platform) : "";
-    var plat = (uaData || navigator.platform || "").toLowerCase();
-    var ua = (navigator.userAgent || "").toLowerCase();
-    if (/android|iphone|ipad|ipod|mobile/.test(ua)) return null;
-    if (plat.indexOf("win") >= 0 || ua.indexOf("windows") >= 0) return "win";
-    if (plat.indexOf("mac") >= 0 || ua.indexOf("mac os x") >= 0) return "mac";
-    if (plat.indexOf("linux") >= 0 || ua.indexOf("linux") >= 0) {
-      if (/ubuntu|debian|mint|pop/.test(ua)) return "deb";
-      return "deb";
+  async function latestRelease() {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(api, { signal: controller.signal, referrerPolicy: "no-referrer" });
+      if (response.ok) return await response.json();
+    } catch {
+      // The release page is still available if the API is blocked or rate limited.
+    } finally {
+      clearTimeout(timeout);
     }
     return null;
   }
 
-  var osHint = document.getElementById("os-hint");
-  var detected = detectPlatform();
-  var LABELS = {
-    deb: "Linux detected. On Ubuntu or Mint, take the .deb. The AppImage runs without installing.",
-    appimage: "Linux detected. Download the AppImage or .deb package below.",
-    win: "Windows detected. Your installer is highlighted below.",
-    mac: "macOS detected. The Apple Silicon disk image is highlighted below."
-  };
-  if (detected) {
-    var card = document.querySelector('.dl-card[data-platform="' + detected + '"]');
-    if (card) {
-      card.classList.add("recommended");
-      var badge = card.querySelector(".dl-badge");
-      if (badge) badge.hidden = false;
-    }
-    if (osHint && LABELS[detected]) osHint.textContent = LABELS[detected];
-  }
+  async function downloads() {
+    const [system, release] = await Promise.all([platform(), latestRelease()]);
+    const assets = Array.isArray(release?.assets) ? release.assets : [];
+    const primary = document.getElementById("main-download");
+    const label = primary.querySelector("span");
 
-  // Match release asset file names produced by .github/workflows/release.yml and package.json.
-  // Linux: agent-zoo_${version}_amd64.deb and Agent-Zoo-${version}.AppImage
-  // Windows: Agent-Zoo-Setup-${version}.exe
-  // macOS: Agent-Zoo-${version}-arm64.dmg
-  var MATCHERS = {
-    deb: function (name) { return /\.deb$/i.test(name); },
-    appimage: function (name) { return /\.AppImage$/i.test(name); },
-    win: function (name) { return /\.exe$/i.test(name) && !/\.blockmap$/i.test(name); },
-    mac: function (name) { return /\.dmg$/i.test(name) && !/\.blockmap$/i.test(name); }
-  };
-
-  function safeUrl(url) {
-    return typeof url === "string" && /^https:\/\/(github\.com|objects\.githubusercontent\.com)\//.test(url) ? url : FALLBACK_URL;
-  }
-
-  function fmtSize(bytes) {
-    if (typeof bytes !== "number" || !isFinite(bytes) || bytes <= 0) return "";
-    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-  }
-
-  var statusEl = document.getElementById("release-status");
-  var releasesLink = document.getElementById("releases-link");
-
-  fetch(API_URL, { headers: { Accept: "application/vnd.github+json" } })
-    .then(function (res) {
-      if (!res.ok) throw new Error("status " + res.status);
-      return res.json();
-    })
-    .then(function (rel) {
-      var tag = typeof rel.tag_name === "string" ? rel.tag_name : "";
-      var htmlUrl = safeUrl(rel.html_url);
-      if (releasesLink && htmlUrl !== FALLBACK_URL) releasesLink.setAttribute("href", htmlUrl);
-      if (statusEl && tag) {
-        var date = rel.published_at ? new Date(rel.published_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
-        statusEl.textContent = "Latest release: " + tag + (date ? " · " + date : "");
+    for (const ticket of document.querySelectorAll(".ticket")) {
+      const key = ticket.dataset.asset;
+      const format = formats[key];
+      const asset = assets.find(item =>
+        typeof item?.name === "string" && format.file.test(item.name) &&
+        typeof item.browser_download_url === "string" &&
+        item.browser_download_url.startsWith(`${releases}/download/`) &&
+        item.browser_download_url.endsWith("/" + encodeURIComponent(item.name))
+      );
+      if (asset) {
+        ticket.href = asset.browser_download_url;
+        const size = asset.size > 0 ? ` · ${Math.round(asset.size / 1e6)} MB` : "";
+        const version = release.tag_name ? ` ${release.tag_name}` : "";
+        ticket.querySelector("small").textContent = `Download${version}${size}`;
+      } else {
+        ticket.querySelector("use").setAttribute("href", "#external");
       }
-      var assets = Array.isArray(rel.assets) ? rel.assets : [];
-      Object.keys(MATCHERS).forEach(function (key) {
-        var match = assets.find(function (a) { return a && typeof a.name === "string" && MATCHERS[key](a.name); });
-        var btn = document.querySelector('.dl-btn[data-asset="' + key + '"]');
-        var meta = document.querySelector('.dl-meta[data-meta="' + key + '"]');
-        if (match && btn) {
-          btn.setAttribute("href", safeUrl(match.browser_download_url));
-          if (meta) {
-            var size = fmtSize(match.size);
-            meta.textContent = match.name + (size ? " · " + size : "");
-          }
-        } else if (btn) {
-          btn.setAttribute("href", htmlUrl);
-          if (meta) meta.textContent = "See latest release on GitHub";
-        }
-      });
-    })
-    .catch(function () {
-      if (statusEl) statusEl.textContent = "Download from GitHub Releases";
+
+      if (key !== system) continue;
+      primary.href = ticket.href;
+      document.getElementById("other").hidden = false;
+      if (!asset) {
+        label.textContent = "View GitHub releases";
+        primary.querySelector("use").setAttribute("href", "#external");
+        continue;
+      }
+      ticket.classList.add("recommended");
+      label.textContent = `Download for ${format.label}`;
+    }
+    if (system === "mac" || system === "intelMac") {
+      const note = document.createElement("small");
+      note.textContent = system === "mac" ? "Apple Silicon only" : "Mac requires Apple Silicon";
+      label.append(note);
+    }
+  }
+  downloads();
+
+  const theme = document.getElementById("theme");
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  const root = document.documentElement;
+  function isDark() {
+    return root.dataset.theme ? root.dataset.theme === "dark" : dark.matches;
+  }
+  function syncTheme() {
+    theme.setAttribute("aria-label", isDark() ? "Use light theme" : "Use dark theme");
+    theme.querySelector("use").setAttribute("href", isDark() ? "#sun" : "#moon");
+  }
+  syncTheme();
+  theme.hidden = false;
+  dark.addEventListener("change", syncTheme);
+  theme.addEventListener("click", () => {
+    root.dataset.theme = isDark() ? "light" : "dark";
+    syncTheme();
+  });
+
+  const views = document.querySelectorAll(".switch button");
+  for (const tab of views) {
+    tab.addEventListener("click", () => {
+      for (const view of views) {
+        view.setAttribute("aria-pressed", String(tab === view));
+        document.getElementById(view.getAttribute("aria-controls")).hidden = tab !== view;
+      }
     });
+  }
+
+  for (const box of document.querySelectorAll(".cmd")) {
+    const code = box.querySelector("code");
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.textContent = "Copy";
+    copy.setAttribute("aria-live", "polite");
+    box.append(copy);
+    let timer;
+    copy.addEventListener("click", async () => {
+      clearTimeout(timer);
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        copy.textContent = "Copied";
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        copy.textContent = "Selected";
+      }
+      timer = setTimeout(() => { copy.textContent = "Copy"; }, 2000);
+    });
+  }
+
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const pals = document.querySelectorAll(".pal");
+  for (const pal of document.querySelectorAll("button.pal")) {
+    let timer;
+    pal.addEventListener("click", () => {
+      clearTimeout(timer);
+      pal.classList.remove("happy");
+      void pal.offsetWidth; // Restart the hop even on a second tap.
+      pal.classList.add("happy");
+      timer = setTimeout(() => pal.classList.remove("happy"), 1100);
+    });
+  }
+
+  let frame;
+  window.addEventListener("pointermove", event => {
+    if (reduced.matches || event.pointerType === "touch" || frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      for (const pal of pals) {
+        const rect = pal.getBoundingClientRect();
+        if (rect.bottom < 0 || rect.top > innerHeight) continue;
+        const x = event.clientX - rect.left - rect.width / 2;
+        const y = event.clientY - rect.top - rect.height / 2;
+        const distance = Math.max(140, Math.hypot(x, y));
+        pal.style.setProperty("--x", `${(3 * x / distance).toFixed(1)}px`);
+        pal.style.setProperty("--y", `${(2 * y / distance).toFixed(1)}px`);
+      }
+    });
+  }, { passive: true });
 })();
