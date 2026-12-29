@@ -21,6 +21,13 @@ export function sanitizeSvg(svg: string): string {
     .replace(/@import[^;]*;/gi, "");
 }
 
+/** Gives a pack's ids (gradients and the like) its own prefix: they're looked up page-wide, so two mascots with the same id would share colours. */
+export function ownIds(svg: string, prefix: string): string {
+  const ids = new Set([...svg.matchAll(/\sid\s*=\s*["']([^"']+)["']/g)].map((m) => m[1]!));
+  const to = (all: string, a: string, id: string, b: string) => (ids.has(id) ? `${a}${prefix}-${id}${b}` : all);
+  return svg.replace(/(\sid\s*=\s*["'])([^"']+)(["'])/g, to).replace(/(url\(\s*["']?#)([^"')\s]+)(["']?\s*\))/g, to).replace(/(href\s*=\s*["']#)([^"']+)(["'])/g, to);
+}
+
 export const builtInPacks: MascotPack[] = Object.entries(metas).map(([path, meta]) => ({
   ...meta,
   svg: sanitizeSvg(svgs[path.replace("mascot.json", "mascot.svg")] ?? ""),
@@ -31,7 +38,7 @@ export const defaultMascot: Record<AgentId, string> = { claude: "inkling", codex
 // The user's packs and their choice per agent; App keeps these in step with Settings.
 let userPacks: MascotPack[] = [];
 let chosenMascot: Partial<Record<AgentId, string>> = {};
-export function setUserPacks(raw: MascotPack[]) { userPacks = raw.map((p) => ({ ...p, svg: sanitizeSvg(p.svg), agent: undefined, user: true })); }
+export function setUserPacks(raw: MascotPack[]) { userPacks = raw.map((p) => ({ ...p, svg: ownIds(sanitizeSvg(p.svg), p.id.replace(/[^a-z0-9]+/gi, "-")), agent: undefined, user: true })); }
 export function setChosenMascots(choice: Partial<Record<AgentId, string>>) { chosenMascot = choice; }
 export const allPacks = () => [...builtInPacks, ...userPacks];
 

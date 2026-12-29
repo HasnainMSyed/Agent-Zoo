@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MascotStore } from "../src/main/mascots";
-import { defaultMascot, sanitizeSvg } from "../src/renderer/src/mascots";
+import { defaultMascot, ownIds, sanitizeSvg } from "../src/renderer/src/mascots";
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><g class="body"><circle cx="60" cy="60" r="30"/></g></svg>';
 
@@ -32,6 +32,10 @@ describe("user mascot packs", () => {
     expect(clean).not.toMatch(/script|onload|x\.test/);
     expect(clean).toContain('xlink:href="#ok"');
     expect(clean).toContain('href="data:image/png;base64,AA"');
+  });
+
+  it("keeps the ids of two mascots apart", () => {
+    expect(ownIds('<svg><g id="a"/><rect fill="url(#a)"/><use href="#a"/><use href="#b"/></svg>', "owl")).toBe('<svg><g id="owl-a"/><rect fill="url(#owl-a)"/><use href="#owl-a"/><use href="#b"/></svg>');
   });
 
   it("gives every agent two mascots, each with a face for every state", () => {
