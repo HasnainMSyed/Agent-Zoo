@@ -478,10 +478,12 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     if (!h) throw new Error("Choose one of your own helpers from zoo_helpers.");
     return h;
   }
+  // Whoever asks wrote these tasks: enough to recognise them, not to pay for reading them all again.
+  const short = (t: string) => { const line = t.replace(/\s+/g, " ").trim(); return line.length > 160 ? `${line.slice(0, 159)}…` : line; };
   core.tool({ name: "zoo_helpers", description: "List your helpers and their status.", input: schema({}),
     run(_, { caller }) {
-      return JSON.stringify([...owned(caller).map(h => ({ handle: child(h)?.handle ?? h.handle, task: h.task, status: child(h)?.status, outcome: h.outcome })),
-        ...requests.filter(r => parent(r)?.sessionId === caller).map(r => ({ agent: r.agent, task: r.task, status: r.phase }))]);
+      return JSON.stringify([...owned(caller).map(h => ({ handle: child(h)?.handle ?? h.handle, task: short(h.task), status: child(h)?.status, outcome: h.outcome })),
+        ...requests.filter(r => parent(r)?.sessionId === caller).map(r => ({ agent: r.agent, task: short(r.task), status: r.phase }))]);
     } });
   core.tool({ name: "zoo_message_helper", description: "Give a follow-up task to one of your helpers in the same conversation.",
     input: schema({ handle: string, message: string }, "handle", "message"),

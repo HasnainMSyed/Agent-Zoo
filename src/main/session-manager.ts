@@ -18,6 +18,7 @@ import { AGY, GeminiSession } from "./adapters/gemini";
 import { folderProblem } from "./adapters/process";
 import { TerminalSession } from "./terminal";
 import { terminalBusy } from "./live-sessions";
+import { carryOnText, modeName, whenToSwitch } from "./mode-switch";
 import type { OpenOptions, ZooLink } from "./together/core";
 import { AGENT_QUERIES, type ModelOption } from "@shared/commands";
 
@@ -57,6 +58,11 @@ interface Entry {
   permissionMode?: string; // Claude's, kept so a restart or the Terminal view keeps the same mode
   forkFrom?: string; // "Open a copy": the conversation this one starts as a copy of (until it has its own)
   codexAccessOverride?: string;
+  turnMode?: string; // the mode the running turn started in
+  modeWait?: "ask" | "soon"; // a new mode that waits for the right moment in the running turn (see mode-switch.ts)
+  carryOn?: boolean; // the turn is being ended only so it can carry on in the new mode
+  asks: Set<string>; // approvals waiting for an answer (not questions)
+  steps: Set<string>; // edits, commands and other steps in progress
   pendingView?: { view: View; cols: number; rows: number; typeOnOpen?: string; timer?: NodeJS.Timeout }; // a switch waiting for the agent
   termActive?: number; // when the terminal interface last drew something
   pendingType?: () => void; // types a queued command once the terminal interface first draws
@@ -91,7 +97,7 @@ export class SessionManager {
     if (cloud !== undefined && (agent !== "claude" || !/^[\w:/.?=&%-]{4,300}$/.test(cloud))) throw new Error("That doesn't look like a cloud session link or ID.");
     const info: SessionInfo = { id: randomUUID(), agent, cwd, title: o.title ?? (cloud ? "Cloud session" : basename(cwd)), cloud };
     const entry: Entry = {
-      info, view: "gui", gen: 0, hadTurn: Boolean(resumeId), usedTerminal: false, running: false, exited: false,
+      info, view: "gui", gen: 0, hadTurn: Boolean(resumeId), usedTerminal: false, running: false, exited: false, asks: new Set(), steps: new Set(),
       // A copy gets its own id: Claude's is chosen here; Codex's and Gemini's arrive when the copy is made.
       nativeId: fork ? (agent === "claude" ? randomUUID() : undefined) : resumeId ?? (agent === "claude" ? randomUUID() : undefined),
       forkFrom: fork ? resumeId : undefined,
@@ -120,16 +126,65 @@ export class SessionManager {
         entry.model = e.current ?? entry.model;
         entry.effort = e.effort ?? entry.effort;
       }
-      if (e.kind === "turn.started") { entry.running = true; entry.stopping = false; }
+      if (e.kind === "turn.started") { entry.running = true; entry.stopping = false; entry.turnMode = entry.codexAccessOverride ?? entry.permissionMode; entry.steps.clear(); entry.asks.clear(); }
+      if (e.kind === "user.message" && entry.carryOn) { e = { kind: "notice", text: `Now in "${modeName(entry.info.agent, entry.turnMode ?? "")}". ${NAMES[entry.info.agent]} carries on.` }; entry.carryOn = false; }
+      if (e.kind === "tool.started") entry.steps.add(e.id);
+      if (e.kind === "tool.finished") entry.steps.delete(e.id);
+      if (e.kind === "permission.resolved") entry.asks.delete(e.id);
+      if (e.kind === "permission.request" && !e.question) {
+        // Codex reads its access level when a turn starts; until the next one, the app says yes for full access.
+        if (entry.codexAccessOverride === "full" && e.options.some((o) => o.id === "allow")) { entry.agent?.respond(e.id, "allow"); return; }
+        entry.asks.add(e.id);
+        if (entry.modeWait) { this.carryOn(entry); return; }
+      }
       if (e.kind === "exited") { this.ended(entry, e.code); return; }
       if (e.kind === "turn.done") {
-        entry.running = false; clearTimeout(entry.stopTimer); entry.stopTimer = undefined;
+        clearTimeout(entry.stopTimer); entry.stopTimer = undefined;
+        entry.modeWait = undefined;
+        if (entry.carryOn && !e.ok && !entry.stopping) { this.resumeTurn(entry); return; }
+        entry.carryOn = false;
+        entry.running = false;
         // Every agent words this differently ("interrupted", "error_during_execution"); the user only pressed Stop.
         if (entry.stopping && !e.ok) e = { ...e, error: STOPPED };
         entry.stopping = false;
       }
       this.sink.event(entry.info.id, e);
+      if (e.kind === "tool.finished" && entry.modeWait === "soon" && !entry.steps.size) this.carryOn(entry);
     };
+  }
+
+  /** Ends the running turn between two steps; resumeTurn() goes on from there. */
+  private carryOn(entry: Entry) {
+    entry.modeWait = undefined;
+    entry.carryOn = true;
+    const gen = entry.gen;
+    // Not inside the event that led here.
+    queueMicrotask(() => {
+      if (gen !== entry.gen || !entry.running || !entry.carryOn || entry.stopping) return;
+      entry.agent?.interrupt();
+      if (entry.running && entry.carryOn) entry.stopTimer ??= setTimeout(() => { entry.stopTimer = undefined; if (gen === entry.gen && entry.carryOn) { entry.carryOn = false; this.interrupt(entry); } }, STOP_MS);
+    });
+  }
+
+  /** The turn ended to make room for the new mode: to everyone else it's still the same turn. */
+  private resumeTurn(entry: Entry) {
+    const { id, agent } = entry.info, gen = entry.gen;
+    for (const step of entry.steps) this.sink.event(id, { kind: "tool.finished", id: step, ok: false, result: { kind: "text", text: "Not run yet: the approval mode changed first." } });
+    entry.steps.clear();
+    queueMicrotask(() => {
+      if (gen !== entry.gen || !entry.carryOn) return;
+      entry.turnMode = entry.codexAccessOverride ?? entry.permissionMode;
+      entry.agent?.send(carryOnText(agent, entry.turnMode ?? ""));
+    });
+  }
+
+  /** The user chose another mode while the agent works. */
+  private modeChanged(entry: Entry, mode: string) {
+    if (!entry.running || !entry.agent || entry.carryOn) return;
+    const when = whenToSwitch(entry.info.agent, entry.turnMode, mode);
+    entry.modeWait = when === "never" ? undefined : when;
+    if (when !== "never" && (entry.asks.size || (when === "soon" && !entry.steps.size))) this.carryOn(entry);
+    else if (mode === "full" && when === "never") for (const id of [...entry.asks]) entry.agent.respond(id, "allow");
   }
 
   /** The agent's process is gone. Whatever was running ends with it, so nothing is left spinning. */
@@ -139,6 +194,7 @@ export class SessionManager {
     if (entry.running) this.sink.event(entry.info.id, { kind: "turn.done", ok: false, error: code ? `${NAMES[entry.info.agent]} stopped unexpectedly` : STOPPED });
     entry.running = false;
     entry.stopping = false;
+    entry.carryOn = false; entry.modeWait = undefined; entry.asks.clear(); entry.steps.clear();
     entry.exited = true;
     this.sink.event(entry.info.id, { kind: "exited", code });
   }
@@ -458,6 +514,7 @@ export class SessionManager {
       this.together?.userMode?.(id, mode);
       if (s.info.agent === "codex") s.codexAccessOverride = mode;
       this.sink.event(id, { kind: "mode", mode });
+      this.modeChanged(s, mode);
     }
     return result;
   }

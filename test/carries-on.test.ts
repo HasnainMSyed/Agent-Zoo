@@ -56,7 +56,7 @@ for (const [name, body] of [["Grok", GROK], ["Claude", CLAUDE]] as const) {
 it("a turn the user stopped says so, whatever the agent calls it; a real failure doesn't", () => {
   const told: AgentEvent[] = [];
   const m = new SessionManager({ event: (_id, e) => told.push(e), termData: () => {}, limits: () => {} });
-  const entry: any = { info: { id: "s", agent: "codex", cwd: "/", title: "t" }, view: "gui", gen: 0, running: false, exited: false, agent: { interrupt() {} } };
+  const entry: any = { info: { id: "s", agent: "codex", cwd: "/", title: "t" }, view: "gui", gen: 0, running: false, exited: false, asks: new Set(), steps: new Set(), agent: { interrupt() {} } };
   (m as any).sessions.set("s", entry);
   const emit = (m as any).emitFor(entry), end = () => {
     let s = newSession(entry.info); for (const e of told.splice(0)) s = apply(s, e); return s;

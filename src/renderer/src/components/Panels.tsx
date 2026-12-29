@@ -69,7 +69,6 @@ function ModeList({ agent, mode, busy, onPick }: { agent: AgentId; mode?: string
   const current = mode === "manual" ? "default" : mode ?? (agent === "codex" ? "auto" : "default");
   return (
     <div className="picker-list" role="listbox" aria-label="Permission modes">
-      {agent === "codex" && <p className="muted small">Applies from your next message.</p>}
       {modesFor(agent).map((m) => (
         <button key={m.id} role="option" aria-selected={m.id === current} className={`picker-row ${m.id === "bypassPermissions" || m.id === "full" || m.id === "yolo" ? "danger" : ""}`}
           disabled={busy !== null} onClick={() => onPick(m.id)}>
