@@ -390,6 +390,14 @@ export class SessionManager {
   }
   closeUtility(id: string) { this.utilities.get(id)?.close(); this.utilities.delete(id); }
 
+  /** Everything said so far, from Claude's saved copy: its own terminal only reprints the latest part of a long chat. */
+  saved(id: string): AgentEvent[] {
+    const s = this.sessions.get(id);
+    if (!s || s.info.agent !== "claude" || s.info.cloud || !s.nativeId) throw new Error("There's no saved copy of this chat to read yet.");
+    try { return claudeHistory(readFileSync(claudeFile(s.info.cwd, s.nativeId), "utf8")); }
+    catch { throw new Error("There's no saved copy of this chat to read yet."); }
+  }
+
   /** A session's folder (for the Files pane); undefined for cloud sessions, which have none here. */
   folderOf(sessionId: string): string | undefined {
     const s = this.sessions.get(sessionId);

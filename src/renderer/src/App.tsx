@@ -11,6 +11,7 @@ import { Composer } from "./components/Composer";
 import { HomeScreen } from "./components/HomeScreen";
 import { UsageDetails, onPlan } from "./components/Usage";
 import { CommandPanel, modeLabel } from "./components/Panels";
+import { WholeChat } from "./components/WholeChat";
 import { SettingsPage, initials, type SettingsTab } from "./components/SettingsPage";
 import { CloudTask, SessionBrowser, SessionNav, useDropTarget, type DragLoad } from "./components/SessionSidebar";
 import { ShellPane, type ShellState } from "./components/ShellPane";
@@ -246,6 +247,7 @@ export function App() {
   useEffect(() => { loadPacks(); return window.agents.mascots.onChanged(loadPacks); }, [loadPacks]);
   setChosenMascots(settings.mascots);
   const [showSettings, setShowSettings] = useState(false);
+  const [reading, setReading] = useState<string | null>(null); // the terminal session whose whole chat is open to read
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   const [user, setUser] = useState("");
   const [appVersion, setAppVersion] = useState("");
@@ -707,6 +709,10 @@ export function App() {
                     onClick={() => switchView(active.info.id, v)}>{v === "gui" ? "Chat" : "Terminal"}</button>
                 ))}
               </div>
+              {active.view === "terminal" && active.info.agent === "claude" && !active.info.cloud && (
+                <button className="btn-small" aria-pressed={reading === active.info.id} onClick={() => setReading(reading === active.info.id ? null : active.info.id)}
+                  title="Claude's terminal only shows the latest part of a long chat">{reading === active.info.id ? "Back to the terminal" : "Read the whole chat"}</button>
+              )}
               {active.model && <span className="chip">{active.model}</span>}
               <ContextRing used={active.usage?.contextUsed} total={active.usage?.contextWindow} />
               {active.usage?.costUsd !== undefined && !onPlan(usage[active.info.agent]) && <span className="chip" title="What this chat has cost so far">${active.usage.costUsd.toFixed(2)}</span>}
@@ -740,6 +746,7 @@ export function App() {
             <button className="icon-btn" onClick={() => setVoiceHint(null)} aria-label="Dismiss">×</button>
           </div>
         )}
+        {active?.view === "terminal" && reading === active.info.id && <WholeChat session={active} onClose={() => setReading(null)} />}
         {active?.view === "terminal" ? <TerminalView key={active.info.id} sessionId={active.info.id} /> : <>
         {active ? <Transcript items={active.items} onDecide={decide} empty={empty} /> : <div className="home-scroll">{empty}</div>}
         {active && (

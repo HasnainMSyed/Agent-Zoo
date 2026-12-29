@@ -212,6 +212,7 @@ ipcMain.handle("usage:get", () => usage?.all() ?? {});
 ipcMain.handle("sessions:past", (_e, fresh?: boolean) => pastSessions((patches) => patches.forEach((p) => usage?.update(p)), fresh));
 ipcMain.handle("session:command", (_e, id: string, cmd: SessionCommand) => { manager.command(id, cmd); zoo.onUser(id, cmd); });
 ipcMain.handle("session:query", (_e, id: string, subtype: string, payload?: Record<string, unknown>) => manager.query(id, subtype, payload));
+ipcMain.handle("session:saved", (_e, id: string) => manager.saved(id));
 ipcMain.handle("session:close", (_e, id: string) => manager.close(id));
 ipcMain.handle("session:view", (_e, id: string, view: "gui" | "terminal", cols?: number, rows?: number, typeOnOpen?: string, now?: boolean) => manager.switchView(id, view, cols, rows, typeOnOpen, now));
 ipcMain.on("term:input", (_e, id: string, data: string) => manager.termInput(id, data));

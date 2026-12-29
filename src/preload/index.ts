@@ -89,6 +89,7 @@ const api = {
   },
   command: (id: string, cmd: SessionCommand): Promise<void> => ipcRenderer.invoke("session:command", id, cmd),
   /** Data for a panel (Claude's /mcp, /status, /context) or a setting change, straight from the agent. */
+  saved: (id: string): Promise<AgentEvent[]> => ipcRenderer.invoke("session:saved", id),
   query: (id: string, subtype: string, payload?: Record<string, unknown>): Promise<any> => ipcRenderer.invoke("session:query", id, subtype, payload),
   closeSession: (id: string): Promise<void> => ipcRenderer.invoke("session:close", id),
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke("dialog:pickFolder"),
