@@ -36,6 +36,7 @@
   },
   "devDependencies": {
     "@electron/rebuild": "4.2.1",
+    "@huggingface/transformers": "4.4.0",
     "@types/node": "26.6.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
@@ -139,6 +140,9 @@
       "category": "public.app-category.developer-tools",
       "identity": "-",
       "hardenedRuntime": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Agent Zoo uses your microphone for voice typing on this computer. Audio is never saved or sent anywhere."
+      },
       "artifactName": "Agent-Zoo-${version}-${arch}.${ext}"
     }
   },

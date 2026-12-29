@@ -1,7 +1,8 @@
 /// <reference types="electron-vite/node" />
-import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, session, systemPreferences } from "electron";
 import { join } from "node:path";
-import { mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import type { AgentEvent, AgentId, SessionCommand } from "@shared/events";
 import { createZoo } from "./together";
 import { SessionManager } from "./session-manager";
@@ -24,7 +25,8 @@ import { createEntry, fileStat, importInto, inside, listDir, readFileFor, writeF
 import { localServers } from "./local-servers";
 import { guardBrowserPage, PARTITION as BROWSER_PARTITION, setUpBrowserSession } from "./browser-pane";
 import { AgentPages } from "./agent-page";
-import { codexDictationKey, transcribeCodexAudio } from "./codex-dictation";
+import { VoiceModelStore } from "./voice-model";
+import type { MicAccessStatus } from "@shared/voice";
 import logoPath from "../renderer/src/assets/agent-zoo-logo.png?asset";
 
 // Screenshot runs get a throwaway profile, so test clicks never change the real app's saved layout.
@@ -47,6 +49,7 @@ app.on("second-instance", () => {
 let win: BrowserWindow | null = null;
 let usage: UsageStore | undefined; // created once the app is ready (it needs the data folder)
 let mascots: MascotStore | undefined;
+let voiceModel: VoiceModelStore | undefined;
 const manager = new SessionManager({
   event: (sessionId, event) => { win?.webContents.send("session:event", sessionId, event); zoo.onEvent(sessionId, event); },
   termData: (sessionId, chunk) => win?.webContents.send("term:data", sessionId, chunk),
@@ -197,15 +200,61 @@ ipcMain.handle("claude:voiceOn", () => {
     return cfg?.voice?.enabled === true || cfg?.voiceEnabled === true;
   } catch { return false; }
 });
-ipcMain.handle("codex:dictationReady", (event) => {
-  if (event.sender !== win?.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error("Dictation is available in the app window.");
-  codexDictationKey();
-});
-ipcMain.handle("codex:transcribe", (event, audio: unknown) => {
-  if (event.sender !== win?.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error("Dictation is available in the app window.");
-  return transcribeCodexAudio(audio);
-});
 ipcMain.handle("codex:voiceOpen", (_event, sessionId: string) => manager.openCodexVoice(sessionId));
+
+// Local on-computer voice typing: model download, verification, removal, and read-only file access.
+const VOICE_RUNTIME_FILES = new Set(["ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"]);
+const assertMainWindow = (event: Electron.IpcMainInvokeEvent) => {
+  if (event.sender !== win?.webContents || event.senderFrame !== event.sender.mainFrame) {
+    throw new Error("Voice typing is available in the app window.");
+  }
+};
+ipcMain.handle("voice:status", (event) => {
+  assertMainWindow(event);
+  return voiceModel?.status() ?? { status: "not-installed", installedBytes: 0, totalBytes: 0, downloadedBytes: 0 };
+});
+ipcMain.handle("voice:download", (event) => {
+  assertMainWindow(event);
+  if (!voiceModel) throw new Error("Voice typing isn't ready yet.");
+  return voiceModel.download();
+});
+ipcMain.handle("voice:cancel", (event) => {
+  assertMainWindow(event);
+  if (!voiceModel) throw new Error("Voice typing isn't ready yet.");
+  return voiceModel.cancel();
+});
+ipcMain.handle("voice:remove", (event) => {
+  assertMainWindow(event);
+  if (!voiceModel) throw new Error("Voice typing isn't ready yet.");
+  return voiceModel.remove();
+});
+ipcMain.handle("voice:readModelFile", (event, relPath: unknown) => {
+  assertMainWindow(event);
+  if (typeof relPath !== "string" || !voiceModel) throw new Error("Unknown speech model file.");
+  return voiceModel.readFile(relPath);
+});
+ipcMain.handle("voice:readRuntimeFile", async (event, fileName: unknown) => {
+  assertMainWindow(event);
+  if (typeof fileName !== "string" || !VOICE_RUNTIME_FILES.has(fileName)) {
+    throw new Error("Unknown speech runtime file.");
+  }
+  const builtPath = join(import.meta.dirname, "../renderer/ort", fileName);
+  const devPath = join(app.getAppPath(), "node_modules/onnxruntime-web/dist", fileName);
+  const target = existsSync(builtPath) ? builtPath : (!app.isPackaged && existsSync(devPath) ? devPath : null);
+  if (!target) throw new Error(`Speech runtime file is missing: ${fileName}`);
+  const buf = await readFile(target);
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+});
+ipcMain.handle("voice:micAccess", async (event): Promise<MicAccessStatus> => {
+  assertMainWindow(event);
+  if (process.platform !== "darwin") return "granted";
+  const current = systemPreferences.getMediaAccessStatus("microphone");
+  if (current === "granted") return "granted";
+  if (current === "restricted") return "restricted";
+  if (current === "denied") return "denied";
+  const ok = await systemPreferences.askForMediaAccess("microphone").catch(() => false);
+  return ok ? "granted" : "denied";
+});
 // "Bring it here": close the copy of a Claude conversation running elsewhere once its turn is
 // over, so the app can reopen it with everything it did. Progress goes to the page as it waits.
 const takeovers = new Map<string, { cancelled: boolean }>();
@@ -259,7 +308,29 @@ app.whenReady().then(async () => {
   if (app.isPackaged) await loadShellPath();
   setUpBrowserSession();
   usage = new UsageStore((all) => { win?.webContents.send("usage:update", all); zoo.pump(); });
+  // Main app session permissions: audio-only microphone (never camera), alerts, clipboard, fullscreen.
+  const APP_PERMS = new Set(["notifications", "clipboard-sanitized-write", "clipboard-read", "fullscreen"]);
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+    if (wc !== win?.webContents) { callback(false); return; }
+    if (permission === "media") {
+      const types = (details as { mediaTypes?: string[] }).mediaTypes;
+      callback(!types || types.every((t) => t === "audio"));
+      return;
+    }
+    callback(APP_PERMS.has(permission));
+  });
+  session.defaultSession.setPermissionCheckHandler((wc, permission, _origin, details) => {
+    if (wc !== win?.webContents) return false;
+    if (permission === "media") {
+      const type = (details as { mediaType?: string }).mediaType;
+      return !type || type === "audio" || type === "unknown";
+    }
+    return APP_PERMS.has(permission);
+  });
   mascots = new MascotStore(join(app.getPath("userData"), "mascots"));
+  voiceModel = new VoiceModelStore(join(app.getPath("userData"), "voice", "models"), {
+    onState: (state) => win?.webContents.send("voice:state", state),
+  });
   // New or edited packs (including ones Claude draws in "Make a mascot") show up by themselves.
   let mascotTimer: NodeJS.Timeout | undefined;
   try {

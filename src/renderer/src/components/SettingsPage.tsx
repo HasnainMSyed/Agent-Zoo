@@ -18,6 +18,9 @@ import { RemoveCard } from "./RemoveCard";
 import { feedbackCount } from "./Feedback";
 import { AGENT_NAMES, LimitBars } from "./Usage";
 import { TerminalView, clearTerminalBuffer } from "./TerminalView";
+import { VOICE_MODEL, formatVoiceBytes } from "@shared/voice";
+import { resetVoiceWorker } from "../voice";
+import { useVoiceModelState } from "./VoiceSetupCard";
 
 const AGENTS: AgentId[] = ["claude", "codex", "grok", "gemini"];
 
@@ -31,7 +34,7 @@ export type SettingsTab = "general" | "appearance" | "technical" | "together" | 
 const TABS: [SettingsTab, string, string][] = [
   ["general", "General", "Profile, accounts, about"],
   ["appearance", "Appearance", "Theme, colours, mascots"],
-  ["technical", "Technical", "Sessions, alerts, keys"],
+  ["technical", "Technical", "Sessions, voice, alerts"],
   ["together", "Together", "Mail, helpers, phone"],
   ["coffee", "Coffee", "Support Agent Zoo"],
 ];
@@ -52,8 +55,77 @@ const SHORTCUTS: [string[], string][] = [
   [["Shift", "Enter"], "New line in a message"],
   [["/"], "Commands, at the start of a message"],
   [["F2"], "Rename the session you're on in the sidebar"],
-  [["Esc"], "Close a dialog or the palette"],
+  [["Esc"], "Cancel voice recording, or close a dialog"],
 ];
+
+/** Settings → Technical → Voice typing: shows speech model install status, size, download and removal. */
+function VoiceSettings() {
+  const voice = useVoiceModelState();
+  const [removeArmed, setRemoveArmed] = useState(false);
+  const [note, setNote] = useState("");
+  const total = voice.totalBytes || VOICE_MODEL.totalBytes;
+  const pct = total > 0 ? Math.min(100, Math.round((voice.downloadedBytes / total) * 100)) : 0;
+  const sizeLabel = formatVoiceBytes(voice.status === "installed" ? voice.installedBytes : total);
+
+  const remove = async () => {
+    setRemoveArmed(false);
+    setNote("");
+    resetVoiceWorker();
+    await window.agents.voice.remove();
+    setNote("Speech model removed.");
+  };
+
+  return (
+    <section id="set-voice" className="set-card">
+      <h2>Voice typing</h2>
+      <Row
+        title="Speech model"
+        hint={`${VOICE_MODEL.displayName}. Runs offline on this computer; audio never leaves this computer and is never saved.`}
+      >
+        <div className="voice-set-control">
+          {voice.status === "installed" && (
+            <>
+              <span className="muted small">Installed · {sizeLabel}</span>
+              <button
+                className={`btn-small ${removeArmed ? "danger" : ""}`}
+                onBlur={() => setRemoveArmed(false)}
+                onClick={() => { if (!removeArmed) { setRemoveArmed(true); return; } void remove(); }}
+              >
+                {removeArmed ? "Click again to remove" : "Remove speech model"}
+              </button>
+            </>
+          )}
+          {voice.status === "not-installed" && (
+            <>
+              <span className="muted small">Not installed · {sizeLabel}</span>
+              <button className="btn-small primary" onClick={() => { setNote(""); void window.agents.voice.download(); }}>
+                Download ({sizeLabel})
+              </button>
+            </>
+          )}
+          {voice.status === "downloading" && (
+            <>
+              <span className="muted small" role="status">Downloading… {pct}% ({formatVoiceBytes(voice.downloadedBytes)} / {sizeLabel})</span>
+              <button className="btn-small" onClick={() => { void window.agents.voice.cancel(); }}>Cancel</button>
+            </>
+          )}
+          {voice.status === "error" && (
+            <>
+              <span className="voice-error" role="alert">{voice.error || "Download failed."}</span>
+              <button className="btn-small primary" onClick={() => { setNote(""); void window.agents.voice.download(); }}>Try again</button>
+            </>
+          )}
+        </div>
+      </Row>
+      {voice.status === "downloading" && (
+        <div className="voice-progress" role="progressbar" aria-label="Downloading speech model" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+          <div className="voice-progress-bar" style={{ width: `${pct}%` }} />
+        </div>
+      )}
+      {note && <span className="muted small" role="status">{note}</span>}
+    </section>
+  );
+}
 
 export function Choice<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   return (
@@ -306,6 +378,8 @@ export function SettingsPage({ update, onUpdate, settings, onChange, dark, user,
             </select>
           </Row>
         </section>
+
+        <VoiceSettings />
 
         <section id="set-alerts" className="set-card">
           <h2>Alerts</h2>

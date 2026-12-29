@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { AgentEvent, AgentId, SessionCommand, SessionInfo } from "@shared/events";
 import type { ZooCalls, ZooEvents } from "@shared/together";
 import type { AccountInfo, PastSession, UsageLimits } from "@shared/commands";
+import type { MicAccessStatus, VoiceModelState } from "@shared/voice";
 
 const api = {
   /** fork: open a copy of the resumed conversation (Claude and Codex). */
@@ -75,9 +76,22 @@ const api = {
   focusWindow: (): Promise<void> => ipcRenderer.invoke("app:focus"),
   /** Whether Claude Code's voice mode (/voice) is switched on in its settings. */
   claudeVoiceOn: (): Promise<boolean> => ipcRenderer.invoke("claude:voiceOn"),
-  codexDictationReady: (): Promise<void> => ipcRenderer.invoke("codex:dictationReady"),
-  transcribeCodexAudio: (audio: ArrayBuffer): Promise<string> => ipcRenderer.invoke("codex:transcribe", audio),
   openCodexVoice: (sessionId: string): Promise<void> => ipcRenderer.invoke("codex:voiceOpen", sessionId),
+  /** On-computer voice typing: pinned speech model management and offline file reads. */
+  voice: {
+    status: (): Promise<VoiceModelState> => ipcRenderer.invoke("voice:status"),
+    download: (): Promise<VoiceModelState> => ipcRenderer.invoke("voice:download"),
+    cancel: (): Promise<VoiceModelState> => ipcRenderer.invoke("voice:cancel"),
+    remove: (): Promise<VoiceModelState> => ipcRenderer.invoke("voice:remove"),
+    readModelFile: (relPath: string): Promise<Uint8Array> => ipcRenderer.invoke("voice:readModelFile", relPath),
+    readRuntimeFile: (fileName: string): Promise<Uint8Array> => ipcRenderer.invoke("voice:readRuntimeFile", fileName),
+    micAccess: (): Promise<MicAccessStatus> => ipcRenderer.invoke("voice:micAccess"),
+    onState(cb: (state: VoiceModelState) => void) {
+      const listener = (_: unknown, state: VoiceModelState) => cb(state);
+      ipcRenderer.on("voice:state", listener);
+      return () => { ipcRenderer.removeListener("voice:state", listener); };
+    },
+  },
   /** Closes the copy of a Claude conversation running elsewhere once its turn is over (now: don't wait). */
   takeOver: (sessionId: string, now?: boolean): Promise<"closed" | "gone"> => ipcRenderer.invoke("session:takeOver", sessionId, now),
   takeOverCancel: (sessionId: string): Promise<void> => ipcRenderer.invoke("session:takeOverCancel", sessionId),

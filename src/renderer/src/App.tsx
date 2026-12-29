@@ -637,7 +637,7 @@ export function App() {
     act("feedback", "Give feedback", () => setFeedback(true), undefined, "rate opinion");
     act("report", "Report a problem", openReport, undefined, "bug issue github");
     act("settings", "Settings", () => setShowSettings(true), undefined, "preferences options");
-    const tabWords: Record<SettingsTab, string> = { together: "mail helpers phone queue agents", general: "profile accounts sign in about version update feedback star github", appearance: "theme colours colors mascots text size", technical: "sessions alerts sound shortcuts keys reset", coffee: "support tip donate" };
+    const tabWords: Record<SettingsTab, string> = { together: "mail helpers phone queue agents", general: "profile accounts sign in about version update feedback star github", appearance: "theme colours colors mascots text size", technical: "sessions voice speech microphone dictation alerts sound shortcuts keys reset", coffee: "support tip donate" };
     for (const t of ["general", "appearance", "technical", "together", "coffee"] as const) act(`settings-${t}`, `Settings: ${t[0]!.toUpperCase()}${t.slice(1)}`, () => { setSettingsTab(t); setShowSettings(true); }, undefined, `preferences ${tabWords[t]}`);
     for (const t of ["system", "light", "dark"] as const) if (settings.theme !== t) act(`theme-${t}`, `Theme: ${t[0]!.toUpperCase()}${t.slice(1)}`, () => setSettings({ ...settings, theme: t }), undefined, "appearance mode");
     act("alerts", settings.alerts === "off" ? "Turn desktop alerts on" : "Turn desktop alerts off", () => setSettings({ ...settings, alerts: settings.alerts === "off" ? "background" : "off" }), undefined, "notifications");
