@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentId } from "@shared/events";
 import type { PastSession, UsageLimits } from "@shared/commands";
 import { packFor } from "../mascots";
 import { Mascot } from "./Mascot";
+import { SetupCard, type Accounts } from "./SetupCard";
 import { AGENT_NAMES, LimitBars, RefreshUsage, timeAgo } from "./Usage";
 
 const AGENTS: AgentId[] = ["claude", "codex", "grok", "gemini"];
@@ -16,10 +17,11 @@ const tidyPath = (cwd: string, home: string) => (home && cwd.startsWith(home) ? 
 
 interface Project { cwd: string; sessions: PastSession[]; updatedAt: number }
 
-export function HomeScreen({ home, past, loading, usage, lastAgent, onPickLead, onOpenFolder, onStart, onResume }: {
+export function HomeScreen({ home, past, loading, usage, lastAgent, onPickLead, onOpenFolder, onSignIn, onStart, onResume }: {
   home: string; past: PastSession[]; loading: boolean; usage: Partial<Record<AgentId, UsageLimits>>; lastAgent: AgentId;
   onPickLead: (agent: AgentId) => void;
   onOpenFolder: () => Promise<string | null>;
+  onSignIn: () => void;
   onStart: (agent: AgentId, cwd: string, prompt: string) => void;
   onResume: (s: PastSession) => void;
 }) {
@@ -40,6 +42,17 @@ export function HomeScreen({ home, past, loading, usage, lastAgent, onPickLead, 
   const [agent, setAgent] = useState<AgentId>(lastAgent);
   // The start card follows the lead mascot until you pick another agent on it.
   useEffect(() => { setAgent(lastAgent); }, [lastAgent]);
+  // Which agents are here. Shown until "Got it"; after that it only marks the missing ones.
+  const [accounts, setAccounts] = useState<Accounts | null>(null);
+  const [setupSeen, setSetupSeen] = useState(() => { try { return localStorage.getItem("setup-seen") === "1"; } catch { return true; } });
+  const lookForAgents = useCallback(() => { setAccounts(null); window.agents.accounts().then(setAccounts).catch(() => {}); }, []);
+  useEffect(lookForAgents, [lookForAgents]);
+  const missing = (a: AgentId) => accounts?.[a].installed === false;
+  useEffect(() => {
+    if (!accounts?.[agent] || accounts[agent].installed) return;
+    const other = AGENTS.find((a) => accounts[a].installed && accounts[a].signedIn !== false);
+    if (other) setAgent(other);
+  }, [accounts, agent]);
   const [prompt, setPrompt] = useState("");
   const [recentOpen, setRecentOpen] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -68,6 +81,9 @@ export function HomeScreen({ home, past, loading, usage, lastAgent, onPickLead, 
         <button className="btn-primary big" onClick={openFolder}>+ Open folder</button>
       </div>
 
+      {!setupSeen && <SetupCard accounts={accounts} onSignIn={onSignIn} onAgain={lookForAgents}
+        onDone={() => { setSetupSeen(true); try { localStorage.setItem("setup-seen", "1"); } catch { /* storage unavailable */ } }} />}
+
       {project && (
         <section className="home-start" data-skin={agent} aria-label={`Start in ${folderName(project.cwd)}`}>
           <div className="home-start-head">
@@ -76,7 +92,7 @@ export function HomeScreen({ home, past, loading, usage, lastAgent, onPickLead, 
           </div>
           <div className="agent-choice" role="radiogroup" aria-label="Agent">
             {AGENTS.map((a) => (
-              <button key={a} role="radio" aria-checked={a === agent} data-skin={a} onClick={() => setAgent(a)}>
+              <button key={a} role="radio" aria-checked={a === agent} data-skin={a} disabled={missing(a)} title={missing(a) ? `${AGENT_NAMES[a]} isn't on this computer` : undefined} onClick={() => setAgent(a)}>
                 <Mascot pack={packFor(a)} state="idle" size={30} /><span>{AGENT_NAMES[a]}</span>
               </button>
             ))}

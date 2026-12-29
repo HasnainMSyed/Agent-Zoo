@@ -1,4 +1,4 @@
-import type { AgentId } from "./events";
+import type { AgentId, DiffHunk } from "./events";
 import type { UsageLimits } from "./commands";
 import type { Need } from "./together";
 
@@ -39,7 +39,20 @@ export interface Request {
 export interface Helper {
   id: string; project: string; from: string; parentKey?: string; handle: string; key?: string;
   agent: AgentId; task: string; cwd: string; branch?: string; review?: boolean; byUser?: boolean; outcome?: string;
+  /** The project's commit before and after this helper's work was added, for undoing it. */
+  merged?: { from: string; to: string };
   removed?: boolean; mode: string; model?: string; effort?: string;
+}
+/** A helper's work in its separate copy, and whether it can go into the project. */
+export interface CopyChanges {
+  /** Its commit messages, oldest first. */
+  steps: string[];
+  files: { path: string; added: number; removed: number; binary?: boolean }[];
+  /** The project's branch. */
+  into: string;
+  state: "none" | "clean" | "conflict" | "unsaved" | "project-busy" | "no-branch";
+  /** The files in the way, for conflict, unsaved and project-busy. */
+  blocking: string[];
 }
 export interface HelperState { requests: Request[]; helpers: Helper[] }
 
@@ -55,6 +68,11 @@ declare module "./together" {
     "helpers:open": { in: { id: string; parent?: boolean }; out: string };
     "helpers:stop": { in: { id: string }; out: void };
     "helpers:continue": { in: { id: string }; out: void };
+    "helpers:changes": { in: { id: string }; out: CopyChanges };
+    "helpers:diff": { in: { id: string; path: string }; out: { hunks: DiffHunk[]; cut: boolean } };
+    "helpers:fix": { in: { id: string }; out: void };
+    "helpers:undo": { in: { id: string }; out: void };
+    "helpers:drop": { in: { id: string }; out: void };
     "helpers:copy": { in: { id: string; action: "show" | "merge" | "remove" }; out: string };
   }
 }

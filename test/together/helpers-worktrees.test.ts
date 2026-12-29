@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { copyAction, createCopy, diffSummary, isDirty } from "../../src/main/together/worktrees";
+import { copyAction, copyChanges, copyDiff, createCopy, diffSummary, dropCopy, headOf, isDirty, undoMerge } from "../../src/main/together/worktrees";
 
 let base: string, repo: string, data: string;
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -196,5 +196,60 @@ describe("diffSummary", () => {
 
   it("explains a folder without git", async () => {
     await expect(diffSummary(base)).rejects.toThrow(/isn't inside a git repository/);
+  });
+});
+
+describe("reviewing a copy", () => {
+  it("says what changed and shows it line by line", async () => {
+    const c = await createCopy(data, repo);
+    expect((await copyChanges(repo, c.cwd, c.branch)).state).toBe("none");
+    commit(c.cwd, "a.txt", "one\ntwo\n");
+    commit(c.cwd, "ü b.txt", "new\n");
+    expect(await copyChanges(repo, c.cwd, c.branch)).toEqual({ steps: ["change a.txt", "change ü b.txt"], into: "main", state: "clean", blocking: [],
+      files: [{ path: "a.txt", added: 1, removed: 0 }, { path: "ü b.txt", added: 1, removed: 0 }] });
+    expect((await copyDiff(repo, c.cwd, c.branch, "a.txt")).hunks).toEqual([{ oldStart: 1, newStart: 1, lines: [" one", "+two"] }]);
+    expect((await copyDiff(repo, c.cwd, c.branch, "ü b.txt")).hunks[0]!.lines).toEqual(["+new"]);
+  });
+
+  it("names what's in the way", async () => {
+    const c = await createCopy(data, repo);
+    commit(c.cwd, "a.txt", "theirs\n");
+    write(repo, "a.txt", "mine\n");
+    expect(await copyChanges(repo, c.cwd, c.branch)).toMatchObject({ state: "project-busy", blocking: ["a.txt"] });
+    git(repo, "commit", "-am", "mine");
+    expect(await copyChanges(repo, c.cwd, c.branch)).toMatchObject({ state: "conflict", blocking: ["a.txt"] });
+    write(c.cwd, "loose.txt", "x");
+    expect(await copyChanges(repo, c.cwd, c.branch)).toMatchObject({ state: "unsaved", blocking: ["loose.txt"] });
+  });
+
+  it("undoes a merge only while that's safe", async () => {
+    const c = await createCopy(data, repo);
+    commit(c.cwd, "a.txt", "theirs\n");
+    const from = await headOf(repo);
+    await copyAction(repo, c.cwd, c.branch, "merge");
+    const to = await headOf(repo);
+    write(repo, "a.txt", "edited since\n");
+    await expect(undoMerge(repo, c.cwd, c.branch, from, to)).rejects.toThrow(/uncommitted/);
+    write(repo, "a.txt", "theirs\n");
+    write(repo, "untracked.txt", "mine");
+    await undoMerge(repo, c.cwd, c.branch, from, to);
+    expect(read(repo, "a.txt")).toBe("one\n");
+    expect(read(repo, "untracked.txt")).toBe("mine");
+    expect((await copyChanges(repo, c.cwd, c.branch)).state).toBe("clean"); // the work is still in the copy
+    await copyAction(repo, c.cwd, c.branch, "merge");
+    commit(repo, "later.txt", "x");
+    await expect(undoMerge(repo, c.cwd, c.branch, from, to)).rejects.toThrow(/moved on/);
+  });
+
+  it("deletes an unwanted copy but keeps its commits on the branch", async () => {
+    const c = await createCopy(data, repo);
+    commit(c.cwd, "a.txt", "theirs\n");
+    write(c.cwd, "loose.txt", "x");
+    await expect(dropCopy(repo, c.cwd, c.branch)).rejects.toThrow(/loose\.txt/);
+    rmSync(join(c.cwd, "loose.txt"));
+    await dropCopy(repo, c.cwd, c.branch);
+    expect(existsSync(c.cwd)).toBe(false);
+    expect(git(repo, "show", `${c.branch}:a.txt`)).toBe("theirs");
+    expect(read(repo, "a.txt")).toBe("one\n");
   });
 });

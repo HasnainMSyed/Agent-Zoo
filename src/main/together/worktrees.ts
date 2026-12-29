@@ -1,11 +1,13 @@
 // Separate copies of a project's code (git worktrees) for helpers. Nothing here may lose work:
-// no --force, no reset, no half-finished merge, and a copy is only removed once nothing in it
-// exists nowhere else. Errors are written for the person using the app.
+// no --force, no hard reset, no half-finished merge, and a copy is only removed once nothing in it
+// exists nowhere else (unmerged commits stay on their branch). Errors are written for the person using the app.
 
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, realpathSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { DiffHunk } from "@shared/events";
+import type { CopyChanges } from "@shared/helpers";
 import { agentEnv } from "../env";
 
 export type CopyAction = "show" | "merge" | "remove";
@@ -148,24 +150,86 @@ async function merge(root: string, copy: string, branch: string): Promise<string
   return `Merged ${branch} into ${into}.`;
 }
 
-async function remove(root: string, copy: string, branch: string): Promise<string> {
+async function remove(root: string, copy: string, branch: string, keepBranch = false): Promise<string> {
   const kept = "The copy was kept";
   const changes = await status(copy, "--ignored");
   if (changes.length) throw new Error(`${kept}: it has files that exist nowhere else (uncommitted or ignored; "!!" means ignored):\n${list(changes)}`);
   // Files marked "assume unchanged" or "skip worktree" can differ without status saying so.
   const hidden = (await git(copy, "ls-files", "-v")).split("\n").filter((l) => /^(S|[a-z]) /.test(l));
   if (hidden.length) throw new Error(`${kept}: git is told not to watch some of its files, so their changes can't be checked:\n${list(hidden)}`);
-  if ((await run(root, ["merge-base", "--is-ancestor", `refs/heads/${branch}`, "HEAD"])).code !== 0) throw new Error(`${kept}: ${branch} has commits that aren't merged into the project.`);
+  const merged = (await run(root, ["merge-base", "--is-ancestor", `refs/heads/${branch}`, "HEAD"])).code === 0;
+  if (!merged && !keepBranch) throw new Error(`${kept}: ${branch} has commits that aren't merged into the project.`);
   await git(root, "worktree", "remove", copy);
+  if (!merged) return `Removed the copy. Its commits are still on the branch ${branch}.`;
   const deleted = await run(root, ["branch", "-d", branch]);
   return deleted.code === 0 ? `Removed the copy and its branch ${branch}.` : `Removed the copy. Git kept the branch ${branch}.`;
+}
+
+/** What a helper did in its copy, and whether it fits. Changes nothing. */
+export async function copyChanges(project: string, cwd: string, branch: string): Promise<CopyChanges> {
+  const { root, copy } = await findCopy(project, cwd, branch);
+  const ref = `refs/heads/${branch}`;
+  const steps = (await git(root, "log", "--reverse", "--no-merges", "--format=%s", `HEAD..${ref}`, "--")).split("\n").filter(Boolean).slice(0, 30);
+  const files = (await git(root, "diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", `HEAD...${ref}`, "--")).split("\0").filter(Boolean).map((l) => {
+    const [added, removed, ...path] = l.split("\t");
+    return { path: path.join("\t"), added: Number(added) || 0, removed: Number(removed) || 0, ...(added === "-" ? { binary: true } : {}) };
+  });
+  const names = (lines: string[]) => lines.map((l) => l.slice(3));
+  const current = await run(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  const into = current.out.trim();
+  const answer = (state: CopyChanges["state"], blocking: string[] = []): CopyChanges => ({ steps, files, into, state, blocking });
+  const unsaved = await status(copy);
+  if (unsaved.length) return answer("unsaved", names(unsaved));
+  if ((await run(root, ["merge-base", "--is-ancestor", ref, "HEAD"])).code === 0) return answer("none");
+  if (current.code !== 0) return answer("no-branch");
+  const mine = await status(root, "--untracked-files=no");
+  if (mine.length) return answer("project-busy", names(mine));
+  const tried = await run(root, ["merge-tree", "--write-tree", "--name-only", "HEAD", ref]);
+  if (tried.code === 1) return answer("conflict", tried.out.split("\n\n")[0]!.split("\n").slice(1).filter(Boolean));
+  return answer("clean");
+}
+
+/** One file of a helper's work, line by line. */
+export async function copyDiff(project: string, cwd: string, branch: string, path: string): Promise<{ hunks: DiffHunk[]; cut: boolean }> {
+  if (typeof path !== "string" || !path || path.includes("\0")) throw new Error("That isn't a file name.");
+  const { root } = await findCopy(project, cwd, branch);
+  const out = await git(root, "diff", "--no-color", "--no-renames", "--no-ext-diff", "--no-textconv", `HEAD...refs/heads/${branch}`, "--", `:(top,literal)${path}`);
+  const hunks: DiffHunk[] = [];
+  let count = 0;
+  for (const line of out.split("\n")) {
+    const at = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
+    if (at) hunks.push({ oldStart: Number(at[1]), newStart: Number(at[2]), lines: [] });
+    else if (hunks.length && /^[ +-]/.test(line)) {
+      if (++count > 1500) return { hunks, cut: true };
+      hunks[hunks.length - 1]!.lines.push(line.length > 400 ? `${line.slice(0, 400)}…` : line);
+    }
+  }
+  return { hunks, cut: false };
+}
+
+export const headOf = async (project: string) => (await git(await top(project), "rev-parse", "HEAD")).trim();
+
+/** Takes a merge back, if it is still the newest thing in the project and was never pushed. The helper's branch keeps the work. */
+export async function undoMerge(project: string, cwd: string, branch: string, from: string, to: string): Promise<void> {
+  const { root } = await findCopy(project, cwd, branch);
+  if ((await git(root, "rev-parse", "HEAD")).trim() !== to) throw new Error("The project has moved on since this was added, so it can't simply be undone. Ask an agent to revert it.");
+  if ((await git(root, "branch", "-r", "--contains", to)).trim()) throw new Error("This was already pushed, so undoing it here would leave the two out of step. Ask an agent to revert it.");
+  const mine = await status(root, "--untracked-files=no");
+  if (mine.length) throw new Error(`The project has uncommitted work. Commit or put it aside first:\n${list(mine)}`);
+  await git(root, "reset", "--keep", from); // --keep stops rather than touch a file with changes of yours
+}
+
+/** Deletes a copy the user doesn't want. Uncommitted files still stop it; commits stay on their branch. */
+export async function dropCopy(project: string, cwd: string, branch: string): Promise<string> {
+  const { root, copy } = await findCopy(project, cwd, branch);
+  return remove(root, copy, branch, true);
 }
 
 /** What the user can do with a copy. Merging goes into whatever branch the project has checked out. */
 export async function copyAction(project: string, cwd: string, branch: string, action: CopyAction): Promise<string> {
   if (!["show", "merge", "remove"].includes(action)) throw new Error("Choose show, merge or remove.");
   const { root, copy } = await findCopy(project, cwd, branch);
-  return { show, merge, remove }[action](root, copy, branch);
+  return action === "remove" ? remove(root, copy, branch) : { show, merge }[action](root, copy, branch);
 }
 
 /** A short account of the uncommitted changes (else the last commit), for a second opinion. */

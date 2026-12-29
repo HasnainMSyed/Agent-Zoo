@@ -9,7 +9,7 @@ import { Mascot, mascotLabel } from "./components/Mascot";
 import { Transcript } from "./components/Transcript";
 import { Composer } from "./components/Composer";
 import { HomeScreen } from "./components/HomeScreen";
-import { UsageDetails } from "./components/Usage";
+import { UsageDetails, onPlan } from "./components/Usage";
 import { CommandPanel, modeLabel } from "./components/Panels";
 import { SettingsPage, initials, type SettingsTab } from "./components/SettingsPage";
 import { CloudTask, SessionBrowser, SessionNav, useDropTarget, type DragLoad } from "./components/SessionSidebar";
@@ -37,13 +37,13 @@ import { AutomationPane } from "./together/AutomationPane";
 import { MailReview } from "./together/MailReview";
 import { HelperRequests } from "./together/HelperRequests";
 import { QueueStrip } from "./together/QueueStrip";
-import { HelpersRail } from "./together/HelpersRail";
+import { TeamSection } from "./together/HelpersRail";
 import { NeedsYou } from "./together/NeedsYou";
 import { SecondOpinion } from "./together/SecondOpinion";
 import { SwitchAgent } from "./together/SwitchAgent";
 import { SideChat } from "./together/SideChat";
 import { PaneFrame } from "./components/ShellPane";
-import { Subagents, subagentsOf } from "./components/Subagents";
+import { subagentsOf } from "./components/Subagents";
 import { applySettings, loadSettings, saveSettings, type Settings } from "./settings";
 import { CODEX_PANELS, GEMINI_PANELS, type PanelKind, type PastSession, type UsageLimits } from "@shared/commands";
 import { TerminalView, clearTerminalBuffer } from "./components/TerminalView";
@@ -562,6 +562,7 @@ export function App() {
       <HomeScreen home={home} past={past} loading={pastLoading} usage={usage} lastAgent={leadAgent}
         onPickLead={(a) => { setLastAgent(a); if (settings.defaultAgent !== "last") setSettings({ ...settings, defaultAgent: a }); }}
         onOpenFolder={() => window.agents.pickFolder()}
+        onSignIn={() => { setSettingsTab("general"); setShowSettings(true); }}
         onStart={(a, folder, prompt) => { start(a, { cwd: folder, prompt: prompt || undefined }); }}
         onResume={resumePast} />
       {startError && <div className="error-banner home-error" role="alert">{startError}</div>}
@@ -708,7 +709,7 @@ export function App() {
               </div>
               {active.model && <span className="chip">{active.model}</span>}
               <ContextRing used={active.usage?.contextUsed} total={active.usage?.contextWindow} />
-              {active.usage?.costUsd !== undefined && <span className="chip">${active.usage.costUsd.toFixed(2)}</span>}
+              {active.usage?.costUsd !== undefined && !onPlan(usage[active.info.agent]) && <span className="chip" title="What this chat has cost so far">${active.usage.costUsd.toFixed(2)}</span>}
               <SwitchAgent /><SecondOpinion /><SideChat />
               <span className="topbar-tools" role="toolbar" aria-label="Side tools">
                 {TOOLS.map((t) => (
@@ -809,29 +810,20 @@ export function App() {
             summary={usage[active.info.agent]?.windows[0] ? `${usage[active.info.agent]!.windows[0]!.usedPct}%` : undefined}>
             <UsageDetails agent={active.info.agent} usage={usage[active.info.agent]} sessionCost={active.usage?.costUsd} />
           </RailSection>
-          {(() => {
-            const subs = subagentsOf(active.items);
-            const running = subs.filter((x) => x.state !== "done" && x.state !== "error").length;
-            return (
-              <RailSection title="Subagents" id="subagents" folded={folded} setFolded={setFolded}
-                summary={subs.length ? (running ? `${running} running` : `${subs.length}`) : undefined}>
-                <Subagents list={subs} pack={pack} />
-              </RailSection>
-            );
-          })()}
-          <HelpersRail />
-          <RailSection title="Plan" id="plan" folded={folded} setFolded={setFolded}
-            summary={active.plan.length ? `${active.plan.filter((p) => p.status === "done").length}/${active.plan.length}` : undefined}>
-            {active.plan.length
-              ? <ul className="plan">{active.plan.map((p, i) => <li key={i} data-status={p.status}>{p.text}</li>)}</ul>
-              : <p className="muted small">The agent's to-do list shows up here when it makes one.</p>}
-          </RailSection>
+          {/* Team and Plan only take up room when there's something in them. */}
+          <TeamSection subs={subagentsOf(active.items)} pack={pack} section={(summary, body) =>
+            <RailSection title="Team" id="team" folded={folded} setFolded={setFolded} summary={summary}>{body}</RailSection>} />
+          {active.plan.length > 0 && (
+            <RailSection title="Plan" id="plan" folded={folded} setFolded={setFolded}
+              summary={`${active.plan.filter((p) => p.status === "done").length}/${active.plan.length}`}>
+              <ul className="plan">{active.plan.map((p, i) => <li key={i} data-status={p.status}>{p.text}</li>)}</ul>
+            </RailSection>
+          )}
           <RailSection title="Session" id="session" folded={folded} setFolded={setFolded}>
             <dl>
               <dt>Agent</dt><dd>{AGENT_NAMES[active.info.agent]}</dd>
               {active.model && <><dt>Model</dt><dd>{active.model}</dd></>}
               {active.usage && <><dt>Tokens</dt><dd>{fmtTokens(active.usage.inputTokens)} in · {fmtTokens(active.usage.outputTokens)} out</dd></>}
-              {active.usage?.costUsd !== undefined && <><dt>Cost</dt><dd>${active.usage.costUsd.toFixed(2)}</dd></>}
               <dt>Hooks run</dt><dd>{active.hooks}</dd>
             </dl>
           </RailSection>
