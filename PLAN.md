@@ -140,7 +140,7 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 ### 0.5.1
 
 - [x] Mascots in a searchable table; any mascot for any agent, in a shade of that agent's colour
-- [x] Dozer, an owl drawn by Claude
+- [x] The three owls from 0.5.0 are gone
 - [x] Write as a document: a Markdown editor for long prompts that never sends by accident
 - [x] Choose an agent to review a helper's work
 - [x] Git history as a tree, for the project and inside Review changes

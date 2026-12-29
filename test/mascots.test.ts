@@ -35,16 +35,23 @@ describe("user mascot packs", () => {
   });
 
   it("shades a mascot only when it works for another agent", () => {
-    setChosenMascots({ claude: "hootnap", codex: "hootnap" });
-    expect(packFor("claude")).toMatchObject({ id: "hootnap", tint: "claude" });
+    setChosenMascots({ claude: "dot", codex: "dot" });
+    expect(packFor("claude")).toMatchObject({ id: "dot", tint: "claude" });
     expect(packFor("codex")!.tint).toBeUndefined();
-    setChosenMascots({ claude: "hootnap" }, false);
+    setChosenMascots({ claude: "dot" }, false);
     expect(packFor("claude")!.tint).toBeUndefined();
     setChosenMascots({});
   });
 
+  it("falls back to the agent's own mascot when the chosen one is gone", () => {
+    setChosenMascots({ claude: "hootnap", gemini: "dozie" });
+    expect(packFor("claude")!.id).toBe("inkling");
+    expect(packFor("gemini")!.id).toBe("spark");
+    setChosenMascots({});
+  });
+
   it("keeps the ids of two mascots apart", () => {
-    expect(ownIds('<svg><g id="a"/><rect fill="url(#a)"/><use href="#a"/><use href="#b"/></svg>', "owl")).toBe('<svg><g id="owl-a"/><rect fill="url(#owl-a)"/><use href="#owl-a"/><use href="#b"/></svg>');
+    expect(ownIds('<svg><g id="a"/><rect fill="url(#a)"/><use href="#a"/><use href="#b"/></svg>', "own")).toBe('<svg><g id="own-a"/><rect fill="url(#own-a)"/><use href="#own-a"/><use href="#b"/></svg>');
   });
 
   it("gives every agent two mascots, each with a face for every state", () => {
