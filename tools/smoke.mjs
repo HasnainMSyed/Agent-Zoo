@@ -38,12 +38,12 @@ const check = `(async () => {
 
 let failed = false;
 /** Runs a script in the app's page and returns the finished process and the script's answer. */
-function inPage(label, bin, before, script) {
+function inPage(label, bin, before, script, more = {}) {
   const shot = join(out, `${label}.png`), json = join(out, `${label}.json`);
   rmSync(json, { force: true });
   const [cmd, ...args] = [...before, bin];
   console.log(`Starting ${label}: ${bin}`);
-  const p = spawnSync(cmd, args, { timeout: 180_000, encoding: "utf8", env: { ...process.env, AGENTS_GUI_SCREENSHOT: shot, AGENTS_GUI_SCREENSHOT_DELAY: "4000", AGENTS_GUI_SCREENSHOT_JS: script, AGENTS_GUI_SCREENSHOT_OUT: json } });
+  const p = spawnSync(cmd, args, { timeout: 180_000, encoding: "utf8", env: { ...process.env, AGENTS_GUI_SCREENSHOT: shot, AGENTS_GUI_SCREENSHOT_DELAY: "4000", AGENTS_GUI_SCREENSHOT_JS: script, AGENTS_GUI_SCREENSHOT_OUT: json, ...more } });
   const r = existsSync(json) ? JSON.parse(readFileSync(json, "utf8")) : undefined;
   console.log(JSON.stringify(r, null, 1));
   return { p, r, shot };
@@ -66,10 +66,11 @@ function remove(label, bin, program, data, cache, before = []) {
   const theirs = join(homedir(), ".claude", "agent-zoo-smoke.txt"), copy = join(data, "together", "copies", "work");
   for (const f of [theirs, join(cache, "pending", "update.bin"), join(copy, "unsaved.txt")]) { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, "x"); }
   execFileSync("git", ["init", "-q", copy]);
-  const no = inPage(`${label}-refuses`, bin, before, removal).r;
+  const real = { AGENTS_GUI_REAL_PROFILE: "1" };
+  const no = inPage(`${label}-refuses`, bin, before, removal, real).r;
   const refused = /uncommitted work/.test(no?.answer ?? "") && existsSync(program) && existsSync(join(copy, "unsaved.txt")) && existsSync(cache);
   rmSync(copy, { recursive: true });
-  const yes = inPage(`${label}-remove`, bin, before, removal).r;
+  const yes = inPage(`${label}-remove`, bin, before, removal, real).r;
   const gone = until(() => ![program, data, cache].some(existsSync), 60);
   // Nothing may come back a moment later either.
   const stays = gone && !until(() => [program, data, cache].some(existsSync), 5);

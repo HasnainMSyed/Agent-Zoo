@@ -58,15 +58,25 @@ async function removeProgram(how: InstallKind) {
 const UNIX = 'n=0; while kill -0 "$1" 2>/dev/null && [ $n -lt 150 ]; do sleep 0.2; n=$((n+1)); done; sleep 1; shift; rm -rf -- "$@"';
 
 /** A small script that outlives the app, waits for it to quit and deletes what's left. */
-function cleanUpAfterQuit(how: InstallKind, list: string[]) {
-  const opts = { detached: true, stdio: "ignore" as const, windowsHide: true, cwd: homedir() };
-  if (how !== "windows") { spawn("/bin/sh", ["-c", UNIX, "agent-zoo-cleanup", String(process.pid), ...list], opts).unref(); return; }
+async function cleanUpAfterQuit(how: InstallKind, list: string[]) {
+  if (how !== "windows") {
+    spawn("/bin/sh", ["-c", UNIX, "agent-zoo-cleanup", String(process.pid), ...list], { detached: true, stdio: "ignore", cwd: homedir() }).unref();
+    return;
+  }
   const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
-  const uninstaller = join(dirname(process.execPath), "Uninstall Agent Zoo.exe");
+  const folder = dirname(process.execPath);
+  const name = readdirSync(folder).find((f) => /^uninstall .*\.exe$/i.test(f));
+  if (!name) throw new Error("Nothing was removed: the uninstaller is missing. Use Windows Settings → Apps instead.");
+  const uninstaller = join(folder, name);
   const script = `Wait-Process -Id ${process.pid} -Timeout 30 -ErrorAction SilentlyContinue; Start-Sleep 1
 Start-Process -FilePath ${q(uninstaller)} -ArgumentList '/S' -Wait
 foreach ($p in @(${list.map(q).join(",")})) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }`;
-  spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], opts).unref();
+  // PowerShell does nothing when started detached (it has no console then), and an ordinary child is
+  // stopped together with the app. So a first PowerShell starts a second one, which outlives both.
+  const code = Buffer.from(script, "utf16le").toString("base64");
+  await new Promise<void>((done, fail) => execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+    `$ErrorActionPreference = 'Stop'; Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile -NonInteractive -EncodedCommand ${code}'`],
+  { windowsHide: true, cwd: homedir(), timeout: 30_000 }, (err) => (err ? fail(new Error("Nothing was removed: Windows wouldn't start the uninstaller. Use Windows Settings → Apps instead.")) : done())));
 }
 
 export async function removeApp(): Promise<void> {
@@ -77,6 +87,6 @@ export async function removeApp(): Promise<void> {
   const unsaved = await unsavedCopies();
   if (unsaved.length) throw new Error(`Nothing was removed. A helper's separate copy of your code still has uncommitted work: ${unsaved.join(", ")}. Merge or commit it first.`);
   await removeProgram(how);
-  cleanUpAfterQuit(how, list);
+  await cleanUpAfterQuit(how, list);
   setTimeout(() => app.quit(), 1500);
 }

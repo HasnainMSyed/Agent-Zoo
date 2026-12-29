@@ -27,7 +27,8 @@ import logoPath from "../renderer/src/assets/agent-zoo-logo.png?asset";
 
 // Screenshot runs get a throwaway profile, so test clicks never change the real app's saved layout.
 // AGENTS_GUI_TEST_PROFILE=name keeps one between runs (to test what survives a restart).
-if (process.env.AGENTS_GUI_SCREENSHOT) app.setPath("userData", join(app.getPath("temp"), `agent-zoo-test-${process.env.AGENTS_GUI_TEST_PROFILE || process.pid}`));
+// AGENTS_GUI_REAL_PROFILE is for clean test machines, to check that removing the app removes its real folder.
+if (process.env.AGENTS_GUI_SCREENSHOT && !process.env.AGENTS_GUI_REAL_PROFILE) app.setPath("userData", join(app.getPath("temp"), `agent-zoo-test-${process.env.AGENTS_GUI_TEST_PROFILE || process.pid}`));
 // Development runs keep their own settings, apart from the installed app's (so the two never mix).
 else if (!app.isPackaged) app.setPath("userData", join(app.getPath("appData"), "agent-zoo-dev"));
 
