@@ -93,7 +93,11 @@ const api = {
   closeSession: (id: string): Promise<void> => ipcRenderer.invoke("session:close", id),
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke("dialog:pickFolder"),
   info: (): Promise<{ home: string; user: string; version: string; cwd: string; autoStart: AgentId | null; autoView: "terminal" | null; autoPrompt: string | null; autoType: string | null }> => ipcRenderer.invoke("app:info"),
-  setView: (id: string, view: "gui" | "terminal", cols?: number, rows?: number, typeOnOpen?: string): Promise<void> => ipcRenderer.invoke("session:view", id, view, cols, rows, typeOnOpen),
+  /** Switches a session's view, once its agent has finished what it's doing (now: at once, which stops it). */
+  setView: (id: string, view: "gui" | "terminal", cols?: number, rows?: number, typeOnOpen?: string, now?: boolean): Promise<void> => ipcRenderer.invoke("session:view", id, view, cols, rows, typeOnOpen, now),
+  /** Settings → Remove Agent Zoo: what it would delete, and doing it. */
+  removalInfo: (): Promise<{ kind: "deb" | "appimage" | "mac" | "windows" | "dev"; data: string[] }> => ipcRenderer.invoke("app:removal"),
+  removeApp: (): Promise<void> => ipcRenderer.invoke("app:remove"),
   termInput: (id: string, data: string) => ipcRenderer.send("term:input", id, data),
   termResize: (id: string, cols: number, rows: number) => ipcRenderer.send("term:resize", id, cols, rows),
   onTermData(cb: (sessionId: string, chunk: string) => void) {

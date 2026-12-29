@@ -27,6 +27,8 @@ export interface Session {
   hooks: number;
   exited: boolean;
   view: "gui" | "terminal";
+  /** The view it switches to once the agent has finished. */
+  pendingView?: "gui" | "terminal";
   commands: SlashCommand[];
   models: ModelOption[];
   effort?: string;
@@ -147,7 +149,8 @@ export function apply(s: Session, e: AgentEvent): Session {
       return { ...s, exited: true, running: false, status: e.code ? "error" : s.status };
     case "view":
       // A fresh process takes over in either direction, so the old one's end state is cleared.
-      return { ...s, view: e.view, exited: false, running: false, status: "idle" };
+      return { ...s, view: e.view, pendingView: undefined, exited: false, running: false, status: "idle" };
+    case "view.pending": return { ...s, pendingView: e.view ?? undefined };
     case "notice":
       items.push({ type: "notice", id: `notice-${++turnSeq}`, text: e.text });
       return { ...s, items };

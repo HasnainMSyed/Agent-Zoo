@@ -2,7 +2,7 @@
 // and the wiring to the page. Features (mail, helpers, ...) are modules built on this class and
 // don't know about each other; see docs/TOGETHER.md.
 
-import type { UsageLimits } from "@shared/commands";
+import type { ModelOption, UsageLimits } from "@shared/commands";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -93,6 +93,10 @@ export class ZooCore {
     this.handle("zoo:needs", () => this.allNeeds());
     this.handle("zoo:settings", (patch) => this.changeSettings(patch));
     this.handle("zoo:people", ({ project }) => this.people(project));
+    this.handle("zoo:title", ({ sessionId, title }) => {
+      const l = this.live.get(sessionId), name = String(title).replace(/\s+/g, " ").trim().slice(0, 80);
+      if (l && name) { l.card.title = name; this.changed(l, this.isSide(sessionId)); }
+    });
     this.handle("zoo:enqueue", ({ sessionId, text, front }) => this.enqueue(sessionId, text, "user", { front }));
     this.handle("zoo:queue", ({ sessionId }) => this.queued(sessionId));
     this.handle("zoo:queue-edit", (e) => this.editQueue(e));
@@ -101,6 +105,8 @@ export class ZooCore {
   // ---- For modules ----
 
   usage: () => Partial<Record<AgentId, UsageLimits>> = () => ({});
+  /** What an agent offers to choose from; empty when unknown (see models.ts). */
+  models: (agent: AgentId) => Promise<ModelOption[]> = async () => [];
   userMode = (_id: string, _mode: string) => {};
   prepareOpen = (_o: OpenOptions) => {};
   /** A tool can be called before the first turn ends. Keep its caller addressable. */

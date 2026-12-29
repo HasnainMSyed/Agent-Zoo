@@ -17,6 +17,7 @@ import { GrokSession } from "./adapters/grok";
 import { AGY, GeminiSession } from "./adapters/gemini";
 import { folderProblem } from "./adapters/process";
 import { TerminalSession } from "./terminal";
+import { terminalBusy } from "./live-sessions";
 import type { OpenOptions, ZooLink } from "./together/core";
 import { AGENT_QUERIES, type ModelOption } from "@shared/commands";
 
@@ -55,6 +56,8 @@ interface Entry {
   permissionMode?: string; // Claude's, kept so a restart or the Terminal view keeps the same mode
   forkFrom?: string; // "Open a copy": the conversation this one starts as a copy of (until it has its own)
   codexAccessOverride?: string;
+  pendingView?: { view: View; cols: number; rows: number; typeOnOpen?: string; timer?: NodeJS.Timeout }; // a switch waiting for the agent
+  termActive?: number; // when the terminal interface last drew something
   pendingType?: () => void; // types a queued command once the terminal interface first draws
 }
 
@@ -276,15 +279,62 @@ export class SessionManager {
     this.setView(id, "terminal");
   }
 
-  setView(id: string, view: View, cols = 100, rows = 30, typeOnOpen?: string) {
+  /** Whether switching now would cut the agent off. */
+  private busy(entry: Entry) {
+    return entry.view === "gui" ? entry.running && !entry.exited : Boolean(entry.term) && terminalBusy(entry.info.agent, entry.term!.pid, entry.termActive ?? 0);
+  }
+
+  private stopWaiting(entry: Entry) {
+    if (!entry.pendingView) return;
+    clearTimeout(entry.pendingView.timer);
+    entry.pendingView = undefined;
+    this.sink.event(entry.info.id, { kind: "view.pending", view: null });
+  }
+
+  /**
+   * What the Chat and Terminal buttons do. Only one of the two can hold a conversation, so while the
+   * agent works the switch waits until it's done, instead of stopping it. `now` doesn't wait; asking
+   * for the view that's already showing calls a waiting switch off.
+   */
+  switchView(id: string, view: View, cols = 100, rows = 30, typeOnOpen?: string, now = false) {
     const entry = this.sessions.get(id);
     if (!entry) throw new Error("That session has ended. Start a new one.");
-    if (entry.view === view) return;
+    const waiting = entry.pendingView;
+    if (now && waiting?.view === view) typeOnOpen ??= waiting.typeOnOpen;
+    if (entry.view === view) { this.stopWaiting(entry); return; }
+    this.checkView(entry, view);
+    if (now || !this.busy(entry)) { this.setView(id, view, cols, rows, typeOnOpen); return; }
+    clearTimeout(waiting?.timer);
+    const next: NonNullable<Entry["pendingView"]> = { view, cols, rows, typeOnOpen };
+    entry.pendingView = next;
+    this.sink.event(id, { kind: "view.pending", view });
+    let quiet = 0;
+    const look = () => {
+      if (this.sessions.get(id) !== entry || entry.pendingView !== next) return;
+      // Quiet twice in a row: a queued message may start the next turn right after this one.
+      quiet = this.busy(entry) ? 0 : quiet + 1;
+      if (quiet < 2) { next.timer = setTimeout(look, 500); return; }
+      try { this.setView(id, view, cols, rows, typeOnOpen); }
+      catch (err) { this.stopWaiting(entry); this.sink.event(id, { kind: "error", message: (err as Error).message }); }
+    };
+    next.timer = setTimeout(look, 500);
+  }
+
+  private checkView(entry: Entry, view: View) {
     if (entry.info.cloud && view === "gui") throw new Error("Cloud sessions open in the Terminal view only.");
     if (process.env.AGENTS_GUI_REPLAY) throw new Error("The Terminal view isn't available while replaying a recording.");
     // Checked before leaving Chat: the terminal would only flash open and close again.
     const problem = view === "terminal" && folderProblem(entry.info.cwd);
     if (problem) throw new Error(problem);
+  }
+
+  /** Switches at once. */
+  setView(id: string, view: View, cols = 100, rows = 30, typeOnOpen?: string) {
+    const entry = this.sessions.get(id);
+    if (!entry) throw new Error("That session has ended. Start a new one.");
+    if (entry.view === view) return;
+    this.checkView(entry, view);
+    this.stopWaiting(entry);
     entry.gen++;
     clearTimeout(entry.stopTimer);
     entry.stopTimer = undefined;
@@ -301,6 +351,7 @@ export class SessionManager {
         data: (chunk) => {
           if (gen !== entry.gen) return;
           this.sink.termData(id, chunk);
+          entry.termActive = Date.now();
           const typeNow = entry.pendingType;
           entry.pendingType = undefined;
           typeNow?.();
@@ -401,6 +452,7 @@ export class SessionManager {
     if (!s) return;
     s.gen++;
     clearTimeout(s.stopTimer);
+    clearTimeout(s.pendingView?.timer);
     s.agent?.close();
     s.term?.close();
     for (const shell of this.shells.get(id) ?? []) this.closeUtility(shell);

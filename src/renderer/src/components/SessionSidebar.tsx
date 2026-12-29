@@ -10,6 +10,7 @@ import type { PastSession } from "@shared/commands";
 import { usePeople } from "../together/ui";
 import type { Session } from "../state";
 import { AGENT_NAMES, timeAgo } from "./Usage";
+import { RenameInput } from "./RenameInput";
 import { TerminalView, clearTerminalBuffer } from "./TerminalView";
 
 const PER_FOLDER = 5;
@@ -24,14 +25,31 @@ const folderKey = (s: Session) => (s.info.cloud ? "cloud:claude" : s.info.projec
 /** Same conversation? Open sessions know their agent's own id once it's assigned. */
 const sameConversation = (s: Session, p: PastSession) => s.info.agent === p.agent && (s.nativeId ?? s.info.nativeId) === p.id;
 
-function OpenRow({ s, active, label, onSelect, onClose }: { s: Session; active: boolean; label: string; onSelect: () => void; onClose: () => void }) {
+/** The pencil, double-click and F2 of a row in the sidebar. An empty name brings the automatic one back. */
+function useRename(name: string, own: string | undefined, onRename: (name: string) => void) {
+  const [on, setOn] = useState(false);
+  return {
+    box: on ? <div className="session-row renaming"><RenameInput value={own ?? name} onDone={(v) => { setOn(false); if (v !== null) onRename(v); }} /></div> : null,
+    row: { onDoubleClick: () => setOn(true), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "F2") { e.preventDefault(); setOn(true); } } },
+    pencil: (
+      <button className="close rename" onClick={() => setOn(true)} aria-label={`Rename ${name}`} title="Rename (F2)">
+        <svg className="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z" /></svg>
+      </button>
+    ),
+  };
+}
+
+function OpenRow({ s, active, label, own, onSelect, onClose, onRename }: { s: Session; active: boolean; label: string; own?: string; onSelect: () => void; onClose: () => void; onRename: (name: string) => void }) {
+  const rename = useRename(label, own, onRename);
+  if (rename.box) return rename.box;
   return (
     <div className={`session-row ${active ? "active" : ""}`}>
-      <button onClick={onSelect}>
+      <button onClick={onSelect} {...rename.row} title={label}>
         <span className={`dot agent-${s.info.agent} ${s.status}`} aria-hidden="true" />
         <span className="session-name">{label}</span>
         <span className="session-agent">{AGENT_NAMES[s.info.agent]}{s.view === "terminal" ? " · Terminal" : ""}</span>
       </button>
+      {rename.pencil}
       <button className="close" onClick={onClose} aria-label={`Remove ${label} from the sidebar`} title="Remove from the sidebar (it stops, and stays in All sessions)">×</button>
     </div>
   );
@@ -76,14 +94,17 @@ export function useDropTarget(onDrop: (load: DragLoad) => void) {
 }
 
 /** A conversation listed in the sidebar but not running (kept from an earlier run, or a pinned folder's). */
-function SavedRow({ p, kept, onResume, onRemove }: { p: PastSession; kept: boolean; onResume: () => void; onRemove: () => void }) {
+function SavedRow({ p, kept, onResume, onRemove, onRename }: { p: PastSession; kept: boolean; onResume: () => void; onRemove: () => void; onRename: (name: string) => void }) {
+  const rename = useRename(p.title, undefined, onRename);
+  if (rename.box) return rename.box;
   return (
     <div className={`session-row past ${kept ? "kept" : ""}`}>
-      <button onClick={onResume} title={kept ? `${p.title} (click to start it again)` : p.title}>
+      <button onClick={onResume} onKeyDown={rename.row.onKeyDown} title={kept ? `${p.title} (click to start it again)` : p.title}>
         <span className={`dot hollow agent-${p.agent}`} aria-hidden="true" />
         <span className="session-name">{p.title}</span>
         <span className="session-agent">{AGENT_NAMES[p.agent]} · {p.liveElsewhere ? "open elsewhere" : timeAgo(p.updatedAt)}</span>
       </button>
+      {rename.pencil}
       <button className="close" onClick={onRemove} aria-label={`Remove ${p.title} from the sidebar`} title="Remove from the sidebar (it stays in All sessions)">×</button>
     </div>
   );
@@ -95,9 +116,11 @@ function SavedRow({ p, kept, onResume, onRemove }: { p: PastSession; kept: boole
  * from the drawer) also list their saved conversations. Removing only takes a row off the sidebar:
  * the conversation stays in All sessions.
  */
-export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, setFolded, activeId, label, savedCount, browsing, onSelect, onClose, onRemove, onBrowse, onResume, onUnpin, onDrop }: {
+export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, setFolded, activeId, label, savedCount, browsing, named, onRenameOpen, onRenameSaved, onSelect, onClose, onRemove, onBrowse, onResume, onUnpin, onDrop }: {
   sessions: Session[]; dormant: PastSession[]; past: PastSession[]; hidden: string[]; pinned: string[]; folded: string[]; setFolded: (v: string[]) => void;
   activeId: string | null; label: (s: Session) => string; savedCount: number; browsing: boolean;
+  /** The name you gave it, if any. */
+  named: (s: Session) => string | undefined; onRenameOpen: (s: Session, name: string) => void; onRenameSaved: (p: PastSession, name: string) => void;
   onSelect: (id: string) => void; onClose: (id: string) => void; onRemove: (p: PastSession) => void; onBrowse: () => void;
   onResume: (p: PastSession) => void; onUnpin: (path: string) => void; onDrop: (load: DragLoad) => void;
 }) {
@@ -167,9 +190,9 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
                 {g.pinned && <button className="unpin" onClick={() => onUnpin(g.path)} aria-label={`Unpin ${g.name}`} title="Unpin this folder">×</button>}
               </div>
               <div className="fold" data-open={!isFolded}><div className="fold-inner">
-                {nested(g.items).map(({ s, depth }) => <div key={s.info.id} style={{ paddingInlineStart: Math.min(4, depth) * 12 }}><OpenRow s={s} active={s.info.id === activeId} label={depth ? s.info.title : label(s)} onSelect={() => onSelect(s.info.id)} onClose={() => onClose(s.info.id)} /></div>)}
-                {g.kept.map((p) => <SavedRow key={`${p.agent}-${p.id}`} p={p} kept onResume={() => onResume(p)} onRemove={() => onRemove(p)} />)}
-                {saved.map((p) => <SavedRow key={`${p.agent}-${p.id}`} p={p} kept={false} onResume={() => onResume(p)} onRemove={() => onRemove(p)} />)}
+                {nested(g.items).map(({ s, depth }) => <div key={s.info.id} style={{ paddingInlineStart: Math.min(4, depth) * 12 }}><OpenRow s={s} active={s.info.id === activeId} label={depth ? named(s) ?? s.info.title : label(s)} own={named(s)} onRename={(name) => onRenameOpen(s, name)} onSelect={() => onSelect(s.info.id)} onClose={() => onClose(s.info.id)} /></div>)}
+                {g.kept.map((p) => <SavedRow key={`${p.agent}-${p.id}`} p={p} kept onRename={(name) => onRenameSaved(p, name)} onResume={() => onResume(p)} onRemove={() => onRemove(p)} />)}
+                {saved.map((p) => <SavedRow key={`${p.agent}-${p.id}`} p={p} kept={false} onRename={(name) => onRenameSaved(p, name)} onResume={() => onResume(p)} onRemove={() => onRemove(p)} />)}
                 {saved.length < g.saved.length && <button className="show-all" onClick={() => setShowAll([...showAll, key])}>Show all ({g.saved.length})</button>}
                 {g.pinned && !g.items.length && !g.kept.length && !g.saved.length && <p className="muted tiny pad-l">No saved conversations here yet.</p>}
               </div></div>

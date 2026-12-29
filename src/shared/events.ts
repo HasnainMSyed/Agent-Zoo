@@ -46,6 +46,8 @@ export type AgentEvent =
   | { kind: "limits"; limits: Partial<UsageLimits> & { agent: UsageLimits["agent"] } }
   | { kind: "models"; models: ModelOption[]; current?: string; effort?: string }
   | { kind: "view"; view: "gui" | "terminal" }
+  /** A switch of view that waits for the agent to finish (null: no longer waiting). */
+  | { kind: "view.pending"; view: "gui" | "terminal" | null }
   /** The full saved conversation; replaces the Chat transcript so it matches the agent exactly. */
   | { kind: "history"; events: AgentEvent[] }
   | { kind: "notice"; text: string }

@@ -8,6 +8,8 @@ import type { AgentId, SessionInfo } from "./events";
 export interface ZooCalls {
   "zoo:settings": { in: Partial<TogetherSettings>; out: TogetherSettings }; // {} only reads
   "zoo:people": { in: { project?: string }; out: Person[] };
+  /** The user renamed a session; other agents see the new name. */
+  "zoo:title": { in: { sessionId: string; title: string }; out: void };
   "zoo:enqueue": { in: { sessionId: string; text: string; front?: boolean }; out: QueueItem };
   "zoo:queue": { in: { sessionId?: string }; out: QueueItem[] };
   "zoo:queue-edit": { in: { id: string; text?: string; remove?: boolean; to?: number }; out: void };

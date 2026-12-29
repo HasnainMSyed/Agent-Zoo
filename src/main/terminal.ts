@@ -43,6 +43,8 @@ export class TerminalSession {
     this.pty.onExit(({ exitCode }) => { if (!this.closing) cb.exit(exitCode); });
   }
 
+  get pid() { return this.pty.pid; }
+
   write(data: string) { this.pty.write(data); }
 
   resize(cols: number, rows: number) {

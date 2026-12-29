@@ -11,13 +11,13 @@ import { packFor, type MascotPack } from "../mascots";
 import type { MascotState } from "../state";
 import { Mascot } from "./Mascot";
 import { openStar, REPO } from "./StarPrompt";
+import { CoffeeCard } from "./Coffee";
+import { RemoveCard } from "./RemoveCard";
 import { FeedbackCard, feedbackCount, shouldAskFeedback } from "./Feedback";
 import { AGENT_NAMES, LimitBars } from "./Usage";
 import { TerminalView, clearTerminalBuffer } from "./TerminalView";
 
 const AGENTS: AgentId[] = ["claude", "codex", "grok", "gemini"];
-/** Where "Buy me a coffee" goes (Buy Me a Coffee, Ko-fi or GitHub Sponsors). Empty until there's a page. */
-const COFFEE_URL = "";
 
 
 import { MailSettings } from "../together/MailSettings";
@@ -49,6 +49,7 @@ const SHORTCUTS: [string[], string][] = [
   [["Enter"], "Send a message"],
   [["Shift", "Enter"], "New line in a message"],
   [["/"], "Commands, at the start of a message"],
+  [["F2"], "Rename the session you're on in the sidebar"],
   [["Esc"], "Close a dialog or the palette"],
 ];
 
@@ -264,6 +265,8 @@ export function SettingsPage({ update, onUpdate, settings, onChange, dark, user,
             <button className="btn-small" onClick={() => window.open(`${REPO}/issues/new`, "_blank")}>Report a bug</button>
           </div>
         </section>
+
+        <RemoveCard />
         </>}
 
         {tab === "appearance" && <>
@@ -359,24 +362,7 @@ export function SettingsPage({ update, onUpdate, settings, onChange, dark, user,
         {tab === "together" && <><MailSettings /><HelperSettings /><ConversationSettings /><RemoteSettings /></>}
 
         {tab === "coffee" && <>
-        <section id="set-coffee" className="set-card coffee">
-          <h2>Coffee</h2>
-          <div className="coffee-body">
-            <svg className="coffee-cup" viewBox="0 0 64 64" aria-hidden="true">
-              <path className="steam" d="M24 14c-3-4 3-6 0-10M32 14c-3-4 3-6 0-10M40 14c-3-4 3-6 0-10" />
-              <path className="cup" d="M14 22h36v14a16 16 0 0 1-16 16h-4a16 16 0 0 1-16-16z" />
-              <path className="handle" d="M50 26h3a7 7 0 0 1 0 14h-4" />
-              <path className="saucer" d="M8 56h48" />
-            </svg>
-            <div>
-              <p>Agent Zoo is free, and it keeps four agents fed. If it saves you some time, you can buy its keeper a coffee.</p>
-              <p className="muted small">The zoo runs on caffeine and good bug reports. Both are welcome.</p>
-              {COFFEE_URL
-                ? <button className="btn-primary" onClick={() => window.open(COFFEE_URL, "_blank")}>Buy me a coffee</button>
-                : <button className="btn-primary" disabled title="The tip jar isn't set up yet">Tip jar coming soon</button>}
-            </div>
-          </div>
-        </section>
+        <CoffeeCard packs={AGENTS.map((a) => [a, packFor(a, settings.mascots[a])])} />
         </>}
       </div>
     </div>

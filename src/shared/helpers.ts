@@ -49,7 +49,7 @@ declare module "./together" {
   interface ZooCalls {
     "zoo:needs": { in: {}; out: Need[] };
     "helpers:state": { in: {}; out: HelperState };
-    "helpers:decide": { in: { id: string; allow: boolean; agent?: AgentId; model?: string; reason?: string }; out: void };
+    "helpers:decide": { in: { id: string; allow: boolean; agent?: AgentId; model?: string; effort?: string; reason?: string }; out: void };
     "helpers:mention": { in: { sessionId: string; handle: string; text: string }; out: void };
     "helpers:review": { in: { sessionId: string; agent: AgentId; question: string; answer: string }; out: void };
     "helpers:open": { in: { id: string; parent?: boolean }; out: string };

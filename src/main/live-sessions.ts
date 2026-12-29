@@ -55,6 +55,21 @@ export function liveClaudeElsewhere(): Map<string, LiveClaude> {
   return out;
 }
 
+/**
+ * Whether an agent's own terminal interface is in the middle of something. Claude Code writes its
+ * status down ("busy", "waiting" for an answer, "idle"). The others don't, but they draw a moving
+ * progress line while they work, so one that has just drawn something counts as working.
+ */
+export function terminalBusy(agent: string, pid: number, lastDrawn: number, dir = join(homedir(), ".claude", "sessions")): boolean {
+  if (agent === "claude") {
+    try {
+      const { status } = JSON.parse(readFileSync(join(dir, `${pid}.json`), "utf8"));
+      if (typeof status === "string") return status !== "idle";
+    } catch { /* no record (yet) */ }
+  }
+  return Date.now() - lastDrawn < 2000;
+}
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**

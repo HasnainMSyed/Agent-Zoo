@@ -1,5 +1,5 @@
 import { REPO, shouldAskStar, StarPrompt } from "./components/StarPrompt";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentEvent, AgentId, PermissionOption, SessionCommand, SessionInfo } from "@shared/events";
 import { apply, newSession, type Session } from "./state";
 import type React from "react";
@@ -15,6 +15,8 @@ import { SettingsPage, initials, type SettingsTab } from "./components/SettingsP
 import { CloudTask, SessionBrowser, SessionNav, useDropTarget, type DragLoad } from "./components/SessionSidebar";
 import { ShellPane, type ShellState } from "./components/ShellPane";
 import { FilesPane } from "./components/FilesPane";
+import { RenameInput } from "./components/RenameInput";
+import { cleanName, settleNames, withName, type Names } from "./names";
 import { BrowserPane } from "./components/BrowserPane";
 
 /** The side tools beside the chat (like Claude's desktop app): one shows at a time. */
@@ -93,6 +95,7 @@ function RailSection({ title, id, folded, setFolded, summary, children }: {
 
 const keyOf = (p: { agent: AgentId; id: string }) => `${p.agent}:${p.id}`;
 const nativeKey = (s: Session) => { const id = s.nativeId ?? s.info.nativeId; return id && !s.info.cloud ? keyOf({ agent: s.info.agent, id }) : null; };
+const HomeIcon = () => <svg className="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 9.5V20h4.5v-5.5h3V20H18V9.5" /></svg>;
 const LIVE_STATUS: Record<string, string> = {
   busy: "It's working on something right now.",
   idle: "It's idle, waiting for its next message.",
@@ -210,7 +213,12 @@ export function App() {
   const [cwd, setCwd] = useState("");
   const [home, setHome] = useState("");
   const [startError, setStartError] = useState("");
-  const [past, setPast] = useState<PastSession[]>([]);
+  const [savedPast, setPast] = useState<PastSession[]>([]);
+  // Names you gave sessions win over the automatic ones everywhere.
+  const [names, setNames] = usePersisted<Names>("zoo.names", {});
+  const past = useMemo(() => savedPast.map((p) => { const own = names[keyOf(p)]; return own ? { ...p, title: own } : p; }), [savedPast, names]);
+  const [renamingTop, setRenamingTop] = useState(false);
+  useEffect(() => setRenamingTop(false), [activeId]);
   const [pastLoading, setPastLoading] = useState(true);
   const [usage, setUsage] = useState<Partial<Record<AgentId, UsageLimits>>>({});
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
@@ -280,6 +288,7 @@ export function App() {
   // history right away), so events for an unknown session wait until it appears.
   const early = useRef(new Map<string, AgentEvent[]>());
   useEffect(() => window.agents.onEvent((id, e) => {
+    if (e.kind === "view" && e.view === "gui") clearTerminalBuffer(id);
     if (id.startsWith("util-") && e.kind === "exited") {
       setShells((prev) => {
         const sid = Object.keys(prev).find((k) => prev[k]!.list.some((x) => x.id === id));
@@ -353,12 +362,11 @@ export function App() {
     const message = err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(err);
     setSessions((prev) => (prev[id] ? { ...prev, [id]: apply(prev[id]!, { kind: "error", message }) } : prev));
   };
-  const switchView = async (id: string, view: "gui" | "terminal", typeOnOpen?: string) => {
-    if (view === "gui") clearTerminalBuffer(id);
+  const switchView = async (id: string, view: "gui" | "terminal", typeOnOpen?: string, now?: boolean) => {
     try {
       // An app window left open across an update can run a newer page against an older bridge.
       if (typeof window.agents.setView !== "function") throw new Error("Agent Zoo was updated while it was open. Quit it and start it again to finish updating.");
-      await window.agents.setView(id, view, undefined, undefined, typeOnOpen);
+      await window.agents.setView(id, view, undefined, undefined, typeOnOpen, now);
     } catch (err) { showError(id, err); }
   };
   const runCommand = (id: string, cmd: SessionCommand) => { window.agents.command(id, cmd).catch((err) => showError(id, err)); };
@@ -372,6 +380,15 @@ export function App() {
 
   const allList = Object.values(sessions);
   const list = allList.filter((s) => !s.info.sideChat);
+  const nameOf = (s: Session) => names[nativeKey(s) ?? s.info.id] ?? names[s.info.id];
+  const renameOpen = (s: Session, name: string) => {
+    setNames(withName(names, nativeKey(s) ?? s.info.id, name));
+    window.agents.zoo.call("zoo:title", { sessionId: s.info.id, title: cleanName(name) || s.title || s.info.title }).catch(() => {});
+  };
+  useEffect(() => {
+    const next = settleNames(names, list.map((s) => ({ id: s.info.id, key: nativeKey(s) })));
+    if (next !== names) setNames(next);
+  }, [sessions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Alerts: an agent finished, stopped with an error, or is waiting on you. "When I'm away" means the
   // window isn't focused, or you're looking at a different session.
@@ -550,7 +567,7 @@ export function App() {
 
   const paneVisible = paneOpen && Boolean(active) && !showSettings;
   const railOpen = layout.right && (!paneVisible || railWithPane);
-  const sessionLabel = (s: Session) => s.title ?? `${AGENT_NAMES[s.info.agent]} session`;
+  const sessionLabel = (s: Session) => nameOf(s) ?? s.title ?? `${AGENT_NAMES[s.info.agent]} session`;
 
   // The command palette (Ctrl+K, or Ctrl+Shift+P).
   const [palette, setPalette] = useState(false);
@@ -567,7 +584,7 @@ export function App() {
     for (const x of list) items.push({ id: `s:${x.info.id}`, group: "Open sessions", label: sessionLabel(x), hint: `${AGENT_NAMES[x.info.agent]} · ${folderOf(x.info.cwd)}`, run: () => selectSession(x.info.id) });
     for (const p of dormant) items.push({ id: `k:${keyOf(p)}`, group: "Open sessions", label: p.title, hint: `${AGENT_NAMES[p.agent]} · ${folderOf(p.cwd)} · asleep`, run: () => resumePast(p) });
     const act = (id: string, label: string, run: () => void, hint?: string, keywords?: string) => items.push({ id: `a:${id}`, group: "Actions", label, run, hint, keywords });
-    act("new", "New session", () => { setActiveId(null); setShowSettings(false); }, undefined, "home start");
+    act("new", "Home", () => { setActiveId(null); setShowSettings(false); }, undefined, "new session start");
     act("folder", "Open a folder…", async () => { const f = await window.agents.pickFolder(); if (f) start(leadAgent, { cwd: f }); }, `with ${AGENT_NAMES[leadAgent]}`, "project new");
     act("browse", browsing ? "Hide all sessions" : "Show all sessions", () => setBrowsing(!browsing), undefined, "history past saved drawer");
     if (active) {
@@ -615,12 +632,13 @@ export function App() {
         <aside className="sidebar">
           <div className="sidebar-head">
             <div className="brand"><img src={logoUrl} alt="" width={32} height={32} />Agent Zoo</div>
-            <button className="icon-btn" onClick={() => setPalette(true)} aria-label="Search (Ctrl+K)" title="Search sessions, folders and actions (Ctrl+K)">⌕</button>
+            <button className="icon-btn search-btn" onClick={() => setPalette(true)} aria-label="Search (Ctrl+K)" title="Search sessions, folders and actions (Ctrl+K)"><svg className="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg></button>
             <button className="icon-btn" onClick={() => setLayout({ left: false })} aria-label="Hide the sessions panel" title="Hide the sessions panel">«</button>
           </div>
-          <button className="new-session" onClick={() => { setActiveId(null); setShowSettings(false); }}>+ New session</button>
+          <button className={`new-session ${!active && !showSettings ? "on" : ""}`} title="Home: start a session or open a folder" onClick={() => { setActiveId(null); setShowSettings(false); }}><HomeIcon />Home</button>
           <NeedsYou />
           <SessionNav sessions={list} dormant={dormant} past={past} hidden={hidden} pinned={pinned} folded={navFolded} setFolded={setNavFolded} activeId={activeId} label={sessionLabel} browsing={browsing}
+            named={nameOf} onRenameOpen={renameOpen} onRenameSaved={(p, name) => setNames(withName(names, keyOf(p), name))}
             onResume={resumePast} onUnpin={(path) => setPinned(pinned.filter((p) => p !== path))} onDrop={onDropLoad}
             savedCount={past.filter((p) => !list.some((s) => s.info.agent === p.agent && (s.nativeId ?? s.info.nativeId) === p.id)).length}
             onSelect={selectSession} onClose={removeOpen} onRemove={(p) => forget(keyOf(p))} onBrowse={() => setBrowsing(!browsing)} />
@@ -634,7 +652,7 @@ export function App() {
       ) : (
         <aside className={`sidebar-slim drop-zone ${slimDrop.over ? "drop-over" : ""}`} {...slimDrop.props}>
           <button className="icon-btn" onClick={() => setLayout({ left: true })} aria-label="Show the sessions panel" title="Show the sessions panel">»</button>
-          <button className="icon-btn" onClick={() => { setActiveId(null); setShowSettings(false); }} aria-label="New session" title="New session">+</button>
+          <button className="icon-btn" onClick={() => { setActiveId(null); setShowSettings(false); }} aria-label="Home" title="Home: start a session or open a folder"><HomeIcon /></button>
           <button className="icon-btn" onClick={() => setBrowsing(!browsing)} aria-label="All sessions" title="All sessions">☰</button>
           {list.map((s) => (
             <button key={s.info.id} className={`slim-session ${s.info.id === activeId ? "active" : ""}`} onClick={() => selectSession(s.info.id)} title={`${sessionLabel(s)} · ${s.info.cwd}`}>
@@ -674,12 +692,14 @@ export function App() {
         ) : <>
         {active && (
           <header className="topbar">
-            <div className="title"><strong>{active.info.title}</strong><span className="muted">{active.info.cwd}</span></div>
+            <div className="title">{renamingTop
+              ? <RenameInput value={nameOf(active) ?? ""} onDone={(name) => { setRenamingTop(false); if (name !== null) renameOpen(active, name); }} />
+              : <strong onDoubleClick={() => setRenamingTop(true)} title="Double-click to rename">{nameOf(active) ?? active.info.title}</strong>}<span className="muted">{active.info.cwd}</span></div>
             <div className="chips">
               <div className="view-toggle" role="tablist" aria-label="View">
                 {(["gui", "terminal"] as const).map((v) => (
-                  <button key={v} role="tab" aria-selected={active.view === v} disabled={(active.view !== v && active.running) || (v === "gui" && Boolean(active.info.cloud))}
-                    title={active.running && active.view !== v ? "Wait for the agent to finish, or stop it, before switching" : v === "terminal" ? "Open this conversation in the agent's own terminal interface" : "Back to the chat view"}
+                  <button key={v} role="tab" aria-selected={active.view === v} data-next={active.pendingView === v || undefined} disabled={v === "gui" && Boolean(active.info.cloud)}
+                    title={v === "terminal" ? "Open this conversation in the agent's own terminal interface" : "Back to the chat view"}
                     onClick={() => switchView(active.info.id, v)}>{v === "gui" ? "Chat" : "Terminal"}</button>
                 ))}
               </div>
@@ -700,6 +720,15 @@ export function App() {
             </div>
           </header>
         )}
+        {active?.pendingView && (
+          <div className="bring-list" role="status"><div className="bring-banner">
+            <span className="bring-spin" aria-hidden="true" />
+            <span className="bring-text"><strong>{AGENT_NAMES[active.info.agent]} is still working.</strong> {active.pendingView === "terminal" ? "Terminal" : "Chat"} opens as soon as it's done.</span>
+            <button className="btn-small" onClick={() => switchView(active.info.id, active.pendingView!, undefined, true)} title="Stops what it's doing right now">Switch now (stops it)</button>
+            <button className="btn-small" onClick={() => switchView(active.info.id, active.view)}>Cancel</button>
+          </div></div>
+        )}
+        {active?.view === "terminal" && <div className="zoo-above in-terminal"><HelperRequests /><MailReview /></div>}
         {active?.view === "terminal" && voiceHint === active.info.id && voice && (
           <div className="voice-hint" role="status">
             <span className="voice-dot" aria-hidden="true" />

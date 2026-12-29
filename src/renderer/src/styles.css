@@ -755,11 +755,54 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 /* ---------- Settings: Coffee ---------- */
 .coffee-body { display: flex; gap: 18px; align-items: center; }
 .coffee-body p { margin: 0 0 8px; }
-.coffee-cup { width: 64px; height: 64px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.coffee-cup .cup { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
-.coffee-cup .steam { stroke: var(--muted); stroke-dasharray: 3 4; animation: steam 2.4s linear infinite; }
-@keyframes steam { to { stroke-dashoffset: -14; } }
-.reduce-motion .coffee-cup .steam, .reduce-motion .bring-spin { animation: none; }
+.coffee-body > div { flex: 1; min-width: 0; }
+.coffee-scene { width: 210px; flex: none; align-self: center; fill: none; stroke: var(--text); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.coffee-scene .cs-fill, .coffee-scene .cs-stream { fill: #8a5a3c; stroke: none; }
+.coffee-scene .cs-steam { stroke: var(--muted); }
+.coffee-scene .cs-pot-body { fill: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+.coffee-scene .cs-heart { fill: var(--accent); stroke: none; }
+.coffee-scene .cs-pot { transform-box: view-box; transform-origin: 128px 38px; animation: cs-pour 7s ease-in-out infinite; }
+.coffee-scene .cs-stream { transform-box: fill-box; transform-origin: top; animation: cs-stream 7s linear infinite; }
+.coffee-scene .cs-fill { animation: cs-fill 7s ease-in-out infinite; }
+.coffee-scene .cs-wave { animation: cs-wave 1.6s linear infinite; }
+.coffee-scene .cs-steam path { stroke-dasharray: 22; animation: cs-steam 7s ease-in-out infinite; }
+.coffee-scene .cs-steam path:nth-child(2) { animation-delay: .25s; }
+.coffee-scene .cs-steam path:nth-child(3) { animation-delay: .5s; }
+.coffee-scene .cs-heart { transform-box: fill-box; transform-origin: center; animation: cs-heart 7s ease-out infinite; }
+.coffee.cheer .cs-heart { animation: cs-beat .6s ease-in-out infinite alternate; }
+.coffee-queue { display: flex; gap: 6px; margin: 4px 0 12px; }
+@keyframes cs-pour { 0%, 100% { transform: rotate(0) translate(8px, -4px); } 10%, 46% { transform: rotate(-24deg); } 58% { transform: rotate(0) translate(8px, -4px); } }
+@keyframes cs-stream { 0%, 11% { transform: scaleY(0); opacity: 1; } 16%, 44% { transform: scaleY(1); opacity: 1; } 48%, 100% { transform: scaleY(1); opacity: 0; } }
+@keyframes cs-fill { 0%, 14% { transform: translateY(48px); } 48%, 88% { transform: translateY(0); } 100% { transform: translateY(48px); } }
+@keyframes cs-wave { to { transform: translateX(-40px); } }
+@keyframes cs-steam { 0%, 46% { stroke-dashoffset: 22; opacity: 0; } 60%, 78% { stroke-dashoffset: 0; opacity: 1; } 92%, 100% { stroke-dashoffset: -22; opacity: 0; } }
+@keyframes cs-heart { 0%, 54% { transform: translateY(16px) scale(0); opacity: 0; } 64% { transform: translateY(0) scale(1.15); opacity: 1; } 70%, 82% { transform: scale(1); opacity: 1; } 95%, 100% { transform: translateY(-14px) scale(.9); opacity: 0; } }
+@keyframes cs-beat { from { transform: scale(1); } to { transform: scale(1.25); } }
+/* Without motion: a full, steaming cup and the pot put down. */
+@media (prefers-reduced-motion: reduce) { .coffee-scene *, .coffee.cheer .cs-heart { animation: none !important; } .coffee-scene .cs-stream { opacity: 0; } }
+.reduce-motion .coffee-scene .cs-stream { opacity: 0; }
+.reduce-motion .bring-spin { animation: none; }
+@media (max-width: 760px) { .coffee-body { flex-direction: column; } }
+
+/* ---------- Settings: Remove Agent Zoo ---------- */
+.remove-list { padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--bad) 40%, var(--line)); border-radius: var(--r-md); margin: 8px 0; }
+.remove-list ul { margin: 6px 0; padding-left: 18px; }
+.remove-list code { overflow-wrap: anywhere; }
+.remove-error { color: var(--bad); }
+
+/* ---------- Icons and renaming ---------- */
+.ui-icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.search-btn { width: 32px; height: 32px; }
+.search-btn .ui-icon { width: 21px; height: 21px; }
+.new-session { display: flex; align-items: center; gap: 8px; }
+.new-session.on { border-color: var(--accent); }
+.rename .ui-icon { width: 13px; height: 13px; vertical-align: -1px; }
+.session-row .rename { padding-right: 0; }
+.rename-input { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; color: var(--text); background: var(--canvas); border: 1px solid var(--accent); border-radius: var(--r-sm); padding: 5px 8px; }
+.session-row.renaming { padding: 3px 4px; }
+.title .rename-input { width: 260px; max-width: 100%; }
+.zoo-above.in-terminal { margin-top: 10px; flex: none; }
+.view-toggle button[data-next] { color: var(--accent); }
 
 /* ---------- Voice ---------- */
 .composer-box .mic { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); align-self: flex-end; }

@@ -58,6 +58,20 @@ it("validates requests, waits for the user, changes agent, then delivers one rep
   expect(z.core.queued(id)[0]?.text).toContain("a.ts");
 });
 
+it("lets the user choose model and effort from what the agent offers, and nothing else", async () => {
+  const { z, id } = setup();
+  z.core.models = async (a) => a === "codex" ? [{ id: "astra", label: "Astra", efforts: ["low", "high"] }, { id: "sol", label: "Sol", efforts: ["low"] }] : [];
+  const wrong = await z.tool(id, "zoo_start_helper", { agent: "codex", task: "test", model: "best" });
+  expect(wrong.isError).toBe(true);
+  expect(wrong.content[0]!.text).toContain("astra, sol");
+  await z.tool(id, "zoo_start_helper", { agent: "codex", task: "test", model: "astra-high" });
+  const r = (await state(z)).requests[0]!;
+  expect(r).toMatchObject({ model: "astra", effort: "high" });
+  await expect(z.core.onCall("helpers:decide", { id: r.id, allow: true, model: "sol", effort: "high" })).rejects.toThrow(/low/);
+  await z.core.onCall("helpers:decide", { id: r.id, allow: true, model: "sol", effort: "" });
+  expect(z.opened[1]).toMatchObject({ agent: "codex", model: "sol", effort: undefined });
+});
+
 it("keeps requests after a restart and sends a decline to the original caller", async () => {
   const { z, id } = setup();
   await z.tool(id, "zoo_start_helper", { agent: "gemini", task: "test" });

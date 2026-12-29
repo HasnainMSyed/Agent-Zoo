@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AgentId } from "@shared/events";
 import { WAITING_FOR_SPOT, agents, helperMode, rank, usageWarning, type Helper, type HelperState, type Request } from "@shared/helpers";
+import { matchModel } from "@shared/models";
 import { envelope, parseEnvelope, type Person } from "@shared/together";
 import type { ZooCore } from "./core";
 import { addLimits } from "./limits";
@@ -181,7 +182,7 @@ export function addHelpers(core: ZooCore) {
   }
 
   core.handle("helpers:state", () => store.value);
-  core.handle("helpers:decide", ({ id, allow, agent, model, reason }) => {
+  core.handle("helpers:decide", async ({ id, allow, agent, model, effort, reason }) => {
     const r = requests.find(x => x.id === id && x.phase === "approval");
     if (!r) throw new Error("That request was already answered.");
     if (!allow) {
@@ -192,9 +193,11 @@ export function addHelpers(core: ZooCore) {
     }
     const choice = agentId(agent ?? r.agent);
     if (!helperMode(choice, r.ceiling)) throw new Error("Choose an agent that can work read only.");
-    const selected = option(model === undefined && choice === r.agent ? r.model : model);
-    if (choice !== r.agent) r.effort = undefined;
-    Object.assign(r, { agent: choice, model: selected, phase: "queued" });
+    // What the card doesn't mention stays as asked for; another agent starts from its own defaults.
+    const same = choice === r.agent;
+    const selected = matchModel(choice, await core.models(choice), option(model ?? (same ? r.model : undefined)), option(effort ?? (same ? r.effort : undefined)));
+    if (!requests.includes(r) || r.phase !== "approval") throw new Error("That request was already answered.");
+    Object.assign(r, { agent: choice, ...selected, phase: "queued" });
     changed();
     drain();
   });
@@ -326,9 +329,11 @@ export function addHelpers(core: ZooCore) {
   core.tool({
     name: "zoo_start_helper", description: "Ask the user to approve one helper. The report arrives in this chat; if the user declines, you are told. A separate copy starts from the last commit.",
     input: schema({ agent: { ...string, enum: agents }, task: string, model: string, effort: string, separate: { type: "boolean" } }, "agent", "task"),
-    run(a, { caller }) {
+    async run(a, { caller }) {
       if (a.separate !== undefined && typeof a.separate !== "boolean") throw new Error("Separate must be true or false.");
-      const r = request(caller, agentId(a.agent), text(a.task), false, a.separate, option(a.model), option(a.effort));
+      const agent = agentId(a.agent), task = text(a.task), wanted = [option(a.model), option(a.effort)] as const;
+      const { model, effort } = matchModel(agent, await core.models(agent), ...wanted);
+      const r = request(caller, agent, task, false, a.separate, model, effort);
       return `Waiting for the user. Request ${r.id}. Do not ask again or wait for it: the report arrives here as a new message, and you are told if the user declines. zoo_helpers shows how it stands.`;
     },
   });

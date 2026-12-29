@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import type { ModelOption } from "@shared/commands";
+import { effortsFor } from "@shared/models";
 import { agents, helperMode, usageWarning, type Request, type HelperState } from "@shared/helpers";
 import { AGENT_LABEL, errorText, usePeople, useZoo } from "./ui";
 import "./helpers.css";
@@ -13,23 +15,39 @@ export function useHelpers() {
 }
 
 function Approval({ r }: { r: Request }) {
-  const { sessions, usage } = useZoo();
-  const [agent, choose] = useState(r.agent), [model, setModel] = useState(r.model ?? "");
+  const { usage } = useZoo();
+  const [agent, choose] = useState(r.agent), [model, setModel] = useState(r.model ?? ""), [effort, setEffort] = useState(r.effort ?? "");
+  const [models, setModels] = useState<ModelOption[] | null>(null);
   const [reason, setReason] = useState(""), [error, setError] = useState("");
   const mode = helperMode(agent, r.ceiling);
   const warning = usageWarning(usage, agent) ?? (agent === r.agent && r.warning);
-  const models = Object.values(sessions).find(s => s.info.agent === agent && s.models.length)?.models ?? [];
-  const decide = (allow: boolean) => window.agents.zoo.call("helpers:decide", { id: r.id, agent, model: model.trim(), allow, reason: reason.trim() }).catch(e => setError(errorText(e)));
+  useEffect(() => {
+    let current = true;
+    setModels(null);
+    window.agents.zoo.call("zoo:models", { agent }).then(l => { if (current) setModels(l); }, () => { if (current) setModels([]); });
+    return () => { current = false; };
+  }, [agent]);
+  const efforts = effortsFor(models ?? [], model || undefined);
+  const known = !model || !models || models.some(m => m.id === model);
+  const pickModel = (id: string) => { setModel(id); if (!effortsFor(models ?? [], id || undefined).includes(effort)) setEffort(""); };
+  const decide = (allow: boolean) => window.agents.zoo.call("helpers:decide", { id: r.id, agent, model, effort, allow, reason: reason.trim() }).catch(e => setError(errorText(e)));
   return <section className="helper-request">
     <strong>@{r.from} wants a helper</strong>
     <div className="helper-task" dir="auto">{r.task}</div>
     <div className="helper-actions">
-      <select aria-label="Helper agent" value={agent} onChange={e => { choose(agents.find(a => a === e.target.value)!); setModel(""); }}>
+      <select aria-label="Helper agent" value={agent} onChange={e => { choose(agents.find(a => a === e.target.value)!); setModel(""); setEffort(""); }}>
         {agents.map(a => <option key={a} value={a}>{AGENT_LABEL[a]}</option>)}
       </select>
-      <input aria-label="Helper model" placeholder="Default model" value={model} list={r.id} onChange={e => setModel(e.target.value)} />
-      <datalist id={r.id}>{models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</datalist>
-      {r.agent === agent && r.effort && <span>{r.effort} effort</span>}
+      <select aria-label="Helper model" value={model} disabled={!models} onChange={e => pickModel(e.target.value)}>
+        <option value="">{models ? "Default model" : "Loading models…"}</option>
+        {(!known || !models && model) && <option value={model}>{model}</option>}
+        {models?.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+      </select>
+      <select aria-label="Helper effort" value={effort} disabled={!efforts.length && !effort} onChange={e => setEffort(e.target.value)}>
+        <option value="">{efforts.length || effort ? "Default effort" : "No effort levels"}</option>
+        {effort && !efforts.includes(effort) && <option value={effort}>{effort}</option>}
+        {efforts.map(e => <option key={e} value={e}>{e} effort</option>)}
+      </select>
     </div>
     <div className="muted">{!mode ? "Grok can't work read only here. Choose another agent." :
       agent === "codex" && mode === "read-only" ? "Can read files. Asks before edits and commands." :

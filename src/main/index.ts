@@ -17,6 +17,7 @@ import { userInfo } from "node:os";
 import { endPtys, ptysRunning } from "./terminal";
 import { loadShellPath } from "./env";
 import { takeOverClaude } from "./live-sessions";
+import { removalInfo, removeApp } from "./removal";
 import { installUpdate, startUpdates, updateState, checkForUpdates } from "./updater";
 import { fileStat, listDir, readFileFor, writeFileFor } from "./files";
 import { localServers } from "./local-servers";
@@ -212,13 +213,15 @@ ipcMain.handle("sessions:past", (_e, fresh?: boolean) => pastSessions((patches) 
 ipcMain.handle("session:command", (_e, id: string, cmd: SessionCommand) => { manager.command(id, cmd); zoo.onUser(id, cmd); });
 ipcMain.handle("session:query", (_e, id: string, subtype: string, payload?: Record<string, unknown>) => manager.query(id, subtype, payload));
 ipcMain.handle("session:close", (_e, id: string) => manager.close(id));
-ipcMain.handle("session:view", (_e, id: string, view: "gui" | "terminal", cols?: number, rows?: number, typeOnOpen?: string) => manager.setView(id, view, cols, rows, typeOnOpen));
+ipcMain.handle("session:view", (_e, id: string, view: "gui" | "terminal", cols?: number, rows?: number, typeOnOpen?: string, now?: boolean) => manager.switchView(id, view, cols, rows, typeOnOpen, now));
 ipcMain.on("term:input", (_e, id: string, data: string) => manager.termInput(id, data));
 ipcMain.on("term:resize", (_e, id: string, cols: number, rows: number) => manager.termResize(id, cols, rows));
 ipcMain.handle("dialog:pickFolder", async () => {
   const r = await dialog.showOpenDialog(win!, { properties: ["openDirectory"], title: "Choose a project folder" });
   return r.canceled ? null : r.filePaths[0] ?? null;
 });
+ipcMain.handle("app:removal", () => removalInfo());
+ipcMain.handle("app:remove", () => removeApp());
 ipcMain.handle("app:info", () => ({
   home: app.getPath("home"),
   user: (() => { try { return userInfo().username; } catch { return ""; } })(),
