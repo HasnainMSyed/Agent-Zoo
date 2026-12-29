@@ -6,7 +6,7 @@ export function makeMascotPrompt(description: string, folder: string): string {
 
 What I'd like: ${description.trim()}
 
-Write exactly two files in this folder (${folder}), and nothing else:
+Everything you need is in this message, so there's no need to look for the app's own files. Write exactly two files in this folder (${folder}), and nothing else:
 
 1. mascot.svg
    - viewBox="0 0 120 120", no width/height attributes. The figure should stand on the bottom edge, roughly 70-90 units tall, centred.
