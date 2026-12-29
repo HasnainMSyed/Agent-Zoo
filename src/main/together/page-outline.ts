@@ -40,7 +40,7 @@ export function outline(nodes: AxNode[], dom: Map<number, DomNode>): { text: str
     const bits = [`[${refs.length}] ${role}`, name && JSON.stringify(cut(name, 160))];
     const value = str(n.value);
     // What the user typed into a private field is not for the agent.
-    if (secret) bits.push(value ? "(filled in; only the user may change it)" : "(only the user may fill this in)");
+    if (secret) bits.push(value ? "(filled in; only the user may change it)" : "(only the user may fill this in: use zoo_browser_type on it with empty text, and they are asked to)");
     else if (field && value) bits.push(`= ${JSON.stringify(cut(value, 200))}`);
     if (el?.tag === "select") { const o = children(n).flatMap(function deep(c): string[] { return str(c.role) === "option" ? [str(c.name)] : children(c).flatMap(deep); }); if (o.length) bits.push(`options: ${o.slice(0, 30).map((x) => JSON.stringify(cut(x, 60))).join(", ")}${o.length > 30 ? ", …" : ""}`); }
     for (const k of ["checked", "pressed", "selected", "expanded"]) { const v = prop(k); if (v !== undefined && v !== "" && (String(v) !== "false" || k === "checked" || k === "expanded")) bits.push(`(${String(v) === "false" ? "not " : ""}${k})`); }

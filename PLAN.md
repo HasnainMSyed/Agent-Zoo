@@ -137,9 +137,17 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 5. **Control** ✅: helpers can't outrank their parent, Stop stops everyone, loop guard, "Needs you" list, check plan limits first.
 6. **Beyond** ✅: terminal agents can join, scheduled work, workflows, phone and other computers.
 
-### 0.6.0 (in progress)
-Mail (built by Claude): crews instead of everyone in the folder (the user's idea: "agents within the same group can talk to each other"); one count of letters per crew, 30 by default, with a letter to everyone counted once and a "Keep going" card; letters that pile up arrive in one turn; agents see plan limits and work waits for a reset that's within 5 hours; "Send now" and urgent letters let the current edit or command finish.
-Still to come: voice typing, agents using the built-in browser.
+### 0.6.0
+
+- [x] Mail in crews: an agent and its helpers have their own group chat; one count of letters per crew (30 by default) with a "Keep going" card; letters that pile up arrive in one turn
+- [x] Agents see plan limits, and their work waits for a reset that's within 5 hours
+- [x] "Send now" and urgent letters let the current edit or command finish; urgent letters don't wait for review
+- [x] Voice typing for every agent, on this computer (Whisper Base, downloaded once, detects the language)
+- [x] Agents use the built-in browser while the user watches: a question for each site, take over, Stop, private fields left to the user
+- [x] Sidebar by project, with crews as coloured blocks
+- [x] Work Claude and Grok carry on with by themselves can be stopped, and Stop says "Stopped"
+
+Known limits: agents can't use embedded pages (iframes) in the browser, and some "Sign in with…" pop-ups don't work there.
 
 ### 0.5.3
 
@@ -167,8 +175,6 @@ Still to come: voice typing, agents using the built-in browser.
 
 ### 0.5.0 (2026-12-29)
 Team section with a real review of a helper's work, Chat and Terminal without stopping the agent, renaming, a chat scrollbar with jump buttons, first-start check of the agents, Remove Agent Zoo, mascots drawn by any agent, profile pictures, and feedback, reports, stars and coffee without leaving the app (`InAppPage.tsx`; posting goes through GitHub's `gh` when it's signed in).
-
-Next (0.6.0): voice typing in Chat for every agent, on this computer, and agents using the built-in browser (asking before each new site).
 
 Rules: an agent may ask for a helper whenever it likes, but the user approves each one. Agents write only within their crew (since 0.6.0; before that, within the project folder). The user can write to anyone. Mail is delivered by itself and readable in the Mailroom; a setting shows each letter to the user first instead. Not planned: compare mode.
 

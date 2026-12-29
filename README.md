@@ -19,8 +19,10 @@ Agent Zoo drives the agent CLIs you already have installed, through their own ma
 - **A skin for each agent:** warm coral for Claude, mint on graphite for Codex, neon violet on black for Grok, starlight blue for Gemini. Light and dark follow your system.
 - **Mascots** that sit on the input box and react to the session: idle, thinking, working, waiting for approval, done, or error. Describe a new one and any of the four agents will draw it. Any mascot can work for any agent, in a shade of that agent's colour.
 - **Write as a document:** a long prompt gets a full Markdown editor that formats as you type and never sends by accident.
+- **Agents in the browser:** an agent can open and use web pages in the Browser pane while you watch its pointer. It asks before each new site, starts without any of your logins, and leaves passwords and payment details to you. Take over or stop it at any time.
 - **Files panel:** open and edit files, make new ones, and add files and folders by dropping them in.
 - **Git history as a tree,** for the project and for each helper's work.
+- **One project at a time** in the sidebar, with an agent and its helpers in one coloured block.
 - **Chat or Terminal** for the same session, whenever you like: switching doesn't stop the agent.
 - **Your own profile picture:** your initials, a mascot with the face you like, or a picture.
 
@@ -45,10 +47,10 @@ The details are in [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md).
 - **Needs you:** one list of everything that waits for your answer.
 - **Terminal agents and your phone** (both off until you switch them on in Settings → Together): an agent in an ordinary terminal can join in, and a phone on the same network can watch and answer. The phone connection isn't encrypted, so use it only on a network you trust.
 
-### Codex voice
+### Voice typing
 
-- **Dictate prompt** records up to a minute and adds the transcript to your editable draft. Launch Agent Zoo with `OPENAI_API_KEY` set to use OpenAI's audio transcription API. Dictation uses API billing.
-- **Talk to Codex live** opens the same conversation in the Terminal tab. On a CLI build and account that support voice, enter `/voice` to start and `/voice stop` when you're done. A new thread is saved as “Voice conversation” so Codex can reopen it even before the first prompt.
+- **Click the microphone** in the message box and talk: your words are written into your draft, for any agent, in the language you speak. The first time, Agent Zoo asks before it downloads a speech model (76 MB, [Whisper Base](https://huggingface.co/onnx-community/whisper-base)). It runs on your computer: the sound is never saved or sent anywhere. Read the text before you send it; the small model mishears a word now and then. Remove it in Settings → Technical.
+- **Talk to Claude** and **Talk to Codex live** open that agent's own voice mode in the Terminal view.
 
 ## Status
 

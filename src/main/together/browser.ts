@@ -374,7 +374,7 @@ export function addBrowser(core: ZooCore, host: PageHost, times = { wait: WAIT_M
       await page.click(n);
       return `Clicked [${n}]. ${await after(s, page, before, t.href)}`;
     });
-  tool("type", "Fills in a field on the open page, replacing what's in it, or chooses an option of a list. You can't fill in passwords, codes or payment details: the user is asked to do that part.",
+  tool("type", "Fills in a field on the open page, replacing what's in it, or chooses an option of a list. Passwords, codes and payment details are for the user: use this on such a field with empty text, and they get the page to fill it in, then you go on.",
     { n: { type: "integer", description: "The field's number from zoo_browser_read" }, text: { type: "string" }, enter: { type: "boolean", description: "Press Enter afterwards, for example to search" } }, ["n", "text"],
     async (s, args) => {
       const n = number(args.n), text = args.text;

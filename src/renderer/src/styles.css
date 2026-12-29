@@ -1057,6 +1057,11 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .project-pick .ui-icon { flex: none; color: var(--muted); }
 .project-pick select { flex: 1; min-width: 0; padding: 8px 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 13px; font-weight: 500; text-overflow: ellipsis; }
 .project-pick option { background: var(--canvas); color: var(--text); }
+/* The row's buttons lie over its end and only take room once they show, so names aren't cut short for nothing. */
+.session-list .session-row { position: relative; }
+.session-list .session-row > :is(.rename, .close) { position: absolute; top: 50%; translate: 0 -50%; right: 2px; }
+.session-list .session-row > .rename { right: 28px; }
+.session-list .session-row:is(:hover, :focus-within) > button:first-child { padding-right: 58px; }
 .crew-block { margin: 4px 0 6px; padding: 2px 2px 4px; border-radius: var(--r-md); background: color-mix(in srgb, var(--crew) 13%, transparent); }
 .crew-block .session-row { margin-left: 4px; }
 .crew-block .session-row:hover, .crew-block .session-row.active { background: color-mix(in srgb, var(--crew) 24%, transparent); }
