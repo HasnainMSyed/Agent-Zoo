@@ -977,3 +977,24 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .modal.report { width: min(520px, calc(100vw - 40px)); } .report textarea { resize: vertical; font: inherit; }
 .modal.in-app-page { width: min(980px, calc(100vw - 60px)); height: calc(100vh - 60px); max-height: none; } .in-app-page webview { flex: 1; min-height: 0; border-radius: var(--r-md); overflow: hidden; background: #fff; } .in-app-page .modal-head p { margin: 2px 0 0; }
 .make-form { flex-wrap: wrap; } .make-form .text-input { flex: 1 1 100%; }
+
+/* The prompt as a document, over the chat */
+/* The chat keeps its place (and scroll) behind it; helper requests stay in view underneath. */
+.main-col:has(> .prompt-editor) > .transcript { flex: 0 0 0; visibility: hidden; } .main-col:has(> .prompt-editor) > .composer-dock { order: 2; } .main-col:has(> .prompt-editor) .composer { display: none; }
+.prompt-editor { order: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--canvas); animation: panel-in .15s var(--ease); }
+.pe-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.pe-tools { display: flex; gap: 2px; } .pe-tools button { min-width: 28px; height: 26px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font: 600 13px var(--font-ui); } .pe-tools button:hover { background: var(--surface-2); color: var(--text); }
+.pe-page { flex: 1; min-height: 0; overflow: hidden; display: flex; }
+.pe-page .cm-editor { flex: 1; min-width: 0; height: 100%; color: var(--text); } .pe-page .cm-editor.cm-focused { outline: none; }
+.pe-page .cm-scroller { font-family: var(--font-ui); font-size: 15px; line-height: 1.65; }
+.pe-page .cm-content { max-width: 760px; margin: 0 auto; padding: 28px 24px 40vh; caret-color: var(--accent); } .pe-page .cm-cursor { border-left: 2px solid var(--accent); }
+.pe-page .cm-selectionBackground, .pe-page .cm-editor.cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 28%, transparent) !important; }
+.pe-page .cm-placeholder { color: var(--muted); } .pe-page .cm-panels { background: var(--surface); color: var(--text); border-color: var(--line); }
+.pe-page .tok-heading { color: inherit; } .pe-h { font-weight: 700; line-height: 1.35 !important; } .pe-page .pe-h { padding-top: .5em; }
+.pe-h1 { font-size: 1.75em; } .pe-h2 { font-size: 1.4em; } .pe-h3 { font-size: 1.18em; }
+.pe-strong { font-weight: 700; } .pe-em { font-style: italic; } .pe-strike { text-decoration: line-through; color: var(--muted); }
+.pe-code { font-family: var(--font-mono); font-size: .88em; padding: 1px 5px; border-radius: 4px; background: var(--surface-2); } .pe-link { color: var(--link); }
+.pe-page .pe-block, .pe-page .pe-table { font-family: var(--font-mono); font-size: 13px; background: var(--surface); padding-left: 14px; padding-right: 14px; }
+.pe-page .pe-quote { border-left: 3px solid var(--accent); padding-left: 14px; color: var(--muted); }
+.pe-bullet { color: var(--accent); font-weight: 700; } .pe-tick { width: 15px; height: 15px; margin: 0 2px 0 0; vertical-align: -2px; accent-color: var(--accent); }
+.pe-rule { display: inline-block; width: 100%; border-top: 1px solid var(--line); vertical-align: middle; }

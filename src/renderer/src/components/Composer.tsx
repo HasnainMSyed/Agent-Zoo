@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import { PromptEditor } from "./PromptEditor";
 import { useMentions } from "../together/useMentions";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ModelOption, SlashCommand } from "@shared/commands";
@@ -51,13 +53,15 @@ function ModelPicker({ models, model, effort, focus, onPick, onClose }: {
   );
 }
 
-export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, status, commands, models, model, effort, onCommand, onPickModel, panel, modeLabel, onMode, draft, onDraft, voice, onVoiceTerminal }: {
+export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, status, commands, models, model, effort, onCommand, onPickModel, panel, modeLabel, onMode, draft, onDraft, big, onBig, voice, onVoiceTerminal }: {
   running: boolean; disabled?: boolean; onSend: (text: string) => void; onQueue?: (text: string) => void; onStop: () => void; mascot: ReactNode; status: string;
   commands: SlashCommand[]; models: ModelOption[]; model?: string; effort?: string;
   onCommand: (cmd: SlashCommand, args: string) => void; onPickModel: (model?: string, effort?: string) => void;
   /** An open panel (Claude's /mcp, /status, /context, mode), drawn above the input box. */
   panel?: ReactNode; modeLabel?: string; onMode?: () => void;
   draft: string; onDraft: (text: string) => void;
+  /** Writing the prompt as a document, over the chat (the element it covers), instead of in the box. */
+  big?: HTMLElement | null; onBig: (on: boolean) => void;
   voice?: AgentVoice; onVoiceTerminal?: () => void;
 }) {
   const [text, setText] = useState(draft);
@@ -78,7 +82,7 @@ export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, s
   useLayoutEffect(() => {
     const el = ref.current;
     if (el) { el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 240) + "px"; }
-  }, [text]);
+  }, [text, big]); // hidden (and without a height) while the document is open
 
   const setValue = (v: string) => {
     setText(v); onDraft(v); setHighlight(0); setDismissed(false);
@@ -169,6 +173,8 @@ export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, s
       )}
       {!picker && panel}
       {picker && <ModelPicker models={models} model={model} effort={effort} focus={picker} onClose={() => setPicker(null)} onPick={(m, e) => { onPickModel(m, e); setPicker(null); }} />}
+      {big && createPortal(<PromptEditor text={text} onChange={setValue} onClose={() => { onBig(false); ref.current?.focus(); }}
+        status={status} canSend={Boolean(text.trim()) && !disabled && !dictation && (!running || Boolean(onQueue))} sendLabel={running ? "Queue" : "Send"} onSend={() => { submit(); onBig(false); }} />, big)}
       <div className="composer-box">
         <textarea id="prompt" ref={ref} rows={1} value={text} disabled={disabled}
           placeholder={running ? (onQueue ? "Type a follow-up to queue, or press Esc to stop" : "Working… press Esc to stop") : "Ask for a change, a fix, or an explanation. Type / for commands"}
@@ -222,6 +228,7 @@ export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, s
             {modeLabel}<span aria-hidden="true"> ▾</span>
           </button>
         )}
+        <button className="model-chip" onClick={() => onBig(true)} disabled={disabled} title="Write your prompt as a Markdown document. Enter never sends it.">Write as a document</button>
         <span className="composer-hint">{running && onQueue ? "Enter to queue · Shift+Enter for a new line · Esc to stop" : `Enter to send · Shift+Enter for a new line · / for commands${running ? " · Esc to stop" : ""}`}</span>
       </div>
     </div>

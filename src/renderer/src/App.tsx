@@ -190,6 +190,8 @@ export function App() {
   // The session whose Terminal view was opened to talk (shows how voice works there).
   const [voiceHint, setVoiceHint] = useState<string | null>(null);
   const drafts = useRef(new Map<string, string>());
+  const [writing, setWriting] = useState<string | null>(null); // the session whose prompt is open as a document
+  const [chatArea, setChatArea] = useState<HTMLElement | null>(null);
   const [draftSeq, setDraftSeq] = useState(0); // bumps when something other than typing changes the draft
   // A new version of the app: what's downloaded, whether it's put off till later, and whether it's waiting for agents.
   const [update, setUpdate] = useState<UpdateInfo>({ status: "idle" });
@@ -679,7 +681,7 @@ export function App() {
       )}
 
       <main className="main" ref={mainRef}>
-        <div className="main-col">
+        <div className="main-col" ref={setChatArea}>
         {startError && active && !showSettings && (
           <div className="bring-list"><div className="bring-error" role="alert"><span className="bring-text">{startError}</span>
             <button className="icon-btn" onClick={() => setStartError("")} aria-label="Dismiss">×</button></div></div>
@@ -781,7 +783,7 @@ export function App() {
               : active.info.agent === "codex" ? `Access: ${modeLabel(active.permissionMode ?? "auto", "codex")}`
               : active.info.agent === "gemini" ? `Approvals: ${modeLabel(active.permissionMode ?? "default", "gemini")}` : undefined}
             onMode={() => setPanel(panel?.kind === "mode" && panel.sessionId === active.info.id ? null : { sessionId: active.info.id, kind: "mode" })}
-            draft={drafts.current.get(active.info.id) ?? ""}
+            draft={drafts.current.get(active.info.id) ?? ""} big={writing === active.info.id ? chatArea : null} onBig={(on) => setWriting(on ? active.info.id : null)}
             onDraft={(text) => drafts.current.set(active.info.id, text)} voice={voice}
             onVoiceTerminal={async () => {
               const id = active.info.id;
