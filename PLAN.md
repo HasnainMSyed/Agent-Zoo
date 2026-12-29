@@ -139,6 +139,8 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 
 ### 0.5.2
 
+- [x] Restarting after an update no longer blocks admin rights (`app.relaunch()` sets "no new privileges"), which made every second `.deb` update fail
+- [x] Website at agentzoo.filamentplatform.com
 - [x] An update that can't be installed says why and can be tried again; one password request, not two; `update.log`
 
 ### 0.5.1

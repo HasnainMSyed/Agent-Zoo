@@ -5,7 +5,8 @@
 // macOS only lets apps signed with a paid certificate replace themselves, so there the page offers
 // the new version's download instead ("manual").
 
-import { appendFileSync, rmSync, statSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { appendFileSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { app, type BrowserWindow } from "electron";
 import electronUpdater from "electron-updater";
@@ -32,6 +33,10 @@ export function startUpdates(win: () => BrowserWindow | null) {
   autoUpdater.autoDownload = !manual;
   autoUpdater.autoInstallOnAppQuit = false; // only when you choose to update
   askOnce(autoUpdater);
+  if (process.platform === "linux") {
+    const adapter = (autoUpdater as unknown as { app?: { relaunch: () => void } }).app;
+    if (adapter) adapter.relaunch = () => reopenAfter(process.pid, [process.execPath, ...process.argv.slice(1)]);
+  }
   autoUpdater.logger = { info: log, warn: log, error: log };
   const send = (next: UpdateState) => { state = next; win()?.webContents.send("update:state", state); };
   autoUpdater.on("update-available", (i) => send(manual ? { status: "manual", version: i.version } : { status: "downloading", version: i.version, percent: 0 }));
@@ -81,6 +86,24 @@ export function askOnce(updater: object) {
   };
 }
 
+/** Linux: true when neither this copy nor anything it starts can get admin rights, not even with the password. */
+export function locked(status = () => readFileSync("/proc/self/status", "utf8")): boolean {
+  if (process.platform !== "linux") return false;
+  try { return /^NoNewPrivs:\s*1/m.test(status()); } catch { return false; }
+}
+
+/**
+ * Linux: starts the app again once this copy (`pid`) has ended. Electron's own app.relaunch() marks the new copy
+ * "no new privileges" for good, so its next update could never ask for the password, and sudo failed in its terminals.
+ */
+export function reopenAfter(pid: number, command: string[]) {
+  // Files and ports this copy has open would otherwise pass to the new one, which then can't use them itself.
+  const close = 'for f in /proc/self/fd/*; do f=${f##*/}; [ "$f" -gt 2 ] && eval "exec $f>&-"; done 2>/dev/null';
+  const wait = 'pid=$1; shift; n=0; while kill -0 "$pid" 2>/dev/null && [ $n -lt 300 ]; do sleep 0.2; n=$((n+1)); done; exec "$@"';
+  // bash, because plain sh can't close files numbered above 9. The .deb install needs bash as well.
+  spawn("/bin/bash", ["-c", `${close}; ${wait}`, "bash", String(pid), ...command], { detached: true, stdio: "ignore" }).unref();
+}
+
 /** Why an install didn't start, in plain words. */
 export function installProblem(message: string): string {
   // pkexec: 126 = the password window was closed, 127 = not allowed or no password window could be shown.
@@ -93,6 +116,8 @@ export function installProblem(message: string): string {
 export async function installUpdate(): Promise<void> {
   if (state.status !== "ready") throw new Error("No update is ready.");
   if (process.env.AGENTS_GUI_FAKE_UPDATE) return; // test runs stop here
+  // Only the .deb needs the password. Copies restarted by 0.5.1 or older can't ask for it (see reopenAfter).
+  if ("runCommandWithSudoIfNeeded" in autoUpdater && locked()) throw new Error("Agent Zoo can't ask for your password since its last update. Quit it, open it again, then click Update.");
   await new Promise((r) => setImmediate(r)); // let the page draw first: asking for the password holds everything up
   let failed: Error | undefined;
   const onError = (e: Error) => { failed = e; };

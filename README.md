@@ -55,7 +55,7 @@ Early but working. All four agents run end to end, on their own and together. Se
 
 ## Download
 
-Get the latest version for Ubuntu (`.deb` or AppImage), Windows or macOS (Apple Silicon) from the [releases page](https://github.com/HasnainMSyed/Agent-Zoo/releases/latest). You also need at least one agent CLI installed and logged in. The Windows and Mac packages have no paid certificate, so both systems warn you the first time. New versions download by themselves: click **Update** when Agent Zoo offers one (on a Mac it downloads the new version for you to drag in).
+Get the latest version for Ubuntu (`.deb` or AppImage), Windows or macOS (Apple Silicon) from [agentzoo.filamentplatform.com](https://agentzoo.filamentplatform.com) or the [releases page](https://github.com/HasnainMSyed/Agent-Zoo/releases/latest). You also need at least one agent CLI installed and logged in. The Windows and Mac packages have no paid certificate, so both systems warn you the first time. New versions download by themselves: click **Update** when Agent Zoo offers one (on a Mac it downloads the new version for you to drag in).
 
 ## Remove it
 
