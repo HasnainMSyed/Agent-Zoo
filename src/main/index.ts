@@ -20,7 +20,7 @@ import { takeOverClaude } from "./live-sessions";
 import { githubReport, githubStar, githubUser } from "./github";
 import { removalInfo, removeApp } from "./removal";
 import { installUpdate, startUpdates, updateState, checkForUpdates } from "./updater";
-import { fileStat, listDir, readFileFor, writeFileFor } from "./files";
+import { createEntry, fileStat, importInto, inside, listDir, readFileFor, writeFileFor } from "./files";
 import { localServers } from "./local-servers";
 import { guardBrowserPage, PARTITION as BROWSER_PARTITION, setUpBrowserSession } from "./browser-pane";
 import { codexDictationKey, transcribeCodexAudio } from "./codex-dictation";
@@ -165,6 +165,19 @@ ipcMain.handle("files:list", (_e, sessionId: string, rel: string) => listDir(fol
 ipcMain.handle("files:read", (_e, sessionId: string, rel: string) => readFileFor(folderFor(sessionId), rel));
 ipcMain.handle("files:stat", (_e, sessionId: string, rel: string) => fileStat(folderFor(sessionId), rel));
 ipcMain.handle("files:write", (_e, sessionId: string, rel: string, text: string, expectMtime?: number) => writeFileFor(folderFor(sessionId), rel, text, expectMtime));
+ipcMain.handle("files:create", (_e, sessionId: string, dirRel: string, name: string, isDir: boolean) => createEntry(folderFor(sessionId), dirRel, name, isDir));
+ipcMain.handle("files:import", (_e, sessionId: string, dirRel: string, sources: unknown) => importInto(folderFor(sessionId), dirRel, sources));
+ipcMain.handle("files:pick", async (_e, sessionId: string, dirRel: string, kind: "files" | "folder") => {
+  if (kind !== "files" && kind !== "folder") throw new Error("Unknown picker kind.");
+  const root = folderFor(sessionId);
+  await inside(root, dirRel);
+  const opts = kind === "folder"
+    ? { properties: ["openDirectory" as const], title: "Add a folder" }
+    : { properties: ["openFile" as const, "multiSelections" as const], title: "Add files" };
+  const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts));
+  if (r.canceled || !r.filePaths.length) return null;
+  return importInto(root, dirRel, r.filePaths);
+});
 ipcMain.handle("files:reveal", async (_e, sessionId: string, rel: string) => {
   const { inside } = await import("./files");
   const { shell } = await import("electron");

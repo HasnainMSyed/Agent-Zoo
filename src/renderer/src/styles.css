@@ -856,15 +856,30 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
   .files-split.has-file .file-view, .files-split.has-file.tree-on .file-view { display: flex; }
   .tree-toggle { display: none; }
 }
-.ft-root { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 4px 10px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ft-root { display: block; width: 100%; border: 0; background: none; text-align: left; border-radius: var(--r-sm); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 4px 10px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ft-root:hover { background: var(--surface-2); color: var(--text); }
 .ft-row { display: flex; align-items: center; gap: 4px; width: 100%; border: 0; background: none; color: var(--text); text-align: left; padding: 3px 8px; border-radius: var(--r-sm); font-size: 13px; white-space: nowrap; }
 .ft-row:hover { background: var(--surface-2); }
+.ft-row.target, .ft-root.target { background: color-mix(in srgb, var(--accent) 7%, transparent); box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
 .ft-row.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.file-tree.drop-root { outline: 2px dashed color-mix(in srgb, var(--accent) 65%, transparent); outline-offset: -4px; background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.ft-row.drop-on, .ft-root.drop-on { background: color-mix(in srgb, var(--accent) 18%, transparent); outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
 .ft-row.dim .ft-name { color: var(--muted); }
 .ft-row.muted { color: var(--muted); font-size: 12px; }
 .ft-icon { flex: none; width: 12px; color: var(--muted); transition: transform .12s var(--ease); display: inline-block; text-align: center; }
 .ft-icon.open { transform: rotate(90deg); }
 .ft-name { overflow: hidden; text-overflow: ellipsis; }
+.files-add { position: relative; }
+.files-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 220px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 10px 32px rgba(0, 0, 0, .28); display: flex; flex-direction: column; gap: 1px; animation: rise .14s var(--ease); }
+.files-menu-where { font-size: 11px; color: var(--muted); padding: 4px 8px 5px; border-bottom: 1px solid var(--line); margin-bottom: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-menu button { border: 0; background: none; color: var(--text); text-align: left; padding: 6px 8px; border-radius: var(--r-sm); font-size: 12.5px; white-space: nowrap; }
+.files-menu button:hover, .files-menu button:focus-visible { background: var(--surface-2); outline-offset: -2px; }
+.files-menu-sep { height: 1px; background: var(--line); margin: 3px 4px; }
+.ft-create { display: flex; flex-direction: column; gap: 3px; padding: 2px 8px 4px; }
+.ft-create-row { display: flex; align-items: center; gap: 4px; }
+.ft-input { flex: 1; min-width: 0; font: inherit; font-size: 12.5px; color: var(--text); background: var(--canvas); border: 1px solid var(--accent); border-radius: var(--r-sm); padding: 2px 6px; outline: none; }
+.ft-input.bad { border-color: var(--bad); }
+.ft-create-err { font-size: 11.5px; line-height: 1.35; color: var(--bad); padding-left: 16px; overflow-wrap: anywhere; }
 .file-bar { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
 .file-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-family: var(--font-mono); color: var(--muted); }
 .file-banner { display: flex; align-items: center; gap: 8px; margin: 8px; padding: 7px 10px; border-radius: var(--r-md); font-size: 12.5px; border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--line)); background: color-mix(in srgb, var(--warn) 9%, var(--surface)); }

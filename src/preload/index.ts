@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { AgentEvent, AgentId, SessionCommand, SessionInfo } from "@shared/events";
 import type { ZooCalls, ZooEvents } from "@shared/together";
 import type { AccountInfo, PastSession, UsageLimits } from "@shared/commands";
@@ -65,6 +65,10 @@ const api = {
       | { kind: "binary" | "too-big"; mtime: number; size: number }> => ipcRenderer.invoke("files:read", sessionId, rel),
     stat: (sessionId: string, rel: string): Promise<{ mtime: number; size: number } | null> => ipcRenderer.invoke("files:stat", sessionId, rel),
     write: (sessionId: string, rel: string, text: string, expectMtime?: number): Promise<{ mtime: number }> => ipcRenderer.invoke("files:write", sessionId, rel, text, expectMtime),
+    create: (sessionId: string, dirRel: string, name: string, isDir: boolean): Promise<{ rel: string; dir: boolean }> => ipcRenderer.invoke("files:create", sessionId, dirRel, name, isDir),
+    import: (sessionId: string, dirRel: string, sources: string[]): Promise<{ added: { rel: string; dir: boolean }[]; failed: { name: string; reason: string }[] }> => ipcRenderer.invoke("files:import", sessionId, dirRel, sources),
+    pick: (sessionId: string, dirRel: string, kind: "files" | "folder"): Promise<{ added: { rel: string; dir: boolean }[]; failed: { name: string; reason: string }[] } | null> => ipcRenderer.invoke("files:pick", sessionId, dirRel, kind),
+    pathFor: (file: File): string => { try { return webUtils.getPathForFile(file); } catch { return ""; } },
     reveal: (sessionId: string, rel: string): Promise<void> => ipcRenderer.invoke("files:reveal", sessionId, rel),
   },
   /** Brings the app window forward (clicking a desktop alert). */
