@@ -37,6 +37,8 @@ export interface AcpAgent {
   zoo?: ZooLink;
   /** Whether an approval is only for one of Agent Zoo's own tools (the app asks the user itself where that matters). */
   ownTool?(e: Extract<AgentEvent, { kind: "permission.request" }>): boolean;
+  /** The user chose full access: approvals are answered "allow once" without asking. Questions still reach the user. */
+  allowAll?(): boolean;
   /** The agent can carry on by itself after a turn ends (a background command finished). */
   wakesItself?: boolean;
 }
@@ -88,7 +90,9 @@ export class AcpSession implements AgentSession {
     for (const e of events) {
       // While a saved conversation is replaying, conversation events are collected, not drawn live.
       if (this.replaying && !SESSION_EVENTS.includes(e.kind)) { this.replaying.push(e); continue; }
-      if (e.kind === "permission.request" && this.agent.zoo && this.agent.ownTool?.(e)) {
+      const own = e.kind === "permission.request" && this.agent.zoo && this.agent.ownTool?.(e);
+      const all = e.kind === "permission.request" && !e.question && e.options.some((o) => o.id === "allow") && this.agent.allowAll?.();
+      if (e.kind === "permission.request" && (own || all)) {
         const res = this.mapper.permissionResponse(e.id, "allow");
         if (res) { this.rpc.write(res); continue; }
       }

@@ -28,6 +28,20 @@ describe("a live agent process", () => {
     expect(a.events.find((e) => e.kind === "message.done")).toMatchObject({ text: "one\u2028two é" });
   });
 
+  it("asks in the ordinary modes, and answers by itself in full access until that's switched off", async () => {
+    const a = start();
+    const asked = () => a.events.filter((e) => e.kind === "permission.request").length;
+    await a.session.query("set_permission_mode", { mode: "full" });
+    a.session.send("ask");
+    await a.until("turn.done");
+    expect(asked()).toBe(0);
+    expect(a.events.find((e) => e.kind === "message.done")).toMatchObject({ text: "answer: selected" });
+    await a.session.query("set_permission_mode", { mode: "accept-edits" });
+    a.session.send("ask");
+    await a.until("permission.request");
+    expect(asked()).toBe(1);
+  });
+
   it("reports a crash once, with its reason, and never throws when written to afterwards", async () => {
     const a = start();
     a.session.send("crash");

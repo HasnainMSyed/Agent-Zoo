@@ -27,12 +27,13 @@ export const AGENT_QUERIES: Record<"claude" | "codex" | "grok" | "gemini", reado
   gemini: ["set_permission_mode"],
 };
 
-/** Antigravity's own modes, as `agy --mode` and its protocol name them. */
+/** Antigravity's own modes, as `agy --mode` and its protocol name them, and full access (see adapters/gemini.ts). */
 export const GEMINI_MODES: { id: string; label: string; description: string }[] = [
   { id: "default", label: "Ask before commands", description: "Asks before running commands; edits files in this folder without asking, unless your Antigravity permissions say otherwise" },
-  { id: "accept-edits", label: "Accept edits", description: "Never asks before editing files in this folder; still asks before commands" },
+  { id: "accept-edits", label: "Accept edits", description: "Never asks before editing files in this folder; still asks before every command, even harmless ones like listing files" },
   { id: "plan", label: "Plan", description: "Plans carefully before doing the work" },
   { id: "auto", label: "Auto", description: "Approves edits and safe commands; asks before anything that can't be undone" },
+  { id: "full", label: "Full access", description: "Never asks: runs any command and edits anything on its own. Only where you trust it to" },
 ];
 
 /** Panels the app draws for Gemini's menu commands (approvals opens the approval mode picker). */

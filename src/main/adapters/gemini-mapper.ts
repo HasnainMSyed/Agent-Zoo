@@ -66,6 +66,9 @@ export class GeminiMapper extends AcpMapperBase {
   private modes: string[] = [];
   private effort: string | undefined;
   mode: string | undefined;
+  /** "Full access" is this app's own mode: Antigravity stays in "default" and the app answers for the user (see gemini.ts). */
+  fullAccess = false;
+  private modeEvent(mode: string): AgentEvent { return { kind: "mode", mode: this.fullAccess ? "full" : mode }; }
 
   constructor(cwd: string) { super("gemini", "Gemini", cwd); }
 
@@ -86,7 +89,7 @@ export class GeminiMapper extends AcpMapperBase {
     return [
       ...this.start(this.model ?? opened.models?.currentModelId ?? "gemini"),
       this.models(this.options),
-      ...(this.mode ? [{ kind: "mode" as const, mode: this.mode }] : []),
+      ...(this.mode ? [this.modeEvent(this.mode)] : []),
       ...(tier ? [{ kind: "limits" as const, limits: { agent: "gemini" as const, plan: String(tier), billing: "subscription" as const } }] : []),
     ];
   }
@@ -142,7 +145,7 @@ export class GeminiMapper extends AcpMapperBase {
       case "current_mode_update":
         if (!u.currentModeId) return [];
         this.mode = String(u.currentModeId);
-        return [{ kind: "mode", mode: this.mode }];
+        return [this.modeEvent(this.mode)];
       case "config_option_update": this.readConfig(u.configOptions); return [this.models()];
       case "usage_update":
         if (u.size) this.contextWindow = u.size;

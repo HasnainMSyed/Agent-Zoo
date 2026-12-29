@@ -58,6 +58,15 @@ it("validates requests, waits for the user, changes agent, then delivers one rep
   expect(z.core.queued(id)[0]?.text).toContain("a.ts");
 });
 
+it("says so when a helper could only read", async () => {
+  const { z, id } = setup();
+  z.state.get(id)!.permissionMode = "default";
+  const ask = async (agent: string) => (await z.tool(id, "zoo_start_helper", { agent, task: "edit it" })).content[0]!.text;
+  expect(await ask("gemini")).toContain("can only read");
+  z.state.get(id)!.permissionMode = "acceptEdits";
+  expect(await ask("gemini")).not.toContain("can only read");
+});
+
 it("lets the user choose model and effort from what the agent offers, and nothing else", async () => {
   const { z, id } = setup();
   z.core.models = async (a) => a === "codex" ? [{ id: "astra", label: "Astra", efforts: ["low", "high"] }, { id: "sol", label: "Sol", efforts: ["low"] }] : [];

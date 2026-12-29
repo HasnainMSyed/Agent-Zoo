@@ -47,6 +47,7 @@ Interrupt or cancel, subagents (Claude Task, Codex multi-agent, Grok subagents),
 - **`session/load`** replays finished tools as a single `tool_call` with `status: "completed"`, with no update after it.
 - It can **carry on by itself** after a turn ended (a background command finished); the adapter shows that as a turn of its own.
 - In `default` mode it asked before commands but **not before edits** inside the project folder (1.6.4, no permission rules set), although it describes the mode as asking for both. The UI says what it does.
+- `accept-edits` still asks before every shell command, even `ls`; only `auto` lets safe ones through. No protocol mode never asks, so **Full access** is the app's own: Antigravity stays in `default` and the app answers each request "allow once" (T3 Code does the same). Questions still reach the user. In the Terminal view it is `--dangerously-skip-permissions`.
 - Mode and model updates can arrive a moment after the reply that caused them, with the older value first.
 - Conversations: `session/list` in the protocol; `agy conversations clean --yes <id>` deletes one. Terminal view: `agy --conversation <id> --model <model>-<level> --mode <mode>`.
 

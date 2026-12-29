@@ -13,6 +13,7 @@ process.stdin.on("data", (d) => {
 function on(m) {
   if (m.method === "initialize") w({ id: m.id, result: { protocolVersion: 1 } });
   else if (m.method === "session/new") mode === "refuse" ? w({ id: m.id, error: { code: 1, message: "Authentication required" } }) : w({ id: m.id, result: { sessionId: "s1" } });
+  else if (m.method === "session/set_mode") w({ id: m.id, result: {} });
   else if (m.method === "session/load") {
     w({ method: "session/update", params: { sessionId: "s1", update: { sessionUpdate: "user_message_chunk", content: { type: "text", text: "earlier" } } } });
     setTimeout(() => w({ id: m.id, result: {} }), 80);

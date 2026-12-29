@@ -242,7 +242,7 @@ export class SessionManager {
       const slug = model && effort && levels.includes(effort) ? `${model}-${effort}` : model;
       const flags = [
         ...(slug ? ["--model", slug] : []),
-        ...(entry.permissionMode && entry.permissionMode !== "default" ? ["--mode", entry.permissionMode] : []),
+        ...(entry.permissionMode === "full" ? ["--dangerously-skip-permissions"] : entry.permissionMode && entry.permissionMode !== "default" ? ["--mode", entry.permissionMode] : []),
       ];
       return [AGY, known ? [...flags, "--conversation", id] : flags];
     }

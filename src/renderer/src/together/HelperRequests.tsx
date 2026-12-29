@@ -51,7 +51,7 @@ function Approval({ r }: { r: Request }) {
     </div>
     <div className="muted">{!mode ? "Grok can't work read only here. Choose another agent." :
       agent === "codex" && mode === "read-only" ? "Can read files. Asks before edits and commands." :
-      mode === "plan" ? "Read only" : mode === "auto" ? "Can edit and run commands in this folder" :
+      mode === "plan" ? <span className="helper-warning">Can only read, not change files, because this session {agent === "gemini" && r.ceiling === 1 ? "asks before edits and Gemini can't do that" : "may not edit either"}. To let it work on files, decline, change this session's mode and ask again.</span> : mode === "auto" ? "Can edit and run commands in this folder" :
       agent === "gemini" || mode === "acceptEdits" ? "Can edit files here. Asks before commands." : "Asks before edits and commands"}</div>
     {r.separate && <div>Separate copy from the last commit. Uncommitted changes stay here.</div>}
     {warning && <div className="helper-warning">{warning}</div>}

@@ -12,6 +12,10 @@ import { STARTUP_MS, type RpcProcess } from "./process";
 
 export const AGY = "agy";
 
+/** Antigravity's protocol has no mode that never asks, so for this one the app says yes to each request. */
+const FULL = "full";
+const ownMode = (mode: string) => (mode === FULL ? "default" : mode);
+
 export interface GeminiOptions { model?: string; effort?: string; mode?: string; fork?: boolean; zoo?: ZooLink }
 
 /** Antigravity describes an MCP call with exactly these three fields; a shell command never has them. */
@@ -24,14 +28,14 @@ export class GeminiSession extends AcpSession {
   constructor(cwd: string, emit: (e: AgentEvent) => void, resume?: string, opts: GeminiOptions = {}, bin = AGY, args = ["acp"]) {
     const mapper = new GeminiMapper(cwd);
     super(cwd, emit, mapper, {
-      name: "Gemini", bin, args, resume, fork: opts.fork, zoo: opts.zoo, ownTool: isZooTool, wakesItself: true,
+      name: "Gemini", bin, args, resume, fork: opts.fork, zoo: opts.zoo, ownTool: isZooTool, allowAll: () => mapper.fullAccess, wakesItself: true,
       requireSettings: Boolean(opts.mode),
       configure: async (rpc, sessionId) => {
         if (opts.model || opts.effort) await choose(rpc, sessionId, mapper, emit, opts.model, opts.effort);
-        if (opts.mode && mapper.mode !== opts.mode) {
-          await rpc.call("session/set_mode", { sessionId, modeId: opts.mode }, STARTUP_MS);
-          emit({ kind: "mode", mode: opts.mode });
-        }
+        if (!opts.mode) return;
+        if (mapper.mode !== ownMode(opts.mode)) await rpc.call("session/set_mode", { sessionId, modeId: ownMode(opts.mode) }, STARTUP_MS);
+        mapper.fullAccess = opts.mode === FULL;
+        emit({ kind: "mode", mode: opts.mode });
       },
     });
     this.gemini = mapper;
@@ -46,7 +50,10 @@ export class GeminiSession extends AcpSession {
   async query(subtype: string, payload: Record<string, unknown> = {}): Promise<unknown> {
     if (subtype !== "set_permission_mode") throw new Error(`Gemini doesn't offer ${subtype}.`);
     const mode = String(payload.mode ?? "default");
-    await this.rpc.call("session/set_mode", { sessionId: await this.ready, modeId: mode }, STARTUP_MS);
+    // Leaving full access takes effect at once; entering it waits for Antigravity to be in its normal mode.
+    if (mode !== FULL) this.gemini.fullAccess = false;
+    await this.rpc.call("session/set_mode", { sessionId: await this.ready, modeId: ownMode(mode) }, STARTUP_MS);
+    this.gemini.fullAccess = mode === FULL;
     return { mode };
   }
 }

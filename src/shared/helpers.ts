@@ -10,7 +10,7 @@ export const ranks: Record<AgentId, Record<string, number>> = {
   claude: { plan: 0, dontAsk: 0, default: 1, acceptEdits: 2, auto: 4, bypassPermissions: 5 },
   codex: { "read-only": 0, auto: 3, full: 5 },
   grok: { plan: 0, dontAsk: 0, default: 1, acceptEdits: 2, auto: 4, bypassPermissions: 5 },
-  gemini: { plan: 0, default: 2, "accept-edits": 2, auto: 4 },
+  gemini: { plan: 0, default: 2, "accept-edits": 2, auto: 4, full: 5 },
 };
 export function rank(agent: AgentId, mode = "default") {
   const table = ranks[agent];

@@ -334,7 +334,9 @@ export function addHelpers(core: ZooCore) {
       const agent = agentId(a.agent), task = text(a.task), wanted = [option(a.model), option(a.effort)] as const;
       const { model, effort } = matchModel(agent, await core.models(agent), ...wanted);
       const r = request(caller, agent, task, false, a.separate, model, effort);
-      return `Waiting for the user. Request ${r.id}. Do not ask again or wait for it: the report arrives here as a new message, and you are told if the user declines. zoo_helpers shows how it stands.`;
+      const mode = helperMode(agent, r.ceiling);
+      const limit = mode === "plan" || mode === "read-only" ? " With this session's current permissions it can only read, not change files. If the task needs edits, tell the user: they can decline, change this session's mode and have you ask again." : "";
+      return `Waiting for the user.${limit} Request ${r.id}. Do not ask again or wait for it: the report arrives here as a new message, and you are told if the user declines. zoo_helpers shows how it stands.`;
     },
   });
   core.tool({
