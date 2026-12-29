@@ -49,7 +49,7 @@ export interface Sessions {
   state(id: string): { info: SessionInfo; view: "gui" | "terminal"; running: boolean; exited: boolean; nativeId?: string; model?: string; effort?: string; permissionMode?: string } | undefined;
 }
 
-interface Card { handle: string; agent: AgentId; project: string; cwd: string; title: string; parent?: string; updatedAt: number }
+interface Card { handle: string; agent: AgentId; project: string; cwd: string; title: string; parent?: string; model?: string; effort?: string; full?: number; updatedAt: number }
 interface Live { card: Card; key?: string; permissions: Set<string>; /** Edits, commands and other steps it is in the middle of. */ steps: Set<string>; /** The queued message its turn ends early for. */ makeWayFor?: string; /** Its turn is being ended only so that message can go in; it carries on. */ makingWay?: boolean }
 
 export interface CoreHooks {
@@ -356,7 +356,10 @@ export class ZooCore {
       if (e.kind === "tool.finished") l.steps.delete(e.id);
       if (["turn.started", "turn.done", "exited", "view"].includes(e.kind)) { l.steps.clear(); l.makeWayFor = undefined; }
       if (e.kind === "turn.done" || e.kind === "exited" || e.kind === "view") l.permissions.clear();
-      if (e.kind === "user.message" && !parseEnvelope(e.text) && l.card.title === this.sessions.state(id)?.info.title) l.card.title = e.text.replace(/\s+/g, " ").trim().slice(0, 60) || l.card.title;
+      if (e.kind === "usage" && e.contextUsed && e.contextWindow) l.card.full = Math.min(100, Math.round((100 * e.contextUsed) / e.contextWindow));
+      if (e.kind === "turn.done") { const s = this.sessions.state(id); l.card.model = s?.model ?? l.card.model; l.card.effort = s?.effort ?? l.card.effort; }
+      // A helper keeps the title of its job, whatever is said to it later.
+      if (e.kind === "user.message" && !l.card.parent && !parseEnvelope(e.text) && l.card.title === this.sessions.state(id)?.info.title) l.card.title = e.text.replace(/\s+/g, " ").trim().slice(0, 60) || l.card.title;
       if (e.kind === "turn.done" && !l.key) {
         const native = this.sessions.state(id)?.nativeId;
         if (native) l.key = `${l.card.agent}:${native}`;

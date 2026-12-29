@@ -1100,3 +1100,11 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .picture-big button { display: block; padding: 0; border: 0; background: none; cursor: zoom-out; }
 .picture-big img { display: block; max-width: 94vw; max-height: 94vh; object-fit: contain; }
 .composer-box.picture-over { border-color: var(--accent); outline: 2px dashed var(--accent); outline-offset: 2px; }
+
+/* Settings: who does what */
+.fav-lead { margin: 0 0 6px; color: var(--muted); font-size: 13px; line-height: 1.5; max-width: 62ch; }
+.fav-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.fav-row input { flex: 1 1 150px; min-width: 0; } .fav-row select { flex: 0 1 auto; max-width: 170px; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--canvas); color: var(--text); font: inherit; font-size: 13px; }
+.fav-arrow { color: var(--muted); }
+.fav-ideas { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; }
+.fav-row + .fav-ideas { border-top: 1px solid var(--line); }

@@ -26,6 +26,7 @@ const AGENTS: AgentId[] = ["claude", "codex", "grok", "gemini"];
 
 
 import { MailSettings } from "../together/MailSettings";
+import { Favourites } from "../together/Favourites";
 import { HelperSettings } from "../together/HelperSettings";
 import { ConversationSettings } from "../together/ConversationSettings";
 import { RemoteSettings } from "../together/RemoteSettings";
@@ -427,7 +428,7 @@ export function SettingsPage({ update, onUpdate, settings, onChange, dark, user,
         </section>
         </>}
 
-        {tab === "together" && <><MailSettings /><HelperSettings /><ConversationSettings /><RemoteSettings /></>}
+        {tab === "together" && <><Favourites /><HelperSettings /><MailSettings /><ConversationSettings /><RemoteSettings /></>}
 
         {tab === "coffee" && <>
         <CoffeeCard packs={AGENTS.map((a) => [a, packFor(a, settings.mascots[a])])} />

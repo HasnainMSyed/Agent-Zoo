@@ -1,3 +1,4 @@
+import { experience } from "@shared/choosing";
 import { randomUUID } from "node:crypto";
 import { STOPPED, type AgentId } from "@shared/events";
 import { WAITING_FOR_SPOT, agents, helperMode, helperName, rank, usageWarning, type Helper, type HelperState, type Request } from "@shared/helpers";
@@ -443,7 +444,7 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
 
   const budget = (agent: AgentId) => { const n = budgetNote(core.usage(), agent, core.settings.value.limitWaits); return n ? ` ${n}` : ""; };
   core.tool({
-    name: "zoo_start_helper", description: "Ask the user to approve one helper. Look at the plan limits in zoo_people first and pick an agent with enough left. Name it after its job in one to three words (\"voice-typing\"). The report arrives in this chat; if the user declines, you are told. A separate copy starts from the last commit.",
+    name: "zoo_start_helper", description: "Ask the user to approve one helper. Look at zoo_people first: maybe someone already knows the job, and it helps you pick the agent, model and effort. Name it after its job in one to three words (\"voice-typing\"). The report arrives in this chat; if the user declines, you are told. A separate copy starts from the last commit.",
     input: schema({ agent: { ...string, enum: agents }, name: string, task: string, model: string, effort: string, separate: { type: "boolean" } }, "agent", "name", "task"),
     async run(a, { caller }) {
       if (a.separate !== undefined && typeof a.separate !== "boolean") throw new Error("Separate must be true or false.");
@@ -482,7 +483,7 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
   const short = (t: string) => { const line = t.replace(/\s+/g, " ").trim(); return line.length > 160 ? `${line.slice(0, 159)}…` : line; };
   core.tool({ name: "zoo_helpers", description: "List your helpers and their status.", input: schema({}),
     run(_, { caller }) {
-      return JSON.stringify([...owned(caller).map(h => ({ handle: child(h)?.handle ?? h.handle, task: short(h.task), status: child(h)?.status, outcome: h.outcome })),
+      return JSON.stringify([...owned(caller).map(h => { const p = child(h); return { handle: p?.handle ?? h.handle, agent: h.agent, task: short(h.task), status: p?.status, about: p && experience(p).join(", "), outcome: h.outcome }; }),
         ...requests.filter(r => parent(r)?.sessionId === caller).map(r => ({ agent: r.agent, name: r.name, task: short(r.task), status: r.phase }))]);
     } });
   core.tool({ name: "zoo_message_helper", description: "Give a follow-up task to one of your helpers in the same conversation.",

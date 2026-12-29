@@ -147,7 +147,8 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 - [x] Paste or drop pictures into the message box, for every agent
 - [x] A helper gets a name after its job ("voice-typing") from the agent that asks for it
 - [x] The effort level is a slider that changes colour
-- [ ] Agents weigh up doing it themselves, a new helper or one that already knows the work, and which model fits
+- [x] Agents weigh up doing it themselves, a new helper or one that already knows the work, and which model fits
+- [x] Settings → Together → "Who should do what?": your favourite agent for a kind of work
 
 Known limits: a reopened Gemini chat shows the words of a message but not its pictures, because `agy` doesn't send them back. Queued pictures aren't kept when the app closes.
 

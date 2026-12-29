@@ -2,6 +2,7 @@
 // is lost if the receiver is busy, asleep or the app closes. Agents write within their crew (crews.ts);
 // the user can write to anyone in the project.
 
+import { HOW_TO_CHOOSE, experience, favouriteLine, modelLine } from "@shared/choosing";
 import { randomUUID } from "node:crypto";
 import type { AgentId } from "@shared/events";
 import type { Letter, LetterKind, NewLetter, Party } from "@shared/mail";
@@ -237,18 +238,21 @@ export function addMail(core: ZooCore) {
 
   core.tool({
     name: "zoo_people", guests: true,
-    description: "Lists your crew (the agents you work with), with the name to write to, what each is working on and whether it's free. Also shows how much of each provider's plan limit is used and when it resets: look here before you hand out work.",
+    description: "Lists your crew (the agents you work with), with the name to write to, what each is working on and whether it's free. Also shows how much of each provider's plan limit is used and when it resets: which models there are and how to choose: look here before you hand out work.",
     input: { type: "object", properties: {} },
-    run(_args, ctx) {
+    async run(_args, ctx) {
       const me = caller(ctx);
+      // A list that has to be asked for isn't waited for long.
+      const models = await Promise.all(AGENTS.map(async (a) => modelLine(a, await Promise.race([core.models(a), new Promise<[]>((r) => setTimeout(() => r([]), 3000).unref())]).catch(() => []))));
       const list = core.crews.mates(me), lead = core.crews.of(me);
       const elsewhere = core.people(me.project).filter((p) => p.sessionId && p.handle !== me.handle && !list.some((x) => x.handle === p.handle)).length;
       void core.freshUsage();
-      return [`You are ${me.handle}${list.length ? `, in ${lead === me.handle ? "your own" : `${lead}'s`} crew` : ""}.`, ...(list.length ? list.slice(0, 40).map((p) => `${p.handle} (${p.agent}, ${p.status}${p.parent ? `, helper of ${p.parent}` : ""}): ${p.title}`) : ["Nobody else is in your crew yet."]),
+      return [`You are ${me.handle}${list.length ? `, in ${lead === me.handle ? "your own" : `${lead}'s`} crew` : ""}.`, ...(list.length ? list.slice(0, 40).map((p) => `${p.handle} (${[p.agent, p.status, ...experience(p), ...(p.parent ? [`helper of ${p.parent}`] : [])].join(", ")}): ${p.title}`) : ["Nobody else is in your crew yet."]),
         ...(elsewhere ? [`${elsewhere} more ${elsewhere === 1 ? "agent is" : "agents are"} open here in other crews; you can't write to them.`] : []),
         "You can also write to \"you\" (the user), or to your crew with @all, @idle, @claude, @codex, @grok or @gemini.",
         "", "Plan limits (each is shared by all of that provider's sessions):", ...budgetLines(core.usage()),
-        "Give long tasks to whoever has the most left. When one is nearly used up but resets soon, plan the work for after the reset."].join("\n");
+        "Give long tasks to whoever has the most left. When one is nearly used up but resets soon, plan the work for after the reset.",
+        "", "Models for a new helper (leave the model out for the agent's default):", ...models.filter((m) => m !== undefined), HOW_TO_CHOOSE, favouriteLine(core.settings.value.favourites) ?? ""].join("\n").trimEnd();
     },
   });
   core.tool({

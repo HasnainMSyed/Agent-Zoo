@@ -26,7 +26,7 @@ export async function askForModels(agent: AgentId): Promise<ModelOption[]> {
   if (agent === "codex") {
     try {
       const { models } = JSON.parse(readFileSync(join(process.env.CODEX_HOME || join(homedir(), ".codex"), "models_cache.json"), "utf8"));
-      return models.filter((m: any) => m.visibility === "list").map((m: any) => ({ id: m.slug, label: m.display_name ?? m.slug, efforts: (m.supported_reasoning_levels ?? []).map((l: any) => l.effort) }));
+      return models.filter((m: any) => m.visibility === "list").map((m: any) => ({ id: m.slug, label: m.display_name ?? m.slug, description: m.description, efforts: (m.supported_reasoning_levels ?? []).map((l: any) => l.effort) }));
     } catch { return []; }
   }
   if (agent === "grok") return [...(await output("grok")).matchAll(/^\s*[*-]\s+([\w.-]+)/gm)].map((m) => ({ id: m[1]!, label: m[1]! }));

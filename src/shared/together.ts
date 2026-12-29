@@ -44,6 +44,10 @@ export interface Person {
   parent?: string;
   /** An agent in an ordinary terminal that joined; it collects its mail itself. */
   guest?: boolean;
+  /** What it last ran with, and how full its memory of the conversation is (percent). */
+  model?: string;
+  effort?: string;
+  full?: number;
   updatedAt: number;
 }
 
