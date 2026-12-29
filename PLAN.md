@@ -137,7 +137,7 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 5. **Control** ✅: helpers can't outrank their parent, Stop stops everyone, loop guard, "Needs you" list, check plan limits first.
 6. **Beyond** ✅: terminal agents can join, scheduled work, workflows, phone and other computers.
 
-### 0.6.1 (in progress)
+### 0.6.1
 
 - [x] Claude's model button shows the effort level and the model's proper name, and the picker marks the current ones
 - [x] Long chats draw only their latest part and load the rest as you scroll up (a very long one kept the window over half busy doing nothing)
