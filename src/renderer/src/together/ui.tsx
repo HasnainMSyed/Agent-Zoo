@@ -9,7 +9,7 @@ import type { Settings } from "../settings";
 
 export interface StartOptions { cwd?: string; prompt?: string; resumeId?: string; fork?: boolean; background?: boolean }
 /** The panels beside the chat that belong to these features. */
-export type ZooPane = "mail" | "work" | "automation";
+export type ZooPane = "history" | "mail" | "work" | "automation";
 
 export interface ZooUi {
   sessions: Record<string, Session>;

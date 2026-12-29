@@ -17,7 +17,7 @@
 .helper-list { display: grid; gap: 6px; }
 .helper-row { display: grid; gap: 5px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); font-size: 13px; overflow-wrap: anywhere; }
 .helper-top { display: flex; align-items: center; gap: 8px; } .helper-top .mascot { flex: none; } .helper-top .sa-text { flex: 1; } .helper-top .btn-small { flex: none; } .helper-top .helper-link { padding: 0; } .review-open { justify-self: start; }
-.review-work { overflow: auto; font-size: 13.5px; } .review-work h3 { margin: 0 0 6px; font-size: 13px; } .review-work p { margin: 0; } .review-work .modal-head p { margin-top: 4px; }
+.review-work { overflow: auto; font-size: 13.5px; } .review-work h3 { margin: 0 0 6px; font-size: 13px; } .review-work summary > h3 { display: inline-block; } .review-work summary { cursor: pointer; } .review-work p { margin: 0; } .review-work .modal-head p { margin-top: 4px; }
 .review-steps li { padding: 2px 0 2px 14px; position: relative; } .review-steps li::before { content: "•"; position: absolute; left: 2px; color: var(--muted); }
 .review-files ul { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; } .review-files li + li { border-top: 1px solid var(--line); } .review-files li > p { padding: 6px 12px 10px; }
 .review-file { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; background: none; color: inherit; font: inherit; text-align: left; } .review-file:hover { background: var(--surface-2); }

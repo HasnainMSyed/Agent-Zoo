@@ -13,7 +13,7 @@ import { AGENT_LABEL, errorText, usePeople, useQueue, useZoo } from "./ui";
 const STATUS: Record<string, string> = { running: "Working", waiting: "Needs your answer", terminal: "Open in Terminal", done: "Finished", partly: "Partly finished", failed: "Failed", "needs input": "Has a question", idle: "Idle" };
 
 function Row({ h, p, queued }: { h: Helper; p?: Person; queued: boolean }) {
-  const { select } = useZoo();
+  const { select } = useZoo(), others = useHelpers().helpers;
   const [note, show] = useState(""), [review, setReview] = useState(false);
   const busy = queued || p?.status === "running" || p?.status === "waiting";
   const id = h.id, handle = p?.handle ?? h.handle;
@@ -28,7 +28,7 @@ function Row({ h, p, queued }: { h: Helper; p?: Person; queued: boolean }) {
       </div>
       {busy && <button className="btn-small" onClick={() => window.agents.zoo.call("helpers:stop", { id }).catch(fail)}>Stop</button>}
     </div>
-    <div className="helper-excerpt" title={h.task}>{h.review ? "Second opinion" : h.task}</div>
+    <div className="helper-excerpt" title={h.task}>{h.reviews ? `Reviewing @${others.find(x => x.id === h.reviews)?.handle ?? "a helper"}'s changes` : h.review ? "Second opinion" : h.task}</div>
     {!busy && h.branch && <button className="btn-small review-open" onClick={() => setReview(true)}>Review changes</button>}
     {note && <div className="helper-task" role="status">{note}</div>}
     {review && <ReviewWork h={h} handle={handle} busy={busy} onClose={() => setReview(false)} />}

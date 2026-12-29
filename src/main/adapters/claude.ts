@@ -45,6 +45,7 @@ export function claudeUsageOnce(cwd: string, bin = "claude"): Promise<Record<str
 export class ClaudeSession implements AgentSession {
   private proc: AgentProcess;
   private mapper = new ClaudeMapper();
+  private ownTools: boolean;
   private pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
 
   /** `sessionId` is chosen by the app so the Terminal view can always resume the same conversation. */
@@ -58,6 +59,7 @@ export class ClaudeSession implements AgentSession {
       ...(opts.permissionMode ? ["--permission-mode", opts.permissionMode] : []),
       ...(opts.zoo ? claudeZooArgs(opts.zoo) : []),
     ];
+    this.ownTools = Boolean(opts.zoo);
     this.proc = new AgentProcess("Claude Code", bin, [...CLAUDE_ARGS, ...idArgs, ...modelArgs], cwd, { message: (msg) => this.onMessage(msg), exit: (code, error) => {
       if (error) this.emit({ kind: "error", message: error });
       this.emit({ kind: "exited", code });
@@ -85,7 +87,11 @@ export class ClaudeSession implements AgentSession {
       else waiting.resolve(r.response ?? {});
       return;
     }
-    for (const e of this.mapper.feed(msg)) this.emit(e);
+    for (const e of this.mapper.feed(msg)) {
+      // In plan mode Claude asks even for allowed tools, so a read-only helper couldn't hand in its report.
+      if (this.ownTools && e.kind === "permission.request" && e.name.startsWith("mcp__agent-zoo__")) this.write(this.mapper.permissionResponse(e.id, "allow"));
+      else this.emit(e);
+    }
   }
 
   query(subtype: string, payload: Record<string, unknown> = {}): Promise<unknown> {

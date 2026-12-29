@@ -30,12 +30,14 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
   { id: "terminal", label: "Terminal", icon: <path d="M5 7l5 5-5 5M12 17h7" /> },
   { id: "files", label: "Files", icon: <path d="M4 6.5A1.5 1.5 0 0 1 5.5 5H10l2 2h6.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" /> },
   { id: "browser", label: "Browser", icon: <><circle cx="12" cy="12" r="8" /><path d="M4 12h16M12 4c2.5 2.6 2.5 13.4 0 16M12 4c-2.5 2.6-2.5 13.4 0 16" /></> },
+  { id: "history", label: "History", icon: <><circle cx="7" cy="6" r="2" /><circle cx="7" cy="18" r="2" /><circle cx="17" cy="9" r="2" /><path d="M7 8v8M17 11c0 3.500-7 2.500-9.500 5.200" /></> },
   { id: "mail", label: "Mailroom", icon: <path d="M4 6h16v12H4zM4 7l8 6 8-6" /> },
   { id: "work", label: "Tasks", icon: <path d="M5 5h4v14H5zM10.5 5h4v9h-4zM16 5h4v6h-4z" /> },
   { id: "automation", label: "Automations", icon: <><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 2" /></> },
 ];
 import { ZooContext, type ZooPane, type ZooUi } from "./together/ui";
 import { MailBadge, MailCourier } from "./together/MailCourier";
+import { HistoryPane } from "./together/GitTree";
 import { MailPane } from "./together/MailPane";
 import { WorkPane } from "./together/WorkPane";
 import { AutomationPane } from "./together/AutomationPane";
@@ -732,7 +734,7 @@ export function App() {
               <span className="topbar-tools" role="toolbar" aria-label="Side tools">
                 {TOOLS.map((t) => (
                   <button key={t.id} className={`tool-btn ${pane === t.id ? "on" : ""}`} aria-pressed={pane === t.id} onClick={() => setPane(pane === t.id ? null : t.id)}
-                    title={pane === t.id ? `Hide the ${t.label.toLowerCase()}` : t.id === "terminal" ? `Open a terminal in ${active.info.cwd}` : t.id === "files" ? `Files in ${active.info.cwd}` : t.id === "browser" ? "Open a browser beside the chat" : t.id === "mail" ? "Letters between the agents of this project" : t.id === "work" ? "Tasks and helpers" : "Scheduled work and workflows"}
+                    title={pane === t.id ? `Hide the ${t.label.toLowerCase()}` : t.id === "terminal" ? `Open a terminal in ${active.info.cwd}` : t.id === "files" ? `Files in ${active.info.cwd}` : t.id === "browser" ? "Open a browser beside the chat" : t.id === "history" ? "The project's Git history as a tree" : t.id === "mail" ? "Letters between the agents of this project" : t.id === "work" ? "Tasks and helpers" : "Scheduled work and workflows"}
                     aria-label={t.label}>
                     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{t.icon}</svg>
                     {t.id === "mail" && <MailBadge />}
@@ -808,7 +810,7 @@ export function App() {
             refreshKey={`${active?.info.id}:${active?.running}`} width={paneWidth} setWidth={setPaneWidth} onHide={() => setPane(null)} />
         )}
         {toolsUsed.includes("browser") && <BrowserPane visible={paneVisible && pane === "browser"} width={paneWidth} setWidth={setPaneWidth} onHide={() => setPane(null)} />}
-        {([["mail", "Mailroom", MailPane], ["work", "Tasks", WorkPane], ["automation", "Automations", AutomationPane]] as const).map(([id, label, Pane]) => toolsUsed.includes(id) && (
+        {([["history", "History", HistoryPane], ["mail", "Mailroom", MailPane], ["work", "Tasks", WorkPane], ["automation", "Automations", AutomationPane]] as const).map(([id, label, Pane]) => toolsUsed.includes(id) && (
           <PaneFrame key={id} hidden={!(paneVisible && pane === id)} label={label} width={paneWidth} setWidth={setPaneWidth} head={<>
             <strong>{label}</strong><span className="pane-spacer" />
             <button className="icon-btn" onClick={() => setPane(null)} aria-label={`Hide ${label}`} title={`Hide ${label}`}>×</button>

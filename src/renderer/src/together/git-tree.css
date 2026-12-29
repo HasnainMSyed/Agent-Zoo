@@ -1,0 +1,17 @@
+.git-tree { font-size: 13px; } .git-tree ol { list-style: none; margin: 0; padding: 0; }
+.gt-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 8px 0 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--text); font: inherit; text-align: left; }
+.gt-row:hover, .gt-row[aria-expanded="true"] { background: var(--surface-2); } .now > .gt-row .gt-subject { font-weight: 600; }
+.gt-lines { flex: none; display: block; align-self: stretch; fill: none; stroke-width: 2; overflow: hidden; }
+.gt-text { flex: 1; min-width: 0; } .gt-subject { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .gt-when { flex: none; }
+.gt-ref { --ref: var(--muted); display: inline-block; max-width: 170px; margin-right: 6px; padding: 0 7px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--ref) 60%, transparent); background: color-mix(in srgb, var(--ref) 16%, transparent); font-size: 11.5px; font-weight: 600; line-height: 18px; }
+.gt-ref.head { --ref: var(--accent); } .gt-ref.remote { border-style: dashed; font-weight: 400; } .gt-ref.tag { --ref: var(--warn); }
+.gt-open { display: flex; gap: 8px; } .gt-open .gt-lines { height: auto; } .gt-details { flex: 1; min-width: 0; padding: 4px 8px 12px 0; } .gt-details > p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; }
+.gt-details ul { list-style: none; margin: 0; padding: 0; }
+.gt-dirty { padding: 4px 6px 8px; color: var(--warn); font-size: 12.5px; } .gt-more { margin: 10px 0; }
+.review-tree { max-height: 260px; overflow: auto; padding: 6px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--canvas); }
+.review-tree > .git-tree .gt-dirty { padding-top: 0; }
+/* Another agent's review of a helper's work */
+.review-check { display: grid; gap: 8px; } .review-check .helper-actions { flex-wrap: wrap; }
+.review-opinion { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--canvas); } .review-opinion > div { padding: 10px 12px; }
+.review-opinion .helper-top { padding: 8px 12px; } .review-opinion .md { max-height: 300px; overflow: auto; border-top: 1px solid var(--line); }
+.zoo-pane > .text-input[type="search"] { width: 100%; box-sizing: border-box; margin-bottom: 8px; }

@@ -35,12 +35,17 @@ export interface Request {
   id: string; project: string; from: string; parentKey?: string; agent: AgentId; task: string;
   model?: string; effort?: string; separate: boolean; ceiling: number; review?: boolean; byUser?: boolean;
   phase: "approval" | "queued" | "starting"; warning?: string;
+  /** A review of another helper's work: that helper's id. It opens in that helper's copy. */
+  reviews?: string;
 }
 export interface Helper {
   id: string; project: string; from: string; parentKey?: string; handle: string; key?: string;
   agent: AgentId; task: string; cwd: string; branch?: string; review?: boolean; byUser?: boolean; outcome?: string;
   /** The project's commit before and after this helper's work was added, for undoing it. */
   merged?: { from: string; to: string };
+  reviews?: string;
+  /** What it found, for a review. */
+  report?: string;
   removed?: boolean; mode: string; model?: string; effort?: string;
 }
 /** A helper's work in its separate copy, and whether it can go into the project. */
@@ -70,6 +75,10 @@ declare module "./together" {
     "helpers:continue": { in: { id: string }; out: void };
     "helpers:changes": { in: { id: string }; out: CopyChanges };
     "helpers:diff": { in: { id: string; path: string }; out: { hunks: DiffHunk[]; cut: boolean } };
+    /** Another agent reads this helper's work and says what it thinks. */
+    "helpers:check": { in: { id: string; sessionId: string; agent: AgentId; model?: string; effort?: string }; out: void };
+    /** Hands a review (its id) to the helper it is about. */
+    "helpers:sendReview": { in: { id: string }; out: void };
     "helpers:fix": { in: { id: string }; out: void };
     "helpers:undo": { in: { id: string }; out: void };
     "helpers:drop": { in: { id: string }; out: void };

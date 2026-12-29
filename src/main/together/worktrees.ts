@@ -19,7 +19,7 @@ const REDIRECTS = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR
 
 interface Result { code: number; out: string; err: string }
 
-function run(cwd: string, args: string[]): Promise<Result> {
+export function run(cwd: string, args: string[]): Promise<Result> {
   const env = agentEnv({ LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" });
   for (const k of REDIRECTS) delete env[k];
   return new Promise((done, fail) => {
@@ -31,7 +31,7 @@ function run(cwd: string, args: string[]): Promise<Result> {
   });
 }
 
-async function git(cwd: string, ...args: string[]): Promise<string> {
+export async function git(cwd: string, ...args: string[]): Promise<string> {
   const r = await run(cwd, args);
   if (r.code !== 0) throw new Error(`Git couldn't do that: ${(r.err || r.out).trim().slice(0, 800)}`);
   return r.out;
@@ -47,14 +47,14 @@ function folder(path: unknown): string {
 }
 
 /** The top folder of the repository `path` is in. */
-async function top(path: unknown): Promise<string> {
+export async function top(path: unknown): Promise<string> {
   const dir = folder(path);
   const r = await run(dir, ["rev-parse", "--show-toplevel"]);
   if (r.code !== 0) throw new Error(`${dir} isn't inside a git repository, so there is no separate copy, merge or diff for it.`);
   return realpathSync(r.out.replace(/\r?\n$/, ""));
 }
 
-async function status(cwd: string, ...extra: string[]): Promise<string[]> {
+export async function status(cwd: string, ...extra: string[]): Promise<string[]> {
   const out = await git(cwd, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none", ...extra);
   return out.split("\n").filter(Boolean);
 }
@@ -165,15 +165,35 @@ async function remove(root: string, copy: string, branch: string, keepBranch = f
   return deleted.code === 0 ? `Removed the copy and its branch ${branch}.` : `Removed the copy. Git kept the branch ${branch}.`;
 }
 
+/** Reads `--numstat -z`. */
+export function parseNumstat(out: string): CopyChanges["files"] {
+  return out.split("\0").filter(Boolean).map((l) => {
+    const [added, removed, ...path] = l.split("\t");
+    return { path: path.join("\t"), added: Number(added) || 0, removed: Number(removed) || 0, ...(added === "-" ? { binary: true } : {}) };
+  });
+}
+
+/** Reads one file's patch into the pieces DiffView draws. */
+export function parseHunks(out: string): { hunks: DiffHunk[]; cut: boolean } {
+  const hunks: DiffHunk[] = [];
+  let count = 0;
+  for (const line of out.split("\n")) {
+    const at = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
+    if (at) hunks.push({ oldStart: Number(at[1]), newStart: Number(at[2]), lines: [] });
+    else if (hunks.length && /^[ +-]/.test(line)) {
+      if (++count > 1500) return { hunks, cut: true };
+      hunks[hunks.length - 1]!.lines.push(line.length > 400 ? `${line.slice(0, 400)}…` : line);
+    }
+  }
+  return { hunks, cut: false };
+}
+
 /** What a helper did in its copy, and whether it fits. Changes nothing. */
 export async function copyChanges(project: string, cwd: string, branch: string): Promise<CopyChanges> {
   const { root, copy } = await findCopy(project, cwd, branch);
   const ref = `refs/heads/${branch}`;
   const steps = (await git(root, "log", "--reverse", "--no-merges", "--format=%s", `HEAD..${ref}`, "--")).split("\n").filter(Boolean).slice(0, 30);
-  const files = (await git(root, "diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", `HEAD...${ref}`, "--")).split("\0").filter(Boolean).map((l) => {
-    const [added, removed, ...path] = l.split("\t");
-    return { path: path.join("\t"), added: Number(added) || 0, removed: Number(removed) || 0, ...(added === "-" ? { binary: true } : {}) };
-  });
+  const files = parseNumstat(await git(root, "diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", `HEAD...${ref}`, "--"));
   const names = (lines: string[]) => lines.map((l) => l.slice(3));
   const current = await run(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   const into = current.out.trim();
@@ -194,17 +214,14 @@ export async function copyDiff(project: string, cwd: string, branch: string, pat
   if (typeof path !== "string" || !path || path.includes("\0")) throw new Error("That isn't a file name.");
   const { root } = await findCopy(project, cwd, branch);
   const out = await git(root, "diff", "--no-color", "--no-renames", "--no-ext-diff", "--no-textconv", `HEAD...refs/heads/${branch}`, "--", `:(top,literal)${path}`);
-  const hunks: DiffHunk[] = [];
-  let count = 0;
-  for (const line of out.split("\n")) {
-    const at = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
-    if (at) hunks.push({ oldStart: Number(at[1]), newStart: Number(at[2]), lines: [] });
-    else if (hunks.length && /^[ +-]/.test(line)) {
-      if (++count > 1500) return { hunks, cut: true };
-      hunks[hunks.length - 1]!.lines.push(line.length > 400 ? `${line.slice(0, 400)}…` : line);
-    }
-  }
-  return { hunks, cut: false };
+  return parseHunks(out);
+}
+
+/** All of a helper's work as one patch, for another agent to read. */
+export async function copyPatch(project: string, cwd: string, branch: string, max = 60_000): Promise<string> {
+  const { root } = await findCopy(project, cwd, branch);
+  const out = await git(root, "diff", "--no-color", "--no-renames", "--no-ext-diff", "--no-textconv", `HEAD...refs/heads/${branch}`, "--");
+  return out.length > max ? `${out.slice(0, max)}\n… (the rest is too long; read the files themselves)` : out;
 }
 
 export const headOf = async (project: string) => (await git(await top(project), "rev-parse", "HEAD")).trim();
