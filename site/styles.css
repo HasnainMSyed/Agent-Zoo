@@ -281,7 +281,7 @@ article p { margin-top: 10px; color: #413959; font-size: .98rem; letter-spacing:
 .files div { display: flex; gap: 1.5cqw; align-items: center; margin-top: 3cqw; font: 500 4.7cqw/1.35 var(--mono) }
 .files b { color: #166948; margin-left: auto }
 .files i { color: #9d3142; font-style: normal }
-.glass { width: 29%; right: -2%; bottom: 1%; animation: inspect 5.5s ease-in-out infinite }
+.glass { width: 27%; right: -7%; bottom: -7%; animation: inspect 5.5s ease-in-out infinite }
 @keyframes inspect { 50% { transform: translate(-19%, -42%) rotate(10deg) } }
 .session { width: 82%; top: 6%; left: 9%; height: 88%; overflow: hidden }
 .switch { display: flex; gap: 2cqw; background: #e4ddf8; padding: 1.7cqw 2.4cqw; border-bottom: .65cqw solid var(--navy) }

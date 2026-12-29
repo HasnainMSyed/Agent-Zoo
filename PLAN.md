@@ -137,6 +137,17 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 5. **Control** ✅: helpers can't outrank their parent, Stop stops everyone, loop guard, "Needs you" list, check plan limits first.
 6. **Beyond** ✅: terminal agents can join, scheduled work, workflows, phone and other computers.
 
+### 0.5.1
+
+- [x] Mascots in a searchable table; any mascot for any agent, in a shade of that agent's colour
+- [x] Dozer, an owl drawn by Claude
+- [x] Write as a document: a Markdown editor for long prompts that never sends by accident
+- [x] Choose an agent to review a helper's work
+- [x] Git history as a tree, for the project and inside Review changes
+- [x] New files and folders in the Files panel, and adding them from the computer or by dropping them in
+- [x] Claude helpers in plan mode can hand in their report without asking
+- [x] New website, merged from three versions
+
 ### 0.5.0 (2026-12-29)
 Team section with a real review of a helper's work, Chat and Terminal without stopping the agent, renaming, a chat scrollbar with jump buttons, first-start check of the agents, Remove Agent Zoo, mascots drawn by any agent, profile pictures, and feedback, reports, stars and coffee without leaving the app (`InAppPage.tsx`; posting goes through GitHub's `gh` when it's signed in).
 

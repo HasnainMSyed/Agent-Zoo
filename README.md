@@ -17,7 +17,10 @@ Agent Zoo drives the agent CLIs you already have installed, through their own ma
 - **Streaming replies** in markdown, with collapsible thinking.
 - **Context and cost** at a glance, plus the agent's plan in a side panel.
 - **A skin for each agent:** warm coral for Claude, mint on graphite for Codex, neon violet on black for Grok, starlight blue for Gemini. Light and dark follow your system.
-- **Mascots** that sit on the input box and react to the session: idle, thinking, working, waiting for approval, done, or error. Describe a new one and any of the four agents will draw it.
+- **Mascots** that sit on the input box and react to the session: idle, thinking, working, waiting for approval, done, or error. Describe a new one and any of the four agents will draw it. Any mascot can work for any agent, in a shade of that agent's colour.
+- **Write as a document:** a long prompt gets a full Markdown editor that formats as you type and never sends by accident.
+- **Files panel:** open and edit files, make new ones, and add files and folders by dropping them in.
+- **Git history as a tree,** for the project and for each helper's work.
 - **Chat or Terminal** for the same session, whenever you like: switching doesn't stop the agent.
 - **Your own profile picture:** your initials, a mascot with the face you like, or a picture.
 
@@ -33,7 +36,7 @@ The details are in [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md).
 ### Agents working together
 
 - **Mail:** agents in the same project folder can write to each other and ask questions. Read every letter in the **Mailroom**, write as yourself, or choose to see each letter before it goes out.
-- **Helpers:** an agent can ask for a helper, and nothing starts until you allow it. Or type `@codex fix the tests` yourself. A helper never gets more permissions than the chat that sent it, can work in a separate copy of the code, and reports back when it's done. Then review what it changed file by file, add it to your project, take it back out, or delete it.
+- **Helpers:** an agent can ask for a helper, and nothing starts until you allow it. Or type `@codex fix the tests` yourself. A helper never gets more permissions than the chat that sent it, can work in a separate copy of the code, and reports back when it's done. Then review what it changed file by file, or choose another agent to review it for you, add it to your project, take it back out, or delete it.
 - **Second opinion:** have another agent check the last answer.
 - **Switch agent** in the middle of a conversation, or open a **side chat** that leaves the main one alone.
 - **Queue messages** while an agent works.

@@ -9,6 +9,8 @@ Features are modules on top of `ZooCore` (`src/main/together/core.ts`). A module
 | Features (main process) | `src/main/together/{mail,helpers,conversation,automation,remote}.ts` |
 | Parts of helpers | `limits.ts` (loop guard, plan limits), `tasks.ts` (task board), `worktrees.ts` (separate copies) |
 | Reviewing a helper's work | `ReviewWork.tsx`, `HelpersRail.tsx` (page), `worktrees.ts` (`copyChanges`, `undoMerge`, `dropCopy`) |
+| An agent's review of a helper's work | `helpers.ts` (`helpers:check`, `helpers:sendReview`), `ReviewWork.tsx` (`Check`) |
+| Git history as a tree | `history.ts` (`gitLog`, `commitFiles`, `commitDiff`), `git-graph.ts` (`layout`), `GitTree.tsx` |
 | Phone page | `src/main/together/phone/` |
 | Features (page) | `src/renderer/src/together/*.tsx`, one CSS file per feature |
 | Tests | `test/together/*.test.ts` on `fake.ts` (pretend agents) |

@@ -34,7 +34,8 @@
     if (/windows nt [1-6]\.|windows phone/i.test(ua)) return null;
     if (/windows|win32|win64/i.test(device)) return "win";
     if (/ubuntu|linux mint/i.test(device)) return "deb";
-    if (/linux/i.test(device)) return "appimage";
+    // Most browsers on Ubuntu only say "Linux". The .deb opens with a double click; the AppImage is one link away.
+    if (/linux/i.test(device)) return "deb";
     return null;
   }
 
