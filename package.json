@@ -1,6 +1,6 @@
 {
   "name": "agent-zoo",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "license": "MIT",
   "description": "A desktop app for Claude Code, Codex, Grok and Gemini, with mascots",

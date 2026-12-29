@@ -841,6 +841,7 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .update-text { display: grid; gap: 4px; font-size: 13px; min-width: 0; }
 .update-text > span { color: var(--muted); line-height: 1.4; }
 .update-extra { font-size: 12px; }
+.update-text > .update-problem { color: var(--bad); }
 .star-toast { top: 72px; bottom: auto; width: min(400px, calc(100vw - 32px)); } /* clear of the message box and its Send button */
 .set-card-buttons { display: flex; gap: 8px; }
 .update-again { margin: 0 0 8px; }

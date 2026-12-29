@@ -137,6 +137,10 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 5. **Control** ✅: helpers can't outrank their parent, Stop stops everyone, loop guard, "Needs you" list, check plan limits first.
 6. **Beyond** ✅: terminal agents can join, scheduled work, workflows, phone and other computers.
 
+### 0.5.2
+
+- [x] An update that can't be installed says why and can be tried again; one password request, not two; `update.log`
+
 ### 0.5.1
 
 - [x] Mascots in a searchable table; any mascot for any agent, in a shade of that agent's colour

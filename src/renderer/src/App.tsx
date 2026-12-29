@@ -145,8 +145,8 @@ type UpdateInfo = Awaited<ReturnType<typeof window.agents.updateState>>;
 const REOPEN_KEY = "zoo.reopenAfterUpdate";
 
 /** "A new version is ready": waits for working agents, then restarts into it. */
-function UpdatePrompt({ update, busy, extras, waiting, onUpdate, onCancel, onLater }: {
-  update: UpdateInfo; busy: number; extras: string[]; waiting: boolean;
+function UpdatePrompt({ update, busy, extras, waiting, problem, onUpdate, onCancel, onLater }: {
+  update: UpdateInfo; busy: number; extras: string[]; waiting: boolean; /** Why the last try failed. */ problem: string;
   onUpdate: () => void; onCancel: () => void; onLater: () => void;
 }) {
   return (
@@ -162,12 +162,13 @@ function UpdatePrompt({ update, busy, extras, waiting, onUpdate, onCancel, onLat
           {update.status === "ready" && <>
           <span>Restarts in a moment and reopens your sessions where they were.{busy ? ` It waits for ${busy === 1 ? "the agent that's" : `the ${busy} agents that are`} working.` : ""}</span>
           {extras.map((x) => <span key={x} className="update-extra">{x}</span>)}
+          {problem && <span className="update-problem" role="alert">{problem}</span>}
           </>}
         </>}
         <div className="update-actions">
           {waiting
             ? <><button className="btn-small" onClick={onCancel}>Cancel</button></>
-            : <><button className="btn-primary" onClick={onUpdate}>{update.status === "manual" ? "Download" : "Update"}</button><button className="btn-ghost" onClick={onLater}>Later</button></>}
+            : <><button className="btn-primary" onClick={onUpdate}>{update.status === "manual" ? "Download" : problem ? "Try again" : "Update"}</button><button className="btn-ghost" onClick={onLater}>Later</button></>}
         </div>
       </div>
     </div>
@@ -199,6 +200,7 @@ export function App() {
   const [update, setUpdate] = useState<UpdateInfo>({ status: "idle" });
   const [updateLater, setUpdateLater] = useState(false);
   const [updateWaiting, setUpdateWaiting] = useState(false);
+  const [updateProblem, setUpdateProblem] = useState("");
   useEffect(() => { window.agents.updateState().then(setUpdate).catch(() => {}); return window.agents.onUpdate(setUpdate); }, []);
   const [bringing, setBringing] = useState<Record<string, { p: PastSession; status: string }>>({});
   // The Terminal pane: shells per session, whether it's showing, and its width.
@@ -484,7 +486,12 @@ export function App() {
   const installNow = () => {
     const keys = list.map(nativeKey).filter((k): k is string => Boolean(k));
     try { localStorage.setItem(REOPEN_KEY, JSON.stringify({ keys, active: active ? nativeKey(active) : null })); } catch { /* storage unavailable */ }
-    window.agents.updateInstall().catch((err) => { setUpdateWaiting(false); setStartError(err instanceof Error ? err.message : String(err)); });
+    setUpdateProblem("");
+    window.agents.updateInstall().catch((err) => {
+      try { localStorage.removeItem(REOPEN_KEY); } catch { /* storage unavailable */ }
+      setUpdateWaiting(false); setUpdateLater(false);
+      setUpdateProblem((err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
+    });
   };
   useEffect(() => { if (updateWaiting && busyCount === 0) installNow(); }, [updateWaiting, busyCount]); // eslint-disable-line react-hooks/exhaustive-deps
   const updateOffered = update.status === "ready" || update.status === "manual";
@@ -864,7 +871,7 @@ export function App() {
       <MailCourier />
       {palette && <CommandPalette items={paletteItems()} onClose={() => setPalette(false)} />}
       {updateOffered && !updateLater && (
-        <UpdatePrompt update={update} busy={busyCount} extras={updateExtras} waiting={updateWaiting}
+        <UpdatePrompt update={update} busy={busyCount} extras={updateExtras} waiting={updateWaiting} problem={updateProblem}
           onUpdate={() => {
             if (update.status === "manual") { window.open(`${REPO}/releases/download/v${update.version}/Agent-Zoo-${update.version}-arm64.dmg`, "_blank"); setUpdateLater(true); }
             else if (busyCount) setUpdateWaiting(true);
