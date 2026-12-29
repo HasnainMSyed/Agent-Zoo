@@ -956,3 +956,5 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .whole-chat { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--canvas); --dock-h: 12px; }
 .whole-chat ~ .terminal-view { display: none; }
 .whole-chat-note { padding: 24px; }
+
+.btn-small:disabled { opacity: .5; }
