@@ -92,7 +92,7 @@
 .view-toggle button[aria-selected="true"] { background: var(--canvas); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .2); }
 .view-toggle button:disabled { opacity: .45; }
 .terminal-view { flex: 1; min-height: 0; overflow: hidden; padding: 10px 6px 6px 14px; background: var(--canvas); }
-.terminal-view .xterm { height: 100%; }
+.terminal-box, .terminal-view .xterm { height: 100%; }
 .terminal-view .xterm-viewport { background: var(--canvas) !important; }
 .notice { font-size: 12px; color: var(--muted); text-align: center; padding: 6px 12px; border: 1px dashed var(--line); border-radius: var(--r-md); }
 

@@ -69,6 +69,21 @@ function todoItems(input: Json) {
 
 interface PendingPermission { input: Json; suggestions: unknown[] }
 
+/** The permission mode a saved conversation was last in (it can be changed in Claude's own interface, where the app isn't told). */
+export function claudeLastMode(jsonl: string): string | undefined {
+  for (let end = jsonl.length; end > 0;) {
+    const at = jsonl.lastIndexOf('"permissionMode":"', end - 1);
+    if (at < 0) return undefined;
+    const start = jsonl.lastIndexOf("\n", at) + 1, stop = jsonl.indexOf("\n", at);
+    try {
+      const line = JSON.parse(jsonl.slice(start, stop < 0 ? undefined : stop));
+      if ((line.type === "permission-mode" || line.type === "user") && !line.isSidechain && typeof line.permissionMode === "string") return line.permissionMode === "manual" ? "default" : line.permissionMode;
+    } catch { /* a half-written last line */ }
+    end = start;
+  }
+  return undefined;
+}
+
 export class ClaudeMapper {
   private blocks = new Map<string, { type: "text" | "thinking"; text: string; parent?: string }>();
   private currentMessage = new Map<string, string>(); // parent tool id ("" = main) -> message id

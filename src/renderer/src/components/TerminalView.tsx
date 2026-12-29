@@ -3,17 +3,21 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 
-// Terminal output is buffered from the moment a session switches, so nothing printed before the view mounts is lost.
+// Output is buffered until a terminal is first shown, so nothing printed before that is lost. After
+// that the terminal itself is kept while you look at another chat and goes on taking in output.
+// Terminal programs only send what changed on their screen, so a rebuilt one would come back blank
+// or in pieces until the program happened to redraw everything.
+interface Kept { term: Terminal; fit: FitAddon; box: HTMLDivElement }
+const kept = new Map<string, Kept>();
 const buffers = new Map<string, string[]>();
-const listeners = new Map<string, (chunk: string) => void>();
 let subscribed = false;
 
 function ensureSubscribed() {
   if (subscribed) return;
   subscribed = true;
   window.agents.onTermData((id, chunk) => {
-    const listen = listeners.get(id);
-    if (listen) { listen(chunk); return; }
+    const open = kept.get(id);
+    if (open) { open.term.write(chunk); return; }
     const buf = buffers.get(id) ?? [];
     buf.push(chunk);
     if (buf.length > 5000) buf.splice(0, buf.length - 5000);
@@ -21,7 +25,14 @@ function ensureSubscribed() {
   });
 }
 
-export function clearTerminalBuffer(id: string) { buffers.delete(id); }
+/** Forgets a terminal: its program ended, or its session or tab was closed. */
+export function clearTerminalBuffer(id: string) {
+  buffers.delete(id);
+  const open = kept.get(id);
+  kept.delete(id);
+  open?.term.dispose();
+  open?.box.remove();
+}
 ensureSubscribed();
 
 /** Reads the skin's tokens so the terminal matches the agent's colours. */
@@ -31,39 +42,60 @@ function themeFrom(el: HTMLElement) {
   return { background: v("--canvas"), foreground: v("--text"), cursor: v("--accent"), cursorAccent: v("--canvas"), selectionBackground: v("--surface-2") };
 }
 
+function create(sessionId: string, el: HTMLElement): Kept {
+  const box = document.createElement("div");
+  box.className = "terminal-box";
+  el.appendChild(box);
+  const term = new Terminal({
+    fontFamily: getComputedStyle(el).getPropertyValue("--font-mono").trim() || "monospace",
+    fontSize: 13, lineHeight: 1.15, cursorBlink: true, scrollback: 10000,
+    theme: themeFrom(el),
+  });
+  const fit = new FitAddon();
+  term.loadAddon(fit);
+  term.open(box);
+  for (const chunk of buffers.get(sessionId) ?? []) term.write(chunk);
+  buffers.delete(sessionId);
+  term.onData((d) => window.agents.termInput(sessionId, d));
+  const made = { term, fit, box };
+  kept.set(sessionId, made);
+  return made;
+}
+
 export function TerminalView({ sessionId }: { sessionId: string }) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = host.current!;
-    const term = new Terminal({
-      fontFamily: getComputedStyle(el).getPropertyValue("--font-mono").trim() || "monospace",
-      fontSize: 13, lineHeight: 1.15, cursorBlink: true, scrollback: 10000,
-      theme: themeFrom(el),
-    });
-    const fit = new FitAddon();
-    term.loadAddon(fit);
-    term.open(el);
+    const again = kept.get(sessionId);
+    const here = again ?? create(sessionId, el);
+    const { term, fit, box } = here;
+    if (again) el.appendChild(box);
 
-    for (const chunk of buffers.get(sessionId) ?? []) term.write(chunk);
-    buffers.delete(sessionId);
-    listeners.set(sessionId, (chunk) => term.write(chunk));
+    // Another agent's colours blend into this one's for a moment, so they're read again afterwards.
+    const recolour = () => { if (kept.get(sessionId) === here) term.options.theme = themeFrom(el); };
+    const app = el.closest(".app");
+    const blended = (e: Event) => { if ((e as TransitionEvent).propertyName === "--text") recolour(); };
+    app?.addEventListener("transitionend", blended);
+    const later = setTimeout(recolour, 700);
+    recolour();
 
-    const input = term.onData((d) => window.agents.termInput(sessionId, d));
     const resize = () => {
+      if (kept.get(sessionId) !== here) return;
       try { fit.fit(); } catch { return; }
       window.agents.termResize(sessionId, term.cols, term.rows);
     };
     const ro = new ResizeObserver(resize);
     ro.observe(el);
     resize();
+    if (again) term.refresh(0, term.rows - 1);
     term.focus();
 
     return () => {
       ro.disconnect();
-      input.dispose();
-      listeners.delete(sessionId);
-      term.dispose();
+      clearTimeout(later);
+      app?.removeEventListener("transitionend", blended);
+      box.remove();
     };
   }, [sessionId]);
 

@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import type { AgentEvent, AgentId, SessionCommand, SessionInfo } from "@shared/events";
 import { ClaudeSession, claudeZooArgs, type AgentSession } from "./adapters/claude";
-import { claudeHistory } from "./adapters/claude-mapper";
+import { claudeHistory, claudeLastMode } from "./adapters/claude-mapper";
 import { ReplaySession } from "./adapters/replay";
 import { CodexSession } from "./adapters/codex";
 import { CODEX_ACCESS } from "./adapters/codex-mapper";
@@ -367,6 +367,10 @@ export class SessionManager {
     } else {
       entry.term?.close();
       entry.term = undefined;
+      // The mode chosen in Claude's own interface carries on in Chat.
+      if (entry.info.agent === "claude") {
+        try { entry.permissionMode = claudeLastMode(readFileSync(claudeFile(entry.info.cwd, entry.nativeId!), "utf8")) ?? entry.permissionMode; } catch { /* nothing saved yet */ }
+      }
       this.startGui(entry);
     }
   }

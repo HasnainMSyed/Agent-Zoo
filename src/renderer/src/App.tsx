@@ -312,6 +312,7 @@ export function App() {
   useEffect(() => {
     const offOpened = window.agents.zoo.on("zoo:session-opened", ({ info, focus }) => { adopt(info); if (focus) { setActiveId(info.id); setShowSettings(false); } });
     const offClosed = window.agents.zoo.on("zoo:session-closed", ({ id }) => {
+      for (const t of [id, ...(shellsRef.current[id]?.list.map((x) => x.id) ?? [])]) clearTerminalBuffer(t);
       setSessions((prev) => { const next = { ...prev }; delete next[id]; return next; });
       setActiveId((cur) => (cur === id ? null : cur));
     });
@@ -372,6 +373,7 @@ export function App() {
   const runCommand = (id: string, cmd: SessionCommand) => { window.agents.command(id, cmd).catch((err) => showError(id, err)); };
   const closeSession = (id: string) => {
     drafts.current.delete(id);
+    for (const t of [id, ...(shells[id]?.list.map((x) => x.id) ?? [])]) clearTerminalBuffer(t);
     window.agents.closeSession(id).then(() => refreshPast()); // also ends its shells
     setShells((prev) => { const next = { ...prev }; delete next[id]; return next; });
     setSessions((prev) => { const next = { ...prev }; delete next[id]; return next; });
@@ -538,6 +540,7 @@ export function App() {
   }, [activeId]);
   const closeShell = (id: string) => {
     window.agents.shellClose(id);
+    clearTerminalBuffer(id);
     setShells((prev) => {
       const next: ShellState = {};
       for (const [sid, v] of Object.entries(prev)) {

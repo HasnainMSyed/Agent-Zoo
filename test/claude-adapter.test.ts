@@ -1,3 +1,4 @@
+import { claudeLastMode } from "../src/main/adapters/claude-mapper";
 import { readFileSync } from "node:fs";
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -156,4 +157,12 @@ describe("menu panels", () => {
     expect(mergeCommands("codex", [], []).find((c) => c.name === "context")).toBeUndefined();
     expect(mergeCommands("grok", [], []).find((c) => c.name === "help")?.run).toBe("terminal");
   });
+});
+
+it("finds the permission mode a conversation was last in", () => {
+  const lines = (...l: object[]) => l.map((x) => JSON.stringify(x)).join("\n") + "\n";
+  expect(claudeLastMode(lines({ type: "user", permissionMode: "default" }, { type: "permission-mode", permissionMode: "auto" }, { type: "assistant" }))).toBe("auto");
+  // A mode that's only quoted, a helper's own, or half a line doesn't count.
+  expect(claudeLastMode(lines({ type: "permission-mode", permissionMode: "plan" }, { type: "user", isSidechain: true, permissionMode: "auto" }, { type: "assistant", x: { permissionMode: "bypassPermissions" } }) + '{"type":"user","permissionMode":"au')).toBe("plan");
+  expect(claudeLastMode(lines({ type: "user" }))).toBeUndefined();
 });
