@@ -140,6 +140,8 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 ### 0.6.1 (in progress)
 
 - [x] Claude's model button shows the effort level and the model's proper name, and the picker marks the current ones
+- [x] Long chats draw only their latest part and load the rest as you scroll up (a very long one kept the window over half busy doing nothing)
+- [x] Freezes and crashes are noted in `logs/problems.log` on this computer, without anything from chats
 
 ### 0.6.0
 

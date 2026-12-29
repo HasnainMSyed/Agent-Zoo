@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useReducer, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { STOPPED, type PermissionOption } from "@shared/events";
 import type { Item } from "../state";
+import { CHUNK, earlierMine, openAt, trimTo } from "../chat-window";
 import { parseEnvelopes } from "@shared/together";
 import { EnvelopeCard } from "../together/EnvelopeCard";
 import { ApprovalCard } from "./ApprovalCard";
@@ -45,7 +47,23 @@ export function Transcript({ items, onDecide, empty }: { items: Item[]; onDecide
   const pinned = useRef(true);
   const lastAuto = useRef(-1);
   const [away, setAway] = useState(false); // scrolled up: the jump buttons show
-  useEffect(() => {
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  // The list is changed in place as a chat grows, so a different list means a different chat.
+  const shown = useRef({ items, from: openAt(items) });
+  if (shown.current.items !== items) { shown.current = { items, from: openAt(items) }; pinned.current = true; }
+  else shown.current.from = trimTo(items, shown.current.from, pinned.current);
+  const from = shown.current.from;
+  /** Draws from an earlier item on, keeping what you're reading where it is. */
+  const showFrom = (first: number) => {
+    const el = ref.current!;
+    const below = el.scrollHeight - el.scrollTop;
+    pinned.current = false;
+    shown.current.from = Math.max(0, first);
+    flushSync(redraw);
+    el.scrollTop = el.scrollHeight - below;
+    lastAuto.current = el.scrollTop;
+  };
+  useLayoutEffect(() => {
     const el = ref.current;
     if (el && pinned.current) { el.scrollTop = el.scrollHeight; lastAuto.current = el.scrollTop; }
   });
@@ -56,19 +74,26 @@ export function Transcript({ items, onDecide, empty }: { items: Item[]; onDecide
     const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
     if (atBottom) { pinned.current = true; return; }
     if (el.scrollTop < lastAuto.current - 4) pinned.current = false;
+    if (!pinned.current && shown.current.from > 0 && el.scrollTop < el.clientHeight) showFrom(shown.current.from - CHUNK);
   };
   /** To the message you sent before (-1) or after (1) the one at the top of the view. */
   const toMine = (way: -1 | 1) => {
     const el = ref.current!;
-    const tops = [...el.querySelectorAll<HTMLElement>(".msg-user")].map((m) => m.getBoundingClientRect().top - el.getBoundingClientRect().top - 12);
-    const next = way < 0 ? tops.filter((t) => t < -4).pop() : tops.find((t) => t > 4);
+    const find = () => {
+      const tops = [...el.querySelectorAll<HTMLElement>(".msg-user")].map((m) => m.getBoundingClientRect().top - el.getBoundingClientRect().top - 12);
+      return way < 0 ? tops.filter((t) => t < -4).pop() : tops.find((t) => t > 4);
+    };
+    let next = find();
+    // Letters from other agents aren't drawn as your messages, so it may take more than one look.
+    while (next === undefined && way < 0 && shown.current.from > 0) { showFrom(earlierMine(items, shown.current.from)); next = find(); }
     pinned.current = false;
     el.scrollTop += next ?? (way < 0 ? -el.scrollTop : el.scrollHeight);
   };
   return <>
     {/* Focusable, so Page Up, Page Down, Home and End work after a click in the chat. */}
     <div className="transcript" ref={ref} onScroll={onScroll} tabIndex={-1}>
-      <div className="transcript-inner">{items.length ? <Items items={items} onDecide={onDecide} /> : empty}</div>
+      <div className="transcript-inner">{from > 0 && <button className="earlier" onClick={() => showFrom(from - CHUNK)}>Show earlier messages</button>}
+        {items.length ? <Items items={from ? items.slice(from) : items} onDecide={onDecide} /> : empty}</div>
     </div>
     {away && items.length > 0 && <div className="chat-jump" role="toolbar" aria-label="Move through the chat">
       <button onClick={() => toMine(-1)} aria-label="Your previous message" title="Your previous message">↑</button>

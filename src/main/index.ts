@@ -1,5 +1,6 @@
 /// <reference types="electron-vite/node" />
 import { app, BrowserWindow, dialog, ipcMain, session, systemPreferences } from "electron";
+import { problemLog } from "./problem-log";
 import { join } from "node:path";
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -58,6 +59,7 @@ const manager = new SessionManager({
 
 // Agents working together: mail, helpers and the rest (docs/TOGETHER.md).
 const agentPages = new AgentPages(); // the browser as agents use it (together/browser.ts)
+app.on("child-process-gone", (_e, d) => { if (d.reason !== "clean-exit") problemLog(join(app.getPath("userData"), "logs", "problems.log"))(`${d.type} process ended: ${d.reason} (${d.exitCode})`); });
 const zoo = createZoo(join(app.getPath("userData"), "together"), manager, (name, payload) => win?.webContents.send("zoo:event", name, payload), agentPages);
 manager.together = zoo;
 zoo.usage = () => usage?.all() ?? {};
@@ -95,6 +97,10 @@ function createWindow() {
     if (!/^(https?:|about:blank)/.test(params.src ?? "") || params.partition !== BROWSER_PARTITION) e.preventDefault();
   });
   win.webContents.on("did-attach-webview", (_e, contents) => { if (!agentPages.attached(contents)) guardBrowserPage(contents); });
+  const note = problemLog(join(app.getPath("userData"), "logs", "problems.log"));
+  win.on("unresponsive", () => note("window stopped responding"));
+  win.on("responsive", () => note("window works again"));
+  win.webContents.on("render-process-gone", (_e, d) => note(`window crashed: ${d.reason} (${d.exitCode})`));
   if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL);
   else win.loadFile(join(import.meta.dirname, "../renderer/index.html"));
   win.on("closed", () => { win = null; });
