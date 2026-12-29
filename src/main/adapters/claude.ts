@@ -4,7 +4,8 @@ import { agentEnv, program } from "../env";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { AgentEvent, PermissionOption } from "@shared/events";
-import { ClaudeMapper, claudeStatusModel, claudeUsageLimits, controlRequest, userMessage } from "./claude-mapper";
+import type { ModelOption } from "@shared/commands";
+import { ClaudeMapper, claudeEffort, claudeStatusModel, claudeUsageLimits, controlRequest, userMessage } from "./claude-mapper";
 import type { ZooLink } from "../together/core";
 import { AgentProcess, readJsonLines } from "./process";
 
@@ -47,6 +48,7 @@ export class ClaudeSession implements AgentSession {
   private mapper = new ClaudeMapper();
   private ownTools: boolean;
   private inTurn = false;
+  private models: ModelOption[] = [];
   private pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
 
   /** `sessionId` is chosen by the app so the Terminal view can always resume the same conversation. */
@@ -75,6 +77,11 @@ export class ClaudeSession implements AgentSession {
       const model = claudeStatusModel(r as Record<string, any>);
       if (model) this.emit({ kind: "models", models: [], current: model });
     }).catch(() => {});
+    // Claude never mentions its effort level by itself.
+    this.query("get_settings").then((r) => {
+      const effort = claudeEffort(r as Record<string, any>, this.models);
+      if (effort !== undefined) this.emit({ kind: "models", models: [], effort });
+    }).catch(() => {});
   }
 
   private onMessage(msg: Record<string, unknown>) {
@@ -89,6 +96,7 @@ export class ClaudeSession implements AgentSession {
       return;
     }
     for (const e of this.mapper.feed(msg)) {
+      if (e.kind === "models" && e.models.length) this.models = e.models;
       // In plan mode Claude asks even for allowed tools, so a read-only helper couldn't hand in its report.
       if (this.ownTools && e.kind === "permission.request" && e.name.startsWith("mcp__agent-zoo__")) this.write(this.mapper.permissionResponse(e.id, "allow"));
       else { this.selfStarted(e); this.emit(e); }

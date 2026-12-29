@@ -137,6 +137,10 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 5. **Control** ✅: helpers can't outrank their parent, Stop stops everyone, loop guard, "Needs you" list, check plan limits first.
 6. **Beyond** ✅: terminal agents can join, scheduled work, workflows, phone and other computers.
 
+### 0.6.1 (in progress)
+
+- [x] Claude's model button shows the effort level and the model's proper name, and the picker marks the current ones
+
 ### 0.6.0
 
 - [x] Mail in crews: an agent and its helpers have their own group chat; one count of letters per crew (30 by default) with a "Keep going" card; letters that pile up arrive in one turn

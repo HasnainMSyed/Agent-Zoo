@@ -2,8 +2,8 @@ import { claudeLastMode } from "../src/main/adapters/claude-mapper";
 import { readFileSync } from "node:fs";
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ClaudeMapper, claudeStatusModel, claudeUsageLimits } from "../src/main/adapters/claude-mapper";
-import { mergeCommands } from "../src/shared/commands";
+import { ClaudeMapper, claudeEffort, claudeStatusModel, claudeUsageLimits } from "../src/main/adapters/claude-mapper";
+import { mergeCommands, modelInUse } from "../src/shared/commands";
 import type { AgentEvent } from "../src/shared/events";
 
 /** Replays a recorded fixture; lines may carry a "< " / "> " direction prefix. */
@@ -165,4 +165,27 @@ it("finds the permission mode a conversation was last in", () => {
   // A mode that's only quoted, a helper's own, or half a line doesn't count.
   expect(claudeLastMode(lines({ type: "permission-mode", permissionMode: "plan" }, { type: "user", isSidechain: true, permissionMode: "auto" }, { type: "assistant", x: { permissionMode: "bypassPermissions" } }) + '{"type":"user","permissionMode":"au')).toBe("plan");
   expect(claudeLastMode(lines({ type: "user" }))).toBeUndefined();
+});
+
+describe("Claude's model and effort", () => {
+  const list = { type: "control_response", response: { response: { commands: [], models: [
+    { value: "default", resolvedModel: "claude-opus-5-6", displayName: "Default (recommended)", supportsEffort: true, supportedEffortLevels: ["low", "medium"] },
+    { value: "opus", resolvedModel: "claude-opus-5-6", displayName: "Opus 5.6", supportsEffort: true, supportedEffortLevels: ["low", "medium"] },
+    { value: "claude-haiku-4-5-20251001", resolvedModel: "claude-haiku-4-5-20251001", displayName: "Haiku 4.5" },
+  ] } } };
+  const event = new ClaudeMapper().feed(list).find((e) => e.kind === "models"), models = event?.kind === "models" ? event.models : [];
+
+  it("finds the model in use by its full name, and not as Default", () => {
+    expect(modelInUse(models, "claude-opus-5-6")?.label).toBe("Opus 5.6");
+    expect(modelInUse(models, "opus")?.label).toBe("Opus 5.6");
+    expect(modelInUse(models, "something-new")).toBeUndefined();
+    expect(modelInUse(models, undefined)).toBeUndefined();
+  });
+  it("knows the effort without anyone choosing it, but not for a model that has no levels", () => {
+    expect(claudeEffort({ applied: { model: "claude-opus-5-6", effort: "medium" } }, models)).toBe("medium");
+    expect(claudeEffort({ applied: { model: "something-new", effort: "high" } }, models)).toBe("high");
+    expect(claudeEffort({ applied: { model: "claude-haiku-4-5-20251001", effort: "medium" } }, models)).toBe("");
+    expect(claudeEffort({ applied: { model: "claude-haiku-4-5-20251001", effort: null } }, models)).toBe("");
+    expect(claudeEffort({}, models)).toBeUndefined();
+  });
 });

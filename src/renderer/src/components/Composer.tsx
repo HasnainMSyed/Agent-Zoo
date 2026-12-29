@@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
 import { PromptEditor } from "./PromptEditor";
 import { useMentions } from "../together/useMentions";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ModelOption, SlashCommand } from "@shared/commands";
+import { modelInUse, type ModelOption, type SlashCommand } from "@shared/commands";
 import { insertTranscriptAtCursor } from "@shared/voice";
 import { dictateLocal, formatDuration, type AgentVoice } from "../voice";
 import { useVoiceModelState, VoiceSetupCard } from "./VoiceSetupCard";
@@ -35,7 +35,7 @@ function ModelPicker({ models, model, effort, focus, onPick, onClose }: {
   models: ModelOption[]; model?: string; effort?: string; focus: "model" | "effort";
   onPick: (model?: string, effort?: string) => void; onClose: () => void;
 }) {
-  const current = models.find((m) => m.id === model) ?? models.find((m) => m.label === model);
+  const current = modelInUse(models, model);
   const efforts = current?.efforts ?? [...new Set(models.flatMap((m) => m.efforts ?? []))];
   return (
     <div className="picker" role="dialog" aria-label="Model and effort">
@@ -163,7 +163,7 @@ export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, s
     setValue("");
   };
 
-  const modelLabel = models.find((m) => m.id === model)?.label ?? model;
+  const inUse = modelInUse(models, model), modelLabel = inUse?.id === "default" ? model : inUse?.label ?? model;
 
   const captureSelection = () => {
     const el = ref.current;

@@ -2,7 +2,7 @@
 // Kept free of process I/O so it can be tested by replaying fixtures.
 
 import type { AgentEvent, DiffHunk, PermissionOption, ToolKind, ToolResult } from "@shared/events";
-import { mergeCommands, type ModelOption, type SlashCommand } from "@shared/commands";
+import { mergeCommands, modelInUse, type ModelOption, type SlashCommand } from "@shared/commands";
 
 type Json = Record<string, any>;
 
@@ -123,7 +123,7 @@ export class ClaudeMapper {
       run: c.name === "model" ? "model" : c.name === "effort" ? "effort" : "send",
     }));
     const models: ModelOption[] = (r.models ?? []).map((m: Json) => ({
-      id: m.value, label: m.displayName ?? m.value, description: m.description, efforts: m.supportsEffort ? m.supportedEffortLevels : undefined,
+      id: m.value, label: m.displayName ?? m.value, description: m.description, efforts: m.supportsEffort ? m.supportedEffortLevels : undefined, fullName: m.resolvedModel,
     }));
     const a = r.account ?? {};
     const account: AgentEvent[] = a.subscriptionType || a.apiProvider
@@ -290,6 +290,15 @@ export function claudeStatusModel(r: Json | undefined): string | undefined {
     if (row && typeof row.value === "string") return row.value.split(/\s/)[0];
   }
   return undefined;
+}
+
+/** Claude's get_settings reply: the effort it works with, chosen or its own default. "" when the model has no levels. */
+export function claudeEffort(r: Json | undefined, models: ModelOption[]): string | undefined {
+  if (!r?.applied) return undefined;
+  const { model, effort } = r.applied;
+  if (typeof effort !== "string") return "";
+  const known = modelInUse(models, model);
+  return known && !known.efforts?.length ? "" : effort;
 }
 
 /** Rebuilds a conversation from Claude's saved session file (~/.claude/projects/<folder>/<id>.jsonl),

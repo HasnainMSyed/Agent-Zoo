@@ -92,7 +92,14 @@ export interface PastSession {
   cloud?: boolean;
   status?: string;
 }
-export interface ModelOption { id: string; label: string; description?: string; efforts?: string[] }
+export interface ModelOption { id: string; label: string; description?: string; efforts?: string[];
+  /** The full name behind a short one: "opus" stands for "claude-opus-5-6". */
+  fullName?: string;
+}
+
+/** The list entry for the model in use, which agents name by its short or its full name. "Default" only when nothing else fits. */
+export const modelInUse = (models: ModelOption[], model?: string): ModelOption | undefined => model === undefined ? undefined
+  : models.find((m) => m.id === model) ?? models.find((m) => m.fullName === model && m.id !== "default") ?? models.find((m) => m.label === model || m.fullName === model);
 
 /** Menu-style commands that only their terminal interface can show. */
 export const TERMINAL_ONLY: Record<"claude" | "codex" | "grok" | "gemini", [string, string][]> = {
