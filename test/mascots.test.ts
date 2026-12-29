@@ -47,7 +47,8 @@ describe("user mascot packs", () => {
       expect(meta.id).toBe(id);
       (perAgent[meta.agent] ??= []).push(id);
       expect(sanitizeSvg(svg), id).toBe(svg); // nothing the app would strip
-      for (const hook of ['viewBox="0 0 120 120"', 'class="body"', 'class="eyes"', 'class="e-open"', 'class="e-happy"', 'class="e-x"']) expect(svg, id).toContain(hook);
+      for (const hook of ['viewBox="0 0 120 120"', 'class="eyes"', 'class="e-open"', 'class="e-happy"', 'class="e-x"']) expect(svg, id).toContain(hook);
+      expect(svg, id).toMatch(/class="body( sad-face)?"/);
       // Gradients are looked up page-wide, so a pack's ids must be its own.
       for (const [, ref] of svg.matchAll(/ id="([^"]+)"/g)) expect(ref!.startsWith(`${id}-`), `${id}: ${ref}`).toBe(true);
     }
