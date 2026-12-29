@@ -7,6 +7,7 @@ import { VOICE_MODEL, pickLanguage } from "@shared/voice";
 
 type WorkerInbound =
   | { kind: "init"; ortMjs: ArrayBuffer; ortWasm: ArrayBuffer }
+  | { kind: "warm" }
   | { kind: "transcribe"; jobId: number; audio: Float32Array; language?: string; detectLanguage?: boolean }
   | { kind: "modelFile"; reqId: number; data?: ArrayBuffer; error?: string };
 
@@ -59,7 +60,8 @@ function configureOfflineEnv(ortMjs: ArrayBuffer, ortWasm: ArrayBuffer): void {
   mjsBlobUrl = URL.createObjectURL(new Blob([ortMjs], { type: "text/javascript" }));
   wasmBlobUrl = URL.createObjectURL(new Blob([ortWasm], { type: "application/wasm" }));
   if (env.backends.onnx?.wasm) {
-    env.backends.onnx.wasm.numThreads = 1;
+    // Several cores make live words come faster; the rest stay free for the agents.
+    env.backends.onnx.wasm.numThreads = typeof SharedArrayBuffer === "undefined" ? 1 : Math.max(1, Math.min(4, Math.floor(navigator.hardwareConcurrency / 2)));
     env.backends.onnx.wasm.proxy = false;
     env.backends.onnx.wasm.wasmBinary = ortWasm;
     env.backends.onnx.wasm.wasmPaths = { mjs: mjsBlobUrl, wasm: wasmBlobUrl };
@@ -139,6 +141,8 @@ ctx.addEventListener("message", (event: MessageEvent<WorkerInbound>) => {
     }
     return;
   }
+
+  if (msg.kind === "warm") { void getPipeline().catch(() => {}); return; } // a real request reports what went wrong
 
   if (msg.kind === "transcribe") {
     void (async () => {

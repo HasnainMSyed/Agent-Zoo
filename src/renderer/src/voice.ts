@@ -34,7 +34,7 @@ export const VOICE: Partial<Record<AgentId, AgentVoice>> = {
 export const TARGET_SAMPLE_RATE = 16_000;
 export const MAX_RECORDING_MS = 180_000; // 3 minutes max per dictation
 const LIVE_FIRST_TICK_MS = 1_100;
-const LIVE_TICK_MS = 1_500;
+const LIVE_TICK_MS = 700;
 const SLOW_PASS_MS = 5_000;
 const MIN_NEW_PREVIEW_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 0.5);
 
@@ -247,7 +247,7 @@ class SpeechWorkerClient {
   /** Starts loading the worker early so the first live pass is ready sooner. */
   warm(): void {
     if (typeof Worker !== "undefined" && typeof window?.agents?.voice?.readRuntimeFile === "function") {
-      void this.ensureWorker().catch(() => {});
+      void this.ensureWorker().then(() => this.worker?.postMessage({ kind: "warm" })).catch(() => {});
     }
   }
 

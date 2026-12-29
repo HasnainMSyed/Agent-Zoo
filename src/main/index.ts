@@ -78,7 +78,8 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 760, minHeight: 520, show: !offscreen,
     title: "Agent Zoo", icon: logoPath, backgroundColor: "#191919", autoHideMenuBar: true,
-    webPreferences: { preload: join(import.meta.dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, offscreen, webviewTag: true },
+    webPreferences: { preload: join(import.meta.dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, offscreen, webviewTag: true,
+      enableBlinkFeatures: "SharedArrayBuffer" },
   });
   // Links in agent output open in the system browser, never inside the app.
   win.webContents.setWindowOpenHandler(({ url }) => {
