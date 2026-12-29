@@ -369,7 +369,6 @@ code, pre { font-family: var(--font-mono); font-size: 12.5px; }
 .home-session:hover { background: var(--surface-2); }
 .home-session .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-session .muted { font-size: 12px; }
-.home-error { max-width: 880px; margin: 0 auto 24px; }
 .usage-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
 @media (max-width: 920px) { .usage-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .usage-row { grid-template-columns: 1fr; } }
@@ -908,6 +907,16 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .files-menu button { border: 0; background: none; color: var(--text); text-align: left; padding: 6px 8px; border-radius: var(--r-sm); font-size: 12.5px; white-space: nowrap; }
 .files-menu button:hover, .files-menu button:focus-visible { background: var(--surface-2); outline-offset: -2px; }
 .files-menu-sep { height: 1px; background: var(--line); margin: 3px 4px; }
+/* The sidebar's "+": a new session in that project. */
+.new-here-wrap { display: flex; flex: none; }
+.new-here { border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1; padding: 2px 7px; border-radius: var(--r-sm); }
+.new-here:hover, .new-here[aria-expanded="true"] { color: var(--text); background: var(--surface-2); }
+.project-row .new-here { width: 34px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.project-row .new-here:hover { border-color: var(--accent); }
+.files-menu.new-here-menu { position: fixed; inset: auto; margin: 0; color: var(--text); max-width: min(300px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; }
+.new-here-menu button { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.new-here-menu button:disabled { opacity: .55; background: none; }
+.new-here-note { margin-left: auto; padding-left: 10px; font-size: 11px; color: var(--muted); }
 .ft-create { display: flex; flex-direction: column; gap: 3px; padding: 2px 8px 4px; }
 .ft-create-row { display: flex; align-items: center; gap: 4px; }
 .ft-input { flex: 1; min-width: 0; font: inherit; font-size: 12.5px; color: var(--text); background: var(--canvas); border: 1px solid var(--accent); border-radius: var(--r-sm); padding: 2px 6px; outline: none; }
@@ -1054,7 +1063,8 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .pe-page .cm-scroller { font-size: calc(15px * var(--text-scale, 1)); }
 
 /* The sidebar's project picker, and crews: agents that work together share a background. */
-.project-pick { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.project-row { display: flex; gap: 6px; margin: 2px 0 6px; }
+.project-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-md); }
 .project-pick:hover { border-color: var(--accent); } .project-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 .project-pick .ui-icon { flex: none; color: var(--muted); }
 .project-pick select { flex: 1; min-width: 0; padding: 8px 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 13px; font-weight: 500; text-overflow: ellipsis; }

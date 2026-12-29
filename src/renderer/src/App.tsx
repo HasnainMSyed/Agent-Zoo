@@ -596,7 +596,6 @@ export function App() {
         onSignIn={() => { setSettingsTab("general"); setShowSettings(true); }}
         onStart={(a, folder, prompt) => { start(a, { cwd: folder, prompt: prompt || undefined }); }}
         onResume={resumePast} />
-      {startError && <div className="error-banner home-error" role="alert">{startError}</div>}
     </>
   );
 
@@ -679,7 +678,8 @@ export function App() {
             named={nameOf} onRenameOpen={renameOpen} onRenameSaved={(p, name) => setNames(withName(names, keyOf(p), name))}
             onResume={resumePast} onUnpin={(path) => setPinned(pinned.filter((p) => p !== path))} onDrop={onDropLoad}
             savedCount={past.filter((p) => !list.some((s) => s.info.agent === p.agent && (s.nativeId ?? s.info.nativeId) === p.id)).length}
-            onSelect={selectSession} onClose={removeOpen} onRemove={(p) => forget(keyOf(p))} onBrowse={() => setBrowsing(!browsing)} />
+            onSelect={selectSession} onClose={removeOpen} onRemove={(p) => forget(keyOf(p))} onBrowse={() => setBrowsing(!browsing)}
+            onNew={(a, folder) => { setShowSettings(false); start(a, { cwd: folder }); }} />
           {updateOffered && updateLater && <button className="btn-small primary update-again" onClick={() => setUpdateLater(false)}>↑ Update to {update.version}</button>}
           <button className="feedback-row" onClick={() => setFeedback(true)}>How's Agent Zoo? <span>Give feedback</span></button>
           <button className={`profile-row ${showSettings ? "on" : ""}`} onClick={() => setShowSettings(!showSettings)} title="Settings">
@@ -704,7 +704,7 @@ export function App() {
 
       <main className="main" ref={mainRef}>
         <div className="main-col" ref={setChatArea}>
-        {startError && active && !showSettings && (
+        {startError && !showSettings && (
           <div className="bring-list"><div className="bring-error" role="alert"><span className="bring-text">{startError}</span>
             <button className="icon-btn" onClick={() => setStartError("")} aria-label="Dismiss">×</button></div></div>
         )}

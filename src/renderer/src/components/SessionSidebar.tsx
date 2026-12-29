@@ -3,10 +3,10 @@
 //  - SessionBrowser (a drawer that slides out from the sidebar): every conversation the agents have
 //    saved, grouped by folder, with search and agent tabs. Picking one opens it and closes the drawer.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import type { AgentId } from "@shared/events";
-import type { PastSession } from "@shared/commands";
+import type { AccountInfo, PastSession } from "@shared/commands";
 import { crewOf } from "@shared/crews";
 import { crewStyle } from "../together/crewColor";
 import { usePeople } from "../together/ui";
@@ -18,12 +18,14 @@ import { TerminalView, clearTerminalBuffer } from "./TerminalView";
 
 const PER_FOLDER = 5;
 const CLOUD_KEY = "cloud:codex";
+/** Where Claude cloud sessions are listed. It has no folder on this computer. */
+const CLAUDE_CLOUD = "cloud:claude";
 const AGENTS: AgentId[] = ["claude", "codex", "grok", "gemini"];
 
 interface Folder { key: string; name: string; path: string; open: Session[]; past: PastSession[]; latest: number }
 
 const folderName = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() || cwd;
-const folderKey = (s: Session) => (s.info.cloud ? "cloud:claude" : s.info.project ?? s.info.cwd);
+const folderKey = (s: Session) => (s.info.cloud ? CLAUDE_CLOUD : s.info.project ?? s.info.cwd);
 
 /** The project a session is listed under in the sidebar. */
 export const projectOf = folderKey;
@@ -45,6 +47,72 @@ function useRename(name: string, own: string | undefined, onRename: (name: strin
       </button>
     ),
   };
+}
+
+/** A project's "+": a small menu that starts a new session in its folder. */
+function NewHere({ name, path, onNew }: { name: string; path: string; onNew: (agent: AgentId, cwd: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [accounts, setAccounts] = useState<Record<AgentId, AccountInfo> | null>(null);
+  const button = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
+  const items = () => Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
+  const label = `New session in ${name}`;
+
+  // A popover sits above every panel, so nothing cuts it off. It opens under the button, or above it near the bottom.
+  useLayoutEffect(() => {
+    const m = menu.current, b = button.current;
+    if (!open || !m || !b) return;
+    m.showPopover();
+    const at = b.getBoundingClientRect(), below = at.bottom + 4;
+    m.style.top = `${below + m.offsetHeight <= innerHeight - 8 ? below : Math.max(8, at.top - 4 - m.offsetHeight)}px`;
+    m.style.left = `${Math.max(8, Math.min(at.right - m.offsetWidth, innerWidth - m.offsetWidth - 8))}px`;
+    items()[0]?.focus();
+  }, [open]);
+  // Close on a click elsewhere, or when the button moves away from under the menu.
+  useEffect(() => {
+    if (!open) return;
+    window.agents.accounts().then(setAccounts).catch(() => {});
+    const shut = () => setOpen(false);
+    const down = (e: Event) => { if (!menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) shut(); };
+    const scrolled = (e: Event) => { if ((e.target as Node).contains(button.current)) shut(); };
+    document.addEventListener("mousedown", down);
+    document.addEventListener("scroll", scrolled, true);
+    window.addEventListener("resize", shut);
+    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("scroll", scrolled, true); window.removeEventListener("resize", shut); };
+  }, [open]);
+  // The answer may switch off the row you're on.
+  useEffect(() => { if (open && !items().includes(document.activeElement as HTMLButtonElement)) (items()[0] ?? menu.current)?.focus(); }, [accounts]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const close = () => { setOpen(false); button.current?.focus(); };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!open) { if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); } return; }
+    if (e.key === "Tab") { close(); return; } // and Tab carries on from the button
+    const list = items(), i = list.indexOf(document.activeElement as HTMLButtonElement);
+    const next = e.key === "ArrowDown" ? i + 1 : e.key === "ArrowUp" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? -1 : null;
+    if (e.key !== "Escape" && next === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (next === null) close(); else list[(next + list.length) % list.length]?.focus();
+  };
+
+  return (
+    <span className="new-here-wrap" onKeyDown={onKeyDown}>
+      <button ref={button} className="new-here" onClick={() => setOpen((o) => !o)} aria-label={label} aria-haspopup="menu" aria-expanded={open} title={`${label}\n${path}`}>+</button>
+      {open && (
+        <div ref={menu} popover="manual" className="files-menu new-here-menu" role="menu" aria-label={label} tabIndex={-1}>
+          <div className="files-menu-where" title={path}>{label}</div>
+          {AGENTS.map((a) => {
+            const missing = accounts?.[a].installed === false;
+            return (
+              <button key={a} role="menuitem" disabled={missing} title={missing ? `${AGENT_NAMES[a]} isn't on this computer` : undefined} onClick={() => { close(); onNew(a, path); }}>
+                <span className={`dot agent-${a}`} aria-hidden="true" />{AGENT_NAMES[a]}
+                {missing && <span className="new-here-note">isn't on this computer</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </span>
+  );
 }
 
 function OpenRow({ s, active, label, own, onSelect, onClose, onRename }: { s: Session; active: boolean; label: string; own?: string; onSelect: () => void; onClose: () => void; onRename: (name: string) => void }) {
@@ -127,7 +195,7 @@ function SavedRow({ p, kept, onResume, onRemove, onRename }: { p: PastSession; k
  * It shows one project at a time (or all, if you pick that). An agent and its helpers are a crew:
  * one block in the crew's colour. There's nothing to choose for that.
  */
-export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, setFolded, activeId, project, onProject, label, savedCount, browsing, named, onRenameOpen, onRenameSaved, onSelect, onClose, onRemove, onBrowse, onResume, onUnpin, onDrop }: {
+export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, setFolded, activeId, project, onProject, label, savedCount, browsing, named, onRenameOpen, onRenameSaved, onSelect, onClose, onRemove, onBrowse, onResume, onUnpin, onDrop, onNew }: {
   sessions: Session[]; dormant: PastSession[]; past: PastSession[]; hidden: string[]; pinned: string[]; folded: string[]; setFolded: (v: string[]) => void;
   activeId: string | null; label: (s: Session) => string; savedCount: number; browsing: boolean;
   /** The project on show, or ALL_PROJECTS. */
@@ -136,6 +204,8 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
   named: (s: Session) => string | undefined; onRenameOpen: (s: Session, name: string) => void; onRenameSaved: (p: PastSession, name: string) => void;
   onSelect: (id: string) => void; onClose: (id: string) => void; onRemove: (p: PastSession) => void; onBrowse: () => void;
   onResume: (p: PastSession) => void; onUnpin: (path: string) => void; onDrop: (load: DragLoad) => void;
+  /** A new session in a project's folder. */
+  onNew: (agent: AgentId, cwd: string) => void;
 }) {
   const [showAll, setShowAll] = useState<string[]>([]);
   const drop = useDropTarget(onDrop);
@@ -207,13 +277,16 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
         {savedCount > 0 && <span className="bb-count">{savedCount}</span>}
       </button>
       {groups.length > 1 && (
-        <label className="project-pick" title={one?.[1].path ?? "Every project"}>
-          <svg className="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
-          <select aria-label="Project" value={one ? project : ALL_PROJECTS} onChange={(e) => onProject(e.target.value)}>
-            {groups.map(([key, g]) => <option key={key} value={key}>{g.name}{groups.some(([k, o]) => k !== key && o.name === g.name) ? ` (${g.path})` : ""}</option>)}
-            <option value={ALL_PROJECTS}>All projects</option>
-          </select>
-        </label>
+        <div className="project-row">
+          <label className="project-pick" title={one?.[1].path ?? "Every project"}>
+            <svg className="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
+            <select aria-label="Project" value={one ? project : ALL_PROJECTS} onChange={(e) => onProject(e.target.value)}>
+              {groups.map(([key, g]) => <option key={key} value={key}>{g.name}{groups.some(([k, o]) => k !== key && o.name === g.name) ? ` (${g.path})` : ""}</option>)}
+              <option value={ALL_PROJECTS}>All projects</option>
+            </select>
+          </label>
+          {one && one[0] !== CLAUDE_CLOUD && <NewHere key={one[0]} name={one[1].name} path={one[1].path} onNew={onNew} />}
+        </div>
       )}
       <nav className={`session-list drop-zone ${drop.over ? "drop-over" : ""}`} aria-label="Open sessions" {...drop.props}>
         {(one ? [one] : groups).map(([key, g]) => {
@@ -229,6 +302,7 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
                   {isFolded && <span className="folder-label-count">{g.items.length + g.kept.length || g.saved.length}</span>}
                 </button>
                 {g.pinned && <button className="unpin" onClick={() => onUnpin(g.path)} aria-label={`Unpin ${g.name}`} title="Unpin this folder">×</button>}
+                {!one && key !== CLAUDE_CLOUD && <NewHere name={g.name} path={g.path} onNew={onNew} />}
               </div>}
               <div className="fold" data-open={!isFolded}><div className="fold-inner">
                 {blocks(g.items, g.kept).map((b) => {
