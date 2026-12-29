@@ -126,7 +126,7 @@ code, pre { font-family: var(--font-mono); font-size: 12.5px; }
 @media (max-width: 1100px) {
   .app, .app.slim-right, .app.no-rail { grid-template-columns: 220px minmax(0, 1fr); }
   .app.no-left, .app.no-left.slim-right, .app.no-left.no-rail { grid-template-columns: 48px minmax(0, 1fr); }
-  .rail, .rail-slim { display: none; }
+  .app > .rail, .app > .rail-slim { display: none; }
 }
 
 /* Collapsing panels and folding sections */
@@ -282,8 +282,10 @@ code, pre { font-family: var(--font-mono); font-size: 12.5px; }
 .doc-btn:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
 .doc-btn.typing:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, var(--surface)); }
 .doc-btn:disabled { opacity: .5; }
-.composer-box { display: flex; gap: 8px; align-items: flex-end; border: 1px solid var(--line); background: var(--surface); border-radius: var(--r-lg); padding: 10px 10px 10px 14px; box-shadow: 0 4px 24px rgba(0, 0, 0, .12); }
+.composer-box { display: flex; gap: 8px; align-items: flex-end; border: 1px solid var(--line); background: var(--surface); border-radius: var(--r-lg); padding: 10px 10px 10px 14px; box-shadow: 0 4px 24px rgba(0, 0, 0, .12); transition: border-color .15s var(--ease); }
 .composer-box:focus-within { border-color: var(--accent); }
+.composer-box.live { border-color: var(--accent); box-shadow: 0 4px 24px color-mix(in srgb, var(--accent) 18%, rgba(0, 0, 0, .14)); }
+.composer-box.doc { flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; animation: rise .16s var(--ease); }
 .composer textarea { flex: 1; resize: none; border: 0; outline: 0; background: none; color: var(--text); font: inherit; max-height: 240px; padding: 4px 0; }
 .send { border: 0; border-radius: 999px; padding: 6px 14px; font-weight: 600; background: var(--accent); color: var(--on-accent); }
 .send:disabled { opacity: .4; } .send.stop { background: var(--text); color: var(--canvas); }
@@ -861,8 +863,8 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .voice-hint { display: flex; align-items: center; gap: 10px; margin: 8px 12px 0; padding: 7px 8px 7px 12px; border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); background: color-mix(in srgb, var(--accent) 9%, var(--surface)); font-size: 13px; animation: rise .2s var(--ease); }
 .voice-hint > span:nth-child(2) { flex: 1; }
 .voice-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
-.reduce-motion .voice-dot, .reduce-motion .composer-box .mic.recording, .reduce-motion .voice-spin, .reduce-motion .voice-card, .reduce-motion .voice-progress-bar { animation: none; transition: none; }
-@media (prefers-reduced-motion: reduce) { .voice-dot, .composer-box .mic.recording, .voice-spin, .voice-card, .voice-progress-bar { animation: none !important; transition: none !important; } }
+.reduce-motion .voice-dot, .reduce-motion .composer-box .mic.recording, .reduce-motion .voice-spin, .reduce-motion .voice-card, .reduce-motion .voice-progress-bar, .reduce-motion .composer-box.doc { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { .voice-dot, .composer-box .mic.recording, .voice-spin, .voice-card, .voice-progress-bar, .composer-box.doc { animation: none !important; transition: none !important; } }
 
 /* ---------- Update prompt ---------- */
 .update-toast { position: fixed; right: 18px; bottom: 18px; z-index: 40; width: min(360px, calc(100vw - 32px)); display: flex; gap: 12px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--surface); color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); box-shadow: 0 18px 50px rgba(0,0,0,.35); animation: rise .25s var(--ease); }
@@ -1033,26 +1035,28 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .modal.in-app-page { width: min(980px, calc(100vw - 60px)); height: calc(100vh - 60px); max-height: none; } .in-app-page webview { flex: 1; min-height: 0; border-radius: var(--r-md); overflow: hidden; background: #fff; } .in-app-page .modal-head p { margin: 2px 0 0; }
 .make-form { flex-wrap: wrap; } .make-form .text-input { flex: 1 1 100%; }
 
-/* The prompt as a document, over the chat */
-/* The chat keeps its place (and scroll) behind it; helper requests stay in view underneath. */
-.main-col:has(> .prompt-editor) > .transcript { flex: 0 0 0; visibility: hidden; } .main-col:has(> .prompt-editor) > .composer-dock { order: 2; } .main-col:has(> .prompt-editor) .composer { display: none; }
-.prompt-editor { order: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--canvas); animation: panel-in .15s var(--ease); }
-.pe-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
-.pe-tools { display: flex; gap: 2px; } .pe-tools button { min-width: 28px; height: 26px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font: 600 13px var(--font-ui); } .pe-tools button:hover { background: var(--surface-2); color: var(--text); }
-.pe-page { flex: 1; min-height: 0; overflow: hidden; display: flex; }
+/* The prompt expanded as a document inside the same prompt box; chat stays visible above it. */
+.prompt-editor { display: flex; flex-direction: column; min-height: 0; width: 100%; }
+.pe-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface-2) 55%, var(--surface)); }
+.pe-tools { display: flex; flex-wrap: wrap; gap: 2px; } .pe-tools button { min-width: 28px; height: 26px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font: 600 13px var(--font-ui); } .pe-tools button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); } .pe-tools button:disabled { opacity: .45; }
+.pe-collapse { display: inline-flex; align-items: center; gap: 5px; } .pe-collapse svg { width: 13px; height: 13px; }
+.pe-page { height: clamp(140px, 36vh, 380px); max-height: calc(100vh - 250px); min-height: 120px; overflow: hidden; display: flex; }
 .pe-page .cm-editor { flex: 1; min-width: 0; height: 100%; color: var(--text); } .pe-page .cm-editor.cm-focused { outline: none; }
-.pe-page .cm-scroller { font-family: var(--font-ui); font-size: 15px; line-height: 1.65; }
-.pe-page .cm-content { max-width: 760px; margin: 0 auto; padding: 28px 24px 40vh; caret-color: var(--accent); } .pe-page .cm-cursor { border-left: 2px solid var(--accent); }
+.pe-page .cm-scroller { font-family: var(--font-ui); font-size: 14.5px; line-height: 1.6; }
+.pe-page .cm-content { padding: 14px 16px 28px; caret-color: var(--accent); } .pe-page .cm-cursor { border-left: 2px solid var(--accent); }
 .pe-page .cm-selectionBackground, .pe-page .cm-editor.cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 28%, transparent) !important; }
 .pe-page .cm-placeholder { color: var(--muted); } .pe-page .cm-panels { background: var(--surface); color: var(--text); border-color: var(--line); }
-.pe-page .tok-heading { color: inherit; } .pe-h { font-weight: 700; line-height: 1.35 !important; } .pe-page .pe-h { padding-top: .5em; }
-.pe-h1 { font-size: 1.75em; } .pe-h2 { font-size: 1.4em; } .pe-h3 { font-size: 1.18em; }
+.pe-page .tok-heading { color: inherit; } .pe-h { font-weight: 700; line-height: 1.35 !important; } .pe-page .pe-h { padding-top: .35em; }
+.pe-h1 { font-size: 1.55em; } .pe-h2 { font-size: 1.3em; } .pe-h3 { font-size: 1.15em; }
 .pe-strong { font-weight: 700; } .pe-em { font-style: italic; } .pe-strike { text-decoration: line-through; color: var(--muted); }
 .pe-code { font-family: var(--font-mono); font-size: .88em; padding: 1px 5px; border-radius: 4px; background: var(--surface-2); } .pe-link { color: var(--link); }
-.pe-page .pe-block, .pe-page .pe-table { font-family: var(--font-mono); font-size: 13px; background: var(--surface); padding-left: 14px; padding-right: 14px; }
-.pe-page .pe-quote { border-left: 3px solid var(--accent); padding-left: 14px; color: var(--muted); }
+.pe-page .pe-block, .pe-page .pe-table { font-family: var(--font-mono); font-size: 13px; background: var(--surface-2); padding-left: 12px; padding-right: 12px; }
+.pe-page .pe-quote { border-left: 3px solid var(--accent); padding-left: 12px; color: var(--muted); }
 .pe-bullet { color: var(--accent); font-weight: 700; } .pe-tick { width: 15px; height: 15px; margin: 0 2px 0 0; vertical-align: -2px; accent-color: var(--accent); }
 .pe-rule { display: inline-block; width: 100%; border-top: 1px solid var(--line); vertical-align: middle; }
+.pe-foot { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; border-top: 1px solid var(--line); }
+.pe-hint { font-size: 11.5px; color: var(--muted); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pe-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
 
 /* ---------- Text size (Settings) ---------- */
 /* Only words you read and write: the chat, the prompt, files and output. Everything else keeps its size. */
@@ -1084,12 +1088,13 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 
 /* Pictures in a message, and waiting in the message box. */
 .pictures { display: flex; flex-wrap: wrap; gap: 8px; }
-.bubble .pictures { justify-content: flex-end; }
 .bubble .pictures:not(:last-child) { margin-bottom: 8px; }
 .picture { position: relative; display: flex; }
 .picture-open { padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); overflow: hidden; cursor: zoom-in; }
 .picture-open img { display: block; max-width: 220px; max-height: 160px; object-fit: contain; }
-.pictures.waiting { padding: 10px 12px 0; }
+.pictures.waiting { flex: 1 0 100%; padding: 6px 8px 4px 0; }
+.composer-box:not(.doc):has(> .waiting) { flex-wrap: wrap; }
+.composer-box.doc > .waiting { flex: none; padding: 12px 14px 4px; }
 .pictures.waiting img { width: 64px; height: 64px; object-fit: cover; }
 .picture-remove { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--text); line-height: 1; }
 .picture-remove:hover { border-color: var(--accent); }

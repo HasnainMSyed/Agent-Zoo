@@ -62,7 +62,7 @@ export function recordTranscriptEvent(state: TranscriptState, e: AgentEvent) {
   switch (e.kind) {
     case "user.message":
       state.hadTurn = true;
-      state.turns.push({ user: cleanUserText(e.text), assistant: "", edits: [], commands: [], questions: [] });
+      state.turns.push({ user: [e.images && `[${picturesNote(e.images.length)}, not included here]`, cleanUserText(e.text)].filter(Boolean).join(" "), assistant: "", edits: [], commands: [], questions: [] });
       break;
     case "message.delta":
       if (!e.parentToolId) ensureTurn(state).assistant += e.text;

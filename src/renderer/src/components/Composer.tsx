@@ -1,11 +1,12 @@
-import { createPortal } from "react-dom";
+import { usePictures } from "../usePictures";
+import { Pictures } from "./Pictures";
 import { PromptEditor } from "./PromptEditor";
 import { useMentions } from "../together/useMentions";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { modelInUse, type ModelOption, type SlashCommand } from "@shared/commands";
-import { insertTranscriptAtCursor } from "@shared/voice";
-import { dictateLocal, formatDuration, type AgentVoice } from "../voice";
-import { useVoiceModelState, VoiceSetupCard } from "./VoiceSetupCard";
+import { formatDuration, type AgentVoice } from "../voice";
+import { useVoiceDictation } from "../useVoiceDictation";
+import { VoiceSetupCard } from "./VoiceSetupCard";
 
 const MicIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -20,8 +21,6 @@ const DocIcon = () => (
 );
 
 const RUN_LABEL: Record<SlashCommand["run"], string | null> = { send: null, action: null, model: "Picker", effort: "Picker", terminal: "Opens in Terminal", panel: "Panel" };
-
-interface DictationJob { controller: AbortController; stop?: () => void }
 
 /** Ranks commands for the "/" menu: names that start with the query first, then ones that contain it. */
 function matchCommands(commands: SlashCommand[], query: string): SlashCommand[] {
@@ -63,75 +62,64 @@ function ModelPicker({ models, model, effort, focus, onPick, onClose }: {
   );
 }
 
-export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, status, commands, models, model, effort, onCommand, onPickModel, panel, modeLabel, onMode, draft, onDraft, big, onBig, voice, onVoiceTerminal }: {
-  running: boolean; disabled?: boolean; onSend: (text: string) => void; onQueue?: (text: string) => void; onStop: () => void; mascot: ReactNode; status: string;
+export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, status, commands, models, model, effort, onCommand, onPickModel, panel, modeLabel, onMode, draft, onDraft, pictures, onPictures, big, onBig, voice, onVoiceTerminal }: {
+  running: boolean; disabled?: boolean; onSend: (text: string, images?: string[]) => void; onQueue?: (text: string, images?: string[]) => void; onStop: () => void; mascot: ReactNode; status: string;
   commands: SlashCommand[]; models: ModelOption[]; model?: string; effort?: string;
   onCommand: (cmd: SlashCommand, args: string) => void; onPickModel: (model?: string, effort?: string) => void;
   /** An open panel (Claude's /mcp, /status, /context, mode), drawn above the input box. */
   panel?: ReactNode; modeLabel?: string; onMode?: () => void;
   draft: string; onDraft: (text: string) => void;
-  /** Writing the prompt as a document, over the chat (the element it covers), instead of in the box. */
-  big?: HTMLElement | null; onBig: (on: boolean) => void;
+  /** Pictures waiting to go with the message, kept per session like the draft. */
+  pictures: string[]; onPictures: (images: string[]) => void;
+  /** Expanded in place as a Markdown document inside the same prompt box. */
+  big?: boolean; onBig: (on: boolean) => void;
   voice?: AgentVoice; onVoiceTerminal?: () => void;
 }) {
   const [text, setText] = useState(draft);
   const [highlight, setHighlight] = useState(0);
   const [dismissed, setDismissed] = useState(false);
   const [picker, setPicker] = useState<null | "model" | "effort">(null);
+  const [commitCursor, setCommitCursor] = useState<number | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
-  const voiceModel = useVoiceModelState();
-  const [voiceSetupOpen, setVoiceSetupOpen] = useState(false);
-  const [dictation, setDictation] = useState<"starting" | "recording" | "transcribing" | null>(null);
-  const [elapsedSec, setElapsedSec] = useState(0);
-  const [voiceNote, setVoiceNote] = useState("");
-  const [voiceError, setVoiceError] = useState("");
-  const recording = useRef<DictationJob | null>(null);
-  const selectionRef = useRef<{ start: number; end: number } | null>(null);
-  const prevModelStatus = useRef(voiceModel.status);
-  useEffect(() => () => recording.current?.controller.abort(), []);
 
-  useEffect(() => {
-    if (prevModelStatus.current !== "installed" && voiceModel.status === "installed" && voiceSetupOpen) {
-      setVoiceSetupOpen(false);
-      setVoiceNote("Voice typing is ready. Click the microphone to start.");
-    }
-    prevModelStatus.current = voiceModel.status;
-  }, [voiceModel.status, voiceSetupOpen]);
+  const setValue = (v: string) => {
+    setText(v); onDraft(v); setHighlight(0); setDismissed(false); setCommitCursor(null);
+  };
 
-  useEffect(() => {
-    if (dictation !== "recording") { setElapsedSec(0); return; }
-    const started = Date.now();
-    const id = setInterval(() => setElapsedSec(Math.floor((Date.now() - started) / 1000)), 500);
-    return () => clearInterval(id);
-  }, [dictation]);
+  const dict = useVoiceDictation(text, (committed, cursor) => {
+    setText(committed);
+    onDraft(committed);
+    setHighlight(0);
+    setDismissed(false);
+    setCommitCursor(cursor);
+    requestAnimationFrame(() => {
+      const box = ref.current;
+      if (!box) return;
+      box.focus();
+      box.setSelectionRange(cursor, cursor);
+    });
+  });
 
-  useEffect(() => {
-    if (!dictation) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      e.stopPropagation();
-      recording.current?.controller.abort();
-      recording.current = null;
-      setDictation(null);
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [dictation]);
+  const pics = usePictures(pictures, onPictures, dict.setError);
+  const sendable = Boolean(text.trim() || pics.images.length);
 
   // The menu shows while typing a command name: "/" followed by no space yet.
-  const query = /^\/(\S*)$/.exec(text)?.[1];
+  const query = !big && !dict.active ? /^\/(\S*)$/.exec(text)?.[1] : undefined;
   const matches = useMemo(() => (query === undefined ? [] : matchCommands(commands, query)), [commands, query]);
   const menuOpen = query !== undefined && !dismissed && matches.length > 0;
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (el) { el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 240) + "px"; }
-  }, [text, big]); // hidden (and without a height) while the document is open
+  }, [dict.displayText, big]);
 
-  const setValue = (v: string) => {
-    setText(v); onDraft(v); setHighlight(0); setDismissed(false);
-  };
+  // Keep the compact textarea scrolled to the live caret while dictating.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || big || !dict.active || dict.liveCursor === null) return;
+    el.setSelectionRange(dict.liveCursor, dict.liveCursor);
+    el.scrollTop = el.scrollHeight;
+  }, [dict.displayText, dict.liveCursor, dict.active, big]);
 
   const run = (cmd: SlashCommand, args: string) => {
     setValue("");
@@ -150,89 +138,55 @@ export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, s
   const mentions = useMentions(text, setValue, highlight, setHighlight, () => setDismissed(true), dismissed);
   const submit = () => {
     const t = text.trim();
-    if (!t || disabled || recording.current) return;
-    if (mentions.submit(t)) { setValue(""); return; }
+    if (!sendable || disabled || dict.active) return;
+    if (mentions.submit(t)) { setValue(""); if (pics.images.length) dict.setNote("Letters to other agents only carry words, so the pictures are still here."); return; }
     const m = /^\/(\S+)\s*([\s\S]*)$/.exec(t);
     const cmd = m && commands.find((c) => c.name === m[1]);
     if (cmd) { if (!running || cmd.run === "terminal" || cmd.run === "panel" || cmd.run === "model" || cmd.run === "effort") run(cmd, m![2]!.trim()); return; }
-    if (running) {
-      if (onQueue) { onQueue(t); setValue(""); }
-      return;
-    }
-    onSend(t);
-    setValue("");
+    if (running && !onQueue) return;
+    (running ? onQueue! : onSend)(t, pics.images.length ? pics.images : undefined);
+    setValue(""); pics.clear();
   };
 
   const inUse = modelInUse(models, model), modelLabel = inUse?.id === "default" ? model : inUse?.label ?? model;
 
-  const captureSelection = () => {
+  const captureTextareaSelection = () => {
     const el = ref.current;
-    if (el) selectionRef.current = { start: el.selectionStart ?? el.value.length, end: el.selectionEnd ?? el.value.length };
+    if (el) dict.captureSelection(el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length);
   };
 
-  const cancelDictation = () => {
-    recording.current?.controller.abort();
-    recording.current = null;
-    setDictation(null);
-  };
-
-  const toggleDictation = async () => {
-    if (recording.current) { recording.current.stop?.(); return; }
-    setVoiceError("");
-    setVoiceNote("");
-
-    if (voiceModel.status !== "installed") {
-      setVoiceSetupOpen((open) => !open);
-      return;
-    }
-
-    setVoiceSetupOpen(false);
-    captureSelection();
-    const controller = new AbortController();
-    const job: DictationJob = { controller };
-    recording.current = job;
-    setDictation("starting");
-    try {
-      const transcript = await dictateLocal(controller.signal, {
-        onRecording: (stop) => { job.stop = stop; setDictation("recording"); },
-        onTranscribing: () => { job.stop = undefined; setDictation("transcribing"); },
-        onLimitReached: () => setVoiceNote("Reached the 3-minute recording limit. Transcribing what you said…"),
-      });
-      if (controller.signal.aborted) return;
-      const el = ref.current;
-      const current = el?.value ?? text;
-      const sel = selectionRef.current;
-      const start = sel?.start ?? el?.selectionStart ?? current.length;
-      const end = sel?.end ?? el?.selectionEnd ?? start;
-      const inserted = insertTranscriptAtCursor(current, start, end, transcript);
-      setValue(inserted.text);
-      selectionRef.current = { start: inserted.cursor, end: inserted.cursor };
-      setVoiceNote("");
-      requestAnimationFrame(() => {
-        const box = ref.current;
-        if (!box) return;
-        box.focus();
-        box.setSelectionRange(inserted.cursor, inserted.cursor);
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      if (!controller.signal.aborted) setVoiceError(message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
-    } finally {
-      if (recording.current === job) { recording.current = null; setDictation(null); }
-    }
-  };
+  const sendActions = (
+    <>
+      <button
+        className={`mic ${dict.status === "recording" ? "recording" : ""} ${dict.status === "transcribing" ? "busy" : ""}`}
+        onMouseDown={!big ? captureTextareaSelection : undefined}
+        onClick={() => { if (!big) captureTextareaSelection(); void dict.toggle(); }}
+        disabled={disabled || dict.status === "starting" || dict.status === "transcribing"}
+        aria-pressed={dict.status === "recording"}
+        aria-label={dict.status === "recording" ? "Stop voice recording" : dict.status === "starting" ? "Opening microphone" : dict.status === "transcribing" ? "Transcribing speech" : "Voice typing"}
+        title={dict.status === "recording" ? "Stop recording and keep text (Esc cancels)" : dict.status === "transcribing" ? "Finishing transcription on this computer…" : "Voice typing on this computer (click to speak)"}>
+        {dict.status === "recording" ? <StopIcon /> : <MicIcon />}
+      </button>
+      {running
+        ? <>
+            {onQueue && sendable && <button className="send queue" onClick={() => { submit(); if (big) onBig(false); }} disabled={disabled || dict.active} aria-label="Queue message">Queue</button>}
+            <button className="send stop" onClick={onStop} aria-label="Stop">Stop</button>
+          </>
+        : <button className="send" onClick={() => { submit(); if (big) onBig(false); }} disabled={!sendable || disabled || dict.active} aria-label="Send">Send</button>}
+    </>
+  );
 
   return (
-    <div className="composer" onKeyDownCapture={(e) => {
-      if (e.key === "Escape" && recording.current) { e.preventDefault(); e.stopPropagation(); cancelDictation(); return; }
-      if (e.key === "Escape" && voiceSetupOpen) { e.preventDefault(); e.stopPropagation(); setVoiceSetupOpen(false); }
-    }}>
+    <div className={`composer ${big ? "doc" : ""}`}>
       <div className="composer-mascot">{mascot}<span className="composer-status">{status}</span>
-        <button className={`doc-btn ${text.trim() ? "typing" : ""}`} onClick={() => { cancelDictation(); onBig(true); }} disabled={disabled || Boolean(dictation)} title="More room for a long prompt, with headings and lists. Enter never sends it.">
-          <DocIcon />Write as a document
-        </button>
+        {!big && (
+          <button className={`doc-btn ${dict.displayText.trim() ? "typing" : ""}`} onClick={() => onBig(true)} disabled={disabled}
+            title="Expand the message box for a longer prompt with headings and lists. Enter never sends it.">
+            <DocIcon />Write as a document
+          </button>
+        )}
       </div>
-      {mentions.menu}
+      {!big && mentions.menu}
       {menuOpen && (
         <div className="slash-menu" role="listbox" aria-label="Commands">
           {matches.map((c, i) => (
@@ -246,81 +200,80 @@ export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, s
           ))}
         </div>
       )}
-      {!picker && !voiceSetupOpen && panel}
-      {voiceSetupOpen && voiceModel.status !== "installed" && <VoiceSetupCard state={voiceModel} onClose={() => setVoiceSetupOpen(false)} />}
+      {!picker && !dict.setupOpen && panel}
+      {dict.setupOpen && dict.voiceModel.status !== "installed" && <VoiceSetupCard state={dict.voiceModel} onClose={() => dict.setSetupOpen(false)} />}
       {picker && <ModelPicker models={models} model={model} effort={effort} focus={picker} onClose={() => setPicker(null)} onPick={(m, e) => { onPickModel(m, e); setPicker(null); }} />}
-      {big && createPortal(<PromptEditor text={text} onChange={setValue} onClose={() => { onBig(false); ref.current?.focus(); }}
-        status={status} canSend={Boolean(text.trim()) && !disabled && !dictation && (!running || Boolean(onQueue))} sendLabel={running ? "Queue" : "Send"} onSend={() => { submit(); onBig(false); }} />, big)}
-      <div className="composer-box">
-        <textarea id="prompt" ref={ref} rows={1} value={text} disabled={disabled}
-          placeholder={running ? (onQueue ? "Type a follow-up to queue, or press Esc to stop" : "Working… press Esc to stop") : "Ask for a change, a fix, or an explanation. Type / for commands"}
-          onChange={(e) => { setValue(e.target.value); captureSelection(); }}
-          onSelect={captureSelection}
-          onKeyUp={captureSelection}
-          onClick={captureSelection}
-          onKeyDown={(e) => {
-            if (mentions.key(e)) return;
-            if (menuOpen) {
-              if (e.key === "ArrowDown") { e.preventDefault(); setHighlight((h) => (h + 1) % matches.length); return; }
-              if (e.key === "ArrowUp") { e.preventDefault(); setHighlight((h) => (h - 1 + matches.length) % matches.length); return; }
-              if (e.key === "Tab") { e.preventDefault(); setValue(`/${matches[highlight]!.name} `); return; }
-              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); choose(matches[highlight]!); return; }
-              if (e.key === "Escape") { e.preventDefault(); setDismissed(true); return; }
-            }
-            if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
-            if (e.key === "Escape" && running) onStop();
-            if (e.key === "Escape" && picker) setPicker(null);
-          }} />
-        <button
-          className={`mic ${dictation === "recording" ? "recording" : ""} ${dictation === "transcribing" ? "busy" : ""}`}
-          onMouseDown={captureSelection}
-          onClick={toggleDictation}
-          disabled={disabled || dictation === "starting" || dictation === "transcribing"}
-          aria-pressed={dictation === "recording"}
-          aria-label={dictation === "recording" ? "Stop voice recording" : dictation === "starting" ? "Opening microphone" : dictation === "transcribing" ? "Transcribing speech" : "Voice typing"}
-          title={dictation === "recording" ? "Stop recording and insert text (Esc cancels)" : dictation === "transcribing" ? "Transcribing speech on this computer…" : "Voice typing on this computer (click to speak)"}>
-          {dictation === "recording" ? <StopIcon /> : <MicIcon />}
-        </button>
-        {running
-          ? <>
-              {onQueue && text.trim() && <button className="send queue" onClick={submit} disabled={disabled || Boolean(dictation)} aria-label="Queue message">Queue</button>}
-              <button className="send stop" onClick={onStop} aria-label="Stop">Stop</button>
-            </>
-          : <button className="send" onClick={submit} disabled={!text.trim() || disabled || Boolean(dictation)} aria-label="Send">Send</button>}
+      <div className={`composer-box ${big ? "doc" : ""} ${dict.active ? "live" : ""} ${pics.over ? "picture-over" : ""}`} onPasteCapture={pics.onPasteCapture} {...pics.drop}>
+        {pics.images.length > 0 && <Pictures images={pics.images} onRemove={pics.remove} />}
+        {big ? (
+          <PromptEditor
+            text={dict.displayText}
+            onChange={setValue}
+            onClose={() => { onBig(false); requestAnimationFrame(() => ref.current?.focus()); }}
+            onSelectionChange={dict.captureSelection}
+            readOnly={dict.active || Boolean(disabled)}
+            cursor={dict.active ? dict.liveCursor : commitCursor}
+            actions={sendActions}
+          />
+        ) : (
+          <>
+            <textarea id="prompt" ref={ref} rows={1} value={dict.displayText} disabled={disabled} readOnly={dict.active}
+              placeholder={running ? (onQueue ? "Type a follow-up to queue, or press Esc to stop" : "Working… press Esc to stop") : "Ask for a change, a fix, or an explanation. Type / for commands"}
+              onChange={(e) => { setValue(e.target.value); captureTextareaSelection(); }}
+              onSelect={captureTextareaSelection}
+              onKeyUp={captureTextareaSelection}
+              onClick={captureTextareaSelection}
+              onKeyDown={(e) => {
+                if (dict.active) return;
+                if (mentions.key(e)) return;
+                if (menuOpen) {
+                  if (e.key === "ArrowDown") { e.preventDefault(); setHighlight((h) => (h + 1) % matches.length); return; }
+                  if (e.key === "ArrowUp") { e.preventDefault(); setHighlight((h) => (h - 1 + matches.length) % matches.length); return; }
+                  if (e.key === "Tab") { e.preventDefault(); setValue(`/${matches[highlight]!.name} `); return; }
+                  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); choose(matches[highlight]!); return; }
+                  if (e.key === "Escape") { e.preventDefault(); setDismissed(true); return; }
+                }
+                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
+                if (e.key === "Escape" && running) onStop();
+                if (e.key === "Escape" && picker) setPicker(null);
+              }} />
+            {sendActions}
+          </>
+        )}
       </div>
-      {(dictation || voiceNote || voiceError) && (
+      {(dict.status || dict.note || dict.error) && (
         <div className="voice-actions">
-          {dictation === "recording" && (
+          {dict.status === "recording" && (
             <>
               <span className="voice-dot" aria-hidden="true" />
-              <span className="voice-status" role="status">Recording {formatDuration(elapsedSec)}</span>
-              <button className="model-chip voice-action recording" onClick={toggleDictation}>Stop</button>
-              <button className="model-chip" onClick={cancelDictation}>Cancel (Esc)</button>
+              <span className="voice-status" role="status">Listening {formatDuration(dict.elapsedSec)}</span>
+              <button className="model-chip voice-action recording" onClick={() => { void dict.toggle(); }}>Stop</button>
+              <button className="model-chip" onClick={dict.cancel}>Cancel (Esc)</button>
             </>
           )}
-          {dictation === "starting" && (
+          {dict.status === "starting" && (
             <>
               <span className="voice-status" role="status">Opening microphone…</span>
-              <button className="model-chip" onClick={cancelDictation}>Cancel (Esc)</button>
+              <button className="model-chip" onClick={dict.cancel}>Cancel (Esc)</button>
             </>
           )}
-          {dictation === "transcribing" && (
+          {dict.status === "transcribing" && (
             <>
               <span className="spinner voice-spin" aria-hidden="true" />
-              <span className="voice-status" role="status">Transcribing on this computer…</span>
-              <button className="model-chip" onClick={cancelDictation}>Cancel (Esc)</button>
+              <span className="voice-status" role="status">Finishing on this computer…</span>
+              <button className="model-chip" onClick={dict.cancel}>Cancel (Esc)</button>
             </>
           )}
-          {!dictation && voiceNote && (
+          {!dict.status && dict.note && (
             <>
-              <span className="voice-status" role="status">{voiceNote}</span>
-              <button className="icon-btn voice-dismiss" onClick={() => setVoiceNote("")} aria-label="Dismiss notice">×</button>
+              <span className="voice-status" role="status">{dict.note}</span>
+              <button className="icon-btn voice-dismiss" onClick={() => dict.setNote("")} aria-label="Dismiss notice">×</button>
             </>
           )}
-          {voiceError && (
+          {dict.error && (
             <>
-              <span className="voice-error" role="alert">{voiceError}</span>
-              <button className="icon-btn voice-dismiss" onClick={() => setVoiceError("")} aria-label="Dismiss error">×</button>
+              <span className="voice-error" role="alert">{dict.error}</span>
+              <button className="icon-btn voice-dismiss" onClick={() => dict.setError("")} aria-label="Dismiss error">×</button>
             </>
           )}
         </div>
@@ -335,12 +288,12 @@ export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, s
           </button>
         )}
         {voice?.terminal && onVoiceTerminal && (
-          <button className="model-chip voice-action" onClick={onVoiceTerminal} disabled={disabled || running || Boolean(dictation)}
+          <button className="model-chip voice-action" onClick={onVoiceTerminal} disabled={disabled || running || dict.active}
             title={running ? "Wait for the agent to finish, or stop it, to talk" : voice.terminal.title}>
             {voice.terminal.label}
           </button>
         )}
-        <span className="composer-hint">{running && onQueue ? "Enter to queue · Shift+Enter for a new line · Esc to stop" : `Enter to send · Shift+Enter for a new line · / for commands${running ? " · Esc to stop" : ""}`}</span>
+        <span className="composer-hint">{big ? "Writing as a document · Enter adds a new line" : running && onQueue ? "Enter to queue · Shift+Enter for a new line · Esc to stop" : `Enter to send · Shift+Enter for a new line · / for commands${running ? " · Esc to stop" : ""}`}</span>
       </div>
     </div>
   );

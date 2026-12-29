@@ -3,6 +3,7 @@
 // 2. Per-agent live/terminal voice shortcuts kept for Claude (/voice) and Codex (Talk to Codex live).
 
 import type { AgentId } from "@shared/events";
+import { findSettlePoint, joinTranscripts, LANGUAGE_SPEECH_SEC, speechSeconds } from "./voice-stream";
 
 export interface AgentVoice {
   terminal: { label: string; title: string; hint: string; typeOnOpen?: () => Promise<string | undefined> };
@@ -32,11 +33,17 @@ export const VOICE: Partial<Record<AgentId, AgentVoice>> = {
 
 export const TARGET_SAMPLE_RATE = 16_000;
 export const MAX_RECORDING_MS = 180_000; // 3 minutes max per dictation
+const LIVE_FIRST_TICK_MS = 1_100;
+const LIVE_TICK_MS = 1_500;
+const SLOW_PASS_MS = 5_000;
+const MIN_NEW_PREVIEW_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 0.5);
 
 export interface DictationHandlers {
   onRecording: (stop: () => void) => void;
   onTranscribing: () => void;
+  onInterim?: (text: string) => void;
   onLimitReached?: () => void;
+  onPartialError?: (message: string) => void;
 }
 
 const SILENCE_MARKERS = /^\s*(\[(?:blank[_ ]audio|silence|inaudible|no[_ ]audio|no[_ ]speech|music)\]|\((?:blank[_ ]audio|silence|inaudible|no[_ ]audio|no[_ ]speech|music)\)|[.\s])*$/i;
@@ -123,8 +130,13 @@ async function decodeTo16kMono(blob: Blob): Promise<Float32Array> {
 type WorkerInbound =
   | { kind: "ready" }
   | { kind: "readModelFile"; reqId: number; relPath: string }
-  | { kind: "result"; jobId: number; text: string }
+  | { kind: "result"; jobId: number; text: string; language?: string }
   | { kind: "error"; jobId?: number; message: string };
+
+interface TranscribeResult {
+  text: string;
+  language?: string;
+}
 
 class SpeechWorkerClient {
   private worker: Worker | null = null;
@@ -132,7 +144,7 @@ class SpeechWorkerClient {
   /** Ends the wait for a worker that is stopped while it starts. */
   private giveUp: ((err: Error) => void) | null = null;
   private nextJobId = 1;
-  private activeJob: { jobId: number; resolve: (text: string) => void; reject: (err: Error) => void } | null = null;
+  private activeJob: { jobId: number; resolve: (res: TranscribeResult) => void; reject: (err: Error) => void } | null = null;
 
   private ensureWorker(): Promise<void> {
     if (this.worker && this.readyPromise) return this.readyPromise;
@@ -173,7 +185,7 @@ class SpeechWorkerClient {
           if (this.activeJob?.jobId === msg.jobId) {
             const job = this.activeJob;
             this.activeJob = null;
-            job.resolve(msg.text);
+            job.resolve({ text: msg.text, language: msg.language });
           }
           return;
         }
@@ -232,7 +244,14 @@ class SpeechWorkerClient {
     old?.terminate();
   }
 
-  async transcribe(pcm: Float32Array, signal: AbortSignal): Promise<string> {
+  /** Starts loading the worker early so the first live pass is ready sooner. */
+  warm(): void {
+    if (typeof Worker !== "undefined" && typeof window?.agents?.voice?.readRuntimeFile === "function") {
+      void this.ensureWorker().catch(() => {});
+    }
+  }
+
+  async transcribe(pcm: Float32Array, signal: AbortSignal, opts?: { language?: string; detectLanguage?: boolean }): Promise<TranscribeResult> {
     signal.throwIfAborted();
     await this.ensureWorker();
     signal.throwIfAborted();
@@ -240,7 +259,7 @@ class SpeechWorkerClient {
     if (!worker) throw new Error("The speech engine isn't ready. Try again.");
 
     const jobId = this.nextJobId++;
-    return new Promise<string>((resolve, reject) => {
+    return new Promise<TranscribeResult>((resolve, reject) => {
       const onAbort = () => {
         // Stop CPU work immediately when the user cancels mid-transcription.
         this.reset();
@@ -249,11 +268,17 @@ class SpeechWorkerClient {
       signal.addEventListener("abort", onAbort, { once: true });
       this.activeJob = {
         jobId,
-        resolve: (text) => { signal.removeEventListener("abort", onAbort); resolve(text); },
+        resolve: (res) => { signal.removeEventListener("abort", onAbort); resolve(res); },
         reject: (err) => { signal.removeEventListener("abort", onAbort); reject(err); },
       };
       const copy = new Float32Array(pcm);
-      worker.postMessage({ kind: "transcribe", jobId, audio: copy }, [copy.buffer]);
+      worker.postMessage({
+        kind: "transcribe",
+        jobId,
+        audio: copy,
+        language: opts?.language,
+        detectLanguage: opts?.detectLanguage,
+      }, [copy.buffer]);
     });
   }
 }
@@ -270,7 +295,7 @@ export async function transcribePcm(pcm: Float32Array, signal: AbortSignal): Pro
   if (isSpeechSilent(pcm)) {
     throw new Error("No speech was heard. Try speaking closer to the microphone.");
   }
-  const raw = await speechWorker.transcribe(pcm, signal);
+  const { text: raw } = await speechWorker.transcribe(pcm, signal);
   const text = cleanTranscript(raw);
   if (!text) {
     throw new Error("No speech was heard. Try again.");
@@ -278,7 +303,7 @@ export async function transcribePcm(pcm: Float32Array, signal: AbortSignal): Pro
   return text;
 }
 
-/** Records from the microphone in memory, stops cleanly, and transcribes offline in the Web Worker. */
+/** Records from the microphone in memory, streams live updates, and finishes offline in the Web Worker. */
 export async function dictateLocal(signal: AbortSignal, handlers: DictationHandlers): Promise<string> {
   signal.throwIfAborted();
 
@@ -301,15 +326,104 @@ export async function dictateLocal(signal: AbortSignal, handlers: DictationHandl
     throw new Error(describeMicError(err));
   }
 
+  // Live transcription state: earlier stretches settle at pauses so work stays bounded.
+  let settledSamples = 0;
+  let settledText = "";
+  let lastPassSamples = 0;
+  let lastUnsettledText = "";
+  let lockedLang: string | undefined;
+  let slowMode = false;
+  let stopping = false;
+  let inFlight: Promise<void> | null = null;
+  let tickTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const runPass = async (slice: Float32Array, pcmTotal: Float32Array, forceDetect: boolean): Promise<string> => {
+    const shouldDetect = !lockedLang && (forceDetect || speechSeconds(pcmTotal) >= LANGUAGE_SPEECH_SEC);
+    const t0 = performance.now();
+    const res = await speechWorker.transcribe(slice, signal, { language: lockedLang, detectLanguage: shouldDetect });
+    if (performance.now() - t0 > SLOW_PASS_MS) slowMode = true;
+    if (shouldDetect && res.language) lockedLang = res.language;
+    return cleanTranscript(res.text);
+  };
+
   let recording: Blob;
   try {
     signal.throwIfAborted();
     const mimeType = pickRecorderMimeType();
     const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    const resolvedMime = mimeType ?? (recorder.mimeType || "audio/webm");
     const chunks: Blob[] = [];
-    const stop = () => { if (recorder.state !== "inactive") recorder.stop(); };
+    const stop = () => {
+      stopping = true;
+      if (tickTimer) { clearTimeout(tickTimer); tickTimer = null; }
+      if (recorder.state !== "inactive") recorder.stop();
+    };
+
+    const scheduleTick = (delay: number) => {
+      if (stopping || signal.aborted || !handlers.onInterim) return;
+      tickTimer = setTimeout(() => {
+        tickTimer = null;
+        if (stopping || signal.aborted) return;
+        if (!chunks.length) { scheduleTick(250); return; } // a slow microphone hasn't sent anything yet
+        let next = LIVE_TICK_MS;
+        const job = (async () => {
+          let pcm: Float32Array;
+          try {
+            pcm = await decodeTo16kMono(new Blob(chunks.slice(), { type: resolvedMime }));
+          } catch {
+            return;
+          }
+          if (stopping || signal.aborted || pcm.length <= settledSamples) return;
+
+          const unsettled = pcm.subarray(settledSamples);
+          const settleAt = findSettlePoint(unsettled);
+          if (settleAt !== null) {
+            const toSettle = unsettled.subarray(0, settleAt);
+            if (isSpeechSilent(toSettle)) {
+              settledSamples += settleAt;
+              lastPassSamples = settledSamples;
+              lastUnsettledText = "";
+              return;
+            }
+            try {
+              const piece = await runPass(toSettle, pcm, false);
+              if (signal.aborted) return;
+              settledText = joinTranscripts(settledText, piece);
+              settledSamples += settleAt;
+              lastPassSamples = settledSamples;
+              lastUnsettledText = "";
+              // Words after the cut were already on screen: hear them again straight away instead of taking them off.
+              if (slowMode || isSpeechSilent(unsettled.subarray(settleAt))) handlers.onInterim?.(settledText); else next = 0;
+            } catch {
+              // Keep recording if a live pass fails; the next pass or Stop will try again.
+            }
+            return;
+          }
+
+          // Slow computer: skip unsettled previews and only update when a stretch settles.
+          if (slowMode) return;
+          if (pcm.length - lastPassSamples < MIN_NEW_PREVIEW_SAMPLES) return;
+          if (isSpeechSilent(unsettled)) return;
+          try {
+            const piece = await runPass(unsettled, pcm, false);
+            if (signal.aborted) return;
+            lastUnsettledText = piece;
+            lastPassSamples = pcm.length;
+            const combined = joinTranscripts(settledText, lastUnsettledText);
+            if (combined) handlers.onInterim?.(combined);
+          } catch {
+            // Keep recording; Stop handles final transcription or reports partial text.
+          }
+        })().finally(() => {
+          if (inFlight === job) inFlight = null;
+          scheduleTick(next);
+        });
+        inFlight = job;
+      }, delay);
+    };
 
     recorder.start(250);
+    if (handlers.onInterim) speechWorker.warm();
     const timer = setTimeout(() => {
       handlers.onLimitReached?.();
       stop();
@@ -318,12 +432,14 @@ export async function dictateLocal(signal: AbortSignal, handlers: DictationHandl
     try {
       recording = await new Promise<Blob>((resolve, reject) => {
         recorder.ondataavailable = ({ data }) => { if (data.size) chunks.push(data); };
-        recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType ?? (recorder.mimeType || "audio/webm") }));
+        recorder.onstop = () => resolve(new Blob(chunks, { type: resolvedMime }));
         recorder.onerror = () => reject(new Error("The microphone stopped recording. Try again."));
         handlers.onRecording(stop);
+        scheduleTick(LIVE_FIRST_TICK_MS);
       });
     } finally {
       clearTimeout(timer);
+      if (tickTimer) { clearTimeout(tickTimer); tickTimer = null; }
       signal.removeEventListener("abort", stop);
       stop();
     }
@@ -335,12 +451,52 @@ export async function dictateLocal(signal: AbortSignal, handlers: DictationHandl
   signal.throwIfAborted();
   handlers.onTranscribing();
 
+  // Wait for any in-flight live pass so only one transcription runs at a time.
+  const pending = inFlight as Promise<void> | null;
+  if (pending) {
+    await pending.catch(() => {});
+    signal.throwIfAborted();
+  }
+
+  const heardSoFar = joinTranscripts(settledText, lastUnsettledText);
   let pcm: Float32Array;
   try {
     pcm = await decodeTo16kMono(recording);
   } catch {
+    if (heardSoFar) {
+      handlers.onPartialError?.("Kept the text heard so far. The last part couldn't be read.");
+      return heardSoFar;
+    }
     throw new Error("No speech was heard. Try speaking a bit longer.");
   }
   signal.throwIfAborted();
-  return transcribePcm(pcm, signal);
+
+  const unsettled = pcm.subarray(Math.min(settledSamples, pcm.length));
+  const canReuseLastPass =
+    lockedLang !== undefined &&
+    lastPassSamples > settledSamples &&
+    pcm.length >= lastPassSamples &&
+    (pcm.length === lastPassSamples || isSpeechSilent(pcm.subarray(lastPassSamples)));
+
+  let finalTail = "";
+  if (canReuseLastPass) {
+    finalTail = lastUnsettledText;
+  } else if (!isSpeechSilent(unsettled)) {
+    try {
+      finalTail = await runPass(unsettled, pcm, !lockedLang);
+    } catch (err) {
+      if (signal.aborted) throw err;
+      if (heardSoFar) {
+        handlers.onPartialError?.("Kept the text heard so far. The last part couldn't be transcribed.");
+        return heardSoFar;
+      }
+      throw err;
+    }
+  }
+
+  const final = joinTranscripts(settledText, finalTail);
+  if (!final) {
+    throw new Error("No speech was heard. Try again.");
+  }
+  return final;
 }

@@ -7,13 +7,13 @@ import { VOICE_MODEL, pickLanguage } from "@shared/voice";
 
 type WorkerInbound =
   | { kind: "init"; ortMjs: ArrayBuffer; ortWasm: ArrayBuffer }
-  | { kind: "transcribe"; jobId: number; audio: Float32Array }
+  | { kind: "transcribe"; jobId: number; audio: Float32Array; language?: string; detectLanguage?: boolean }
   | { kind: "modelFile"; reqId: number; data?: ArrayBuffer; error?: string };
 
 type WorkerOutbound =
   | { kind: "ready" }
   | { kind: "readModelFile"; reqId: number; relPath: string }
-  | { kind: "result"; jobId: number; text: string }
+  | { kind: "result"; jobId: number; text: string; language?: string }
   | { kind: "error"; jobId?: number; message: string };
 
 const ctx = self as unknown as {
@@ -144,7 +144,7 @@ ctx.addEventListener("message", (event: MessageEvent<WorkerInbound>) => {
     void (async () => {
       try {
         const asr = await getPipeline();
-        const language = await languageOf(asr, msg.audio);
+        const language = msg.language ?? (msg.detectLanguage === false ? undefined : await languageOf(asr, msg.audio));
         const out = await asr(msg.audio, {
           task: "transcribe",
           ...(language ? { language } : {}),
@@ -153,7 +153,7 @@ ctx.addEventListener("message", (event: MessageEvent<WorkerInbound>) => {
           return_timestamps: false,
         });
         const text = Array.isArray(out) ? out.map((o) => o.text ?? "").join(" ") : (out?.text ?? "");
-        ctx.postMessage({ kind: "result", jobId: msg.jobId, text });
+        ctx.postMessage({ kind: "result", jobId: msg.jobId, text, language });
       } catch (err) {
         ctx.postMessage({
           kind: "error",

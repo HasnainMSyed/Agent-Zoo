@@ -12,6 +12,7 @@ import { apply, newSession, type Item, type Session } from "../../../renderer/sr
 import type { ZooCore } from "../core";
 import page from "./page.html?raw";
 import { qrCode } from "./qr";
+import { picturesNote } from "@shared/images";
 
 const PAIR_MS = 10 * 60_000;
 const TRIES = 5;
@@ -201,7 +202,7 @@ export class PhoneServer {
 /** What the phone shows of one item in the chat. */
 function simple(i: Item): Record<string, unknown>[] {
   switch (i.type) {
-    case "user": { const all = parseEnvelopes(i.text); return all.length ? all.map((e) => ({ type: "letter", from: e.attrs.from ?? "Agent Zoo", text: e.body })) : [{ type: "user", text: i.text }]; }
+    case "user": { const all = parseEnvelopes(i.text); return all.length ? all.map((e) => ({ type: "letter", from: e.attrs.from ?? "Agent Zoo", text: e.body })) : [{ type: "user", text: [i.images && `[${picturesNote(i.images.length)}]`, i.text].filter(Boolean).join(" ") }]; }
     case "assistant": return i.text ? [{ type: "agent", text: i.text }] : [];
     case "tool": return [{ type: "tool", text: `${i.name}: ${i.title}`.slice(0, 200), ok: i.ok }];
     case "permission": return [{ type: "ask", id: i.id, name: i.name, title: i.title, reason: i.reason, question: i.question, decision: i.decision && (i.options.find((o) => o.id === i.decision)?.label ?? "Answered"),

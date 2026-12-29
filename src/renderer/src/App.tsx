@@ -196,8 +196,8 @@ export function App() {
   // The session whose Terminal view was opened to talk (shows how voice works there).
   const [voiceHint, setVoiceHint] = useState<string | null>(null);
   const drafts = useRef(new Map<string, string>());
-  const [writing, setWriting] = useState<string | null>(null); // the session whose prompt is open as a document
-  const [chatArea, setChatArea] = useState<HTMLElement | null>(null);
+  const draftPictures = useRef(new Map<string, string[]>());
+  const [writing, setWriting] = useState<string | null>(null); // the session whose prompt is expanded as a document
   const [draftSeq, setDraftSeq] = useState(0); // bumps when something other than typing changes the draft
   // A new version of the app: what's downloaded, whether it's put off till later, and whether it's waiting for agents.
   const [update, setUpdate] = useState<UpdateInfo>({ status: "idle" });
@@ -382,7 +382,7 @@ export function App() {
   const voice = VOICE[agent];
 
   const decide = (permId: string, d: PermissionOption["id"]) => { if (activeId) window.agents.command(activeId, { kind: "permission", id: permId, decision: d }); };
-  const send = (text: string) => { if (activeId) window.agents.command(activeId, { kind: "send", text }); };
+  const send = (text: string, images?: string[]) => { if (activeId) window.agents.command(activeId, { kind: "send", text, images }).catch((err) => showError(activeId, err)); };
   const stop = () => { if (activeId) window.agents.command(activeId, { kind: "interrupt" }); };
   const showError = (id: string, err: unknown) => {
     const message = err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(err);
@@ -397,7 +397,7 @@ export function App() {
   };
   const runCommand = (id: string, cmd: SessionCommand) => { window.agents.command(id, cmd).catch((err) => showError(id, err)); };
   const closeSession = (id: string) => {
-    drafts.current.delete(id);
+    drafts.current.delete(id); draftPictures.current.delete(id);
     for (const t of [id, ...(shells[id]?.list.map((x) => x.id) ?? [])]) clearTerminalBuffer(t);
     window.agents.closeSession(id).then(() => refreshPast()); // also ends its shells
     setShells((prev) => { const next = { ...prev }; delete next[id]; return next; });
@@ -703,7 +703,7 @@ export function App() {
       )}
 
       <main className="main" ref={mainRef}>
-        <div className="main-col" ref={setChatArea}>
+        <div className="main-col">
         {startError && !showSettings && (
           <div className="bring-list"><div className="bring-error" role="alert"><span className="bring-text">{startError}</span>
             <button className="icon-btn" onClick={() => setStartError("")} aria-label="Dismiss">×</button></div></div>
@@ -787,7 +787,7 @@ export function App() {
           <div className="composer-dock" ref={dockRef}>
           <div className="zoo-above"><HelperRequests /><BrowserAsk /><MailReview /><QueueStrip /></div>
           <Composer key={`${active.info.id}:${draftSeq}`} running={active.running} disabled={active.exited && Boolean(active.info.cloud)} onSend={send}
-            onQueue={active.info.cloud ? undefined : (text) => { window.agents.zoo.call("zoo:enqueue", { sessionId: active.info.id, text }).catch((err) => showError(active.info.id, err)); }}
+            onQueue={active.info.cloud ? undefined : (text, images) => { window.agents.zoo.call("zoo:enqueue", { sessionId: active.info.id, text, images }).catch((err) => showError(active.info.id, err)); }}
             onStop={stop}
             commands={active.commands} models={active.models} model={active.model} effort={active.effort}
             onCommand={(cmd, args) => {
@@ -805,8 +805,9 @@ export function App() {
               : active.info.agent === "codex" ? `Access: ${modeLabel(active.permissionMode ?? "auto", "codex")}`
               : active.info.agent === "gemini" ? `Approvals: ${modeLabel(active.permissionMode ?? "default", "gemini")}` : undefined}
             onMode={() => setPanel(panel?.kind === "mode" && panel.sessionId === active.info.id ? null : { sessionId: active.info.id, kind: "mode" })}
-            draft={drafts.current.get(active.info.id) ?? ""} big={writing === active.info.id ? chatArea : null} onBig={(on) => setWriting(on ? active.info.id : null)}
-            onDraft={(text) => drafts.current.set(active.info.id, text)} voice={voice}
+            draft={drafts.current.get(active.info.id) ?? ""} big={writing === active.info.id} onBig={(on) => setWriting(on ? active.info.id : null)}
+            onDraft={(text) => drafts.current.set(active.info.id, text)}
+            pictures={draftPictures.current.get(active.info.id) ?? []} onPictures={(images) => draftPictures.current.set(active.info.id, images)} voice={voice}
             onVoiceTerminal={async () => {
               const id = active.info.id;
               try {

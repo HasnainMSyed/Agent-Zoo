@@ -58,17 +58,18 @@ export function usePictures(start: string[], onChange: (images: string[]) => voi
     remove: (i: number) => set(now.current.filter((_, n) => n !== i)),
     clear: () => set([]),
     /** Text wins when the clipboard has both (a copied table or web page also carries a picture of itself). */
-    onPaste: (e: ClipboardEvent) => {
+    onPasteCapture: (e: ClipboardEvent) => {
       const files = pictures(e.clipboardData);
       if (!files.length || e.clipboardData.getData("text/plain")) return;
-      e.preventDefault(); void add(files);
+      e.preventDefault(); e.stopPropagation(); void add(files);
     },
+    /** Caught on the way down, before the document editor takes the file's bytes for text. */
     drop: {
-      onDragOver: (e: DragEvent) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; if (!over) setOver(true); },
+      onDragOverCapture: (e: DragEvent) => { if (!hasFiles(e)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = "copy"; if (!over) setOver(true); },
       onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); },
-      onDrop: (e: DragEvent) => {
+      onDropCapture: (e: DragEvent) => {
         if (!hasFiles(e)) return;
-        e.preventDefault(); setOver(false);
+        e.preventDefault(); e.stopPropagation(); setOver(false);
         const files = pictures(e.dataTransfer);
         if (files.length) void add(files); else onError("Only pictures can be dropped here. For other files, use the Files panel.");
       },
