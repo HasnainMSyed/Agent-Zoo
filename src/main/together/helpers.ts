@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { STOPPED, type AgentId } from "@shared/events";
-import { WAITING_FOR_SPOT, agents, helperMode, rank, usageWarning, type Helper, type HelperState, type Request } from "@shared/helpers";
+import { WAITING_FOR_SPOT, agents, helperMode, helperName, rank, usageWarning, type Helper, type HelperState, type Request } from "@shared/helpers";
 import { matchModel } from "@shared/models";
 import { envelope, parseEnvelope, type Person } from "@shared/together";
 import { budgetNote } from "@shared/budget";
@@ -122,13 +122,13 @@ export function addHelpers(core: ZooCore) {
     if (i >= 0) requests.splice(i, 1);
     changed();
   }
-  function request(id: string, agent: AgentId, task: string, approved: boolean, separate = false, model?: string, effort?: string, review = false, reviews?: string) {
+  function request(id: string, agent: AgentId, task: string, approved: boolean, separate = false, model?: string, effort?: string, review = false, reviews?: string, name?: string) {
     const p = core.isSide(id) ? core.me(id) : core.remember(id);
     if (!p || p.guest) throw new Error("Open a local session first.");
     if (core.isSide(id)) throw new Error("A side chat can't start helpers. Keep it as its own session first, or ask in the main chat.");
     const ceiling = review ? 0 : rank(p.agent, core.state(id)?.permissionMode);
     if (approved && !helperMode(agent, ceiling)) throw new Error("Grok can't start in read-only mode. Choose another agent.");
-    const r: Request = { id: randomUUID(), from: p.handle, parentKey: p.key, project: p.project, agent, task, model, effort, separate, review, reviews, byUser: approved,
+    const r: Request = { id: randomUUID(), from: p.handle, parentKey: p.key, project: p.project, agent, task, name, model, effort, separate, review, reviews, byUser: approved,
       ceiling, phase: approved ? "queued" : "approval", warning: usageWarning(core.usage(), agent) };
     parents.set(r.id, id);
     requests.push(r);
@@ -172,7 +172,7 @@ export function addHelpers(core: ZooCore) {
         return;
       }
       const cwd = copy?.cwd ?? (r.reviews ? find(r.reviews).cwd : p.cwd);
-      const info = core.open({ agent: r.agent, cwd, project: p.project, parent: id, title: r.task.slice(0, 60),
+      const info = core.open({ agent: r.agent, cwd, project: p.project, parent: id, handle: r.name, title: r.name ? r.name[0]!.toUpperCase() + r.name.slice(1).replace(/-/g, " ") : r.task.slice(0, 60),
         permissionMode: mode, model: r.model, effort: r.effort });
       children.set(r.id, info.id);
       h = { id: r.id, project: p.project, from: p.handle, parentKey: p.key, handle: core.me(info.id)!.handle, agent: r.agent, task: r.task,
@@ -443,15 +443,15 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
 
   const budget = (agent: AgentId) => { const n = budgetNote(core.usage(), agent, core.settings.value.limitWaits); return n ? ` ${n}` : ""; };
   core.tool({
-    name: "zoo_start_helper", description: "Ask the user to approve one helper. Look at the plan limits in zoo_people first and pick an agent with enough left. The report arrives in this chat; if the user declines, you are told. A separate copy starts from the last commit.",
-    input: schema({ agent: { ...string, enum: agents }, task: string, model: string, effort: string, separate: { type: "boolean" } }, "agent", "task"),
+    name: "zoo_start_helper", description: "Ask the user to approve one helper. Look at the plan limits in zoo_people first and pick an agent with enough left. Name it after its job in one to three words (\"voice-typing\"). The report arrives in this chat; if the user declines, you are told. A separate copy starts from the last commit.",
+    input: schema({ agent: { ...string, enum: agents }, name: string, task: string, model: string, effort: string, separate: { type: "boolean" } }, "agent", "name", "task"),
     async run(a, { caller }) {
       if (a.separate !== undefined && typeof a.separate !== "boolean") throw new Error("Separate must be true or false.");
       const agent = agentId(a.agent), task = text(a.task), wanted = [option(a.model), option(a.effort)] as const;
       const { model, effort } = matchModel(agent, await core.models(agent), ...wanted);
       // Numbers from a while ago would mislead both the agent and the user; a slow answer isn't waited for.
       await Promise.race([core.freshUsage([agent]), new Promise(r => setTimeout(r, 8000).unref())]);
-      const r = request(caller, agent, task, false, a.separate, model, effort);
+      const r = request(caller, agent, task, false, a.separate, model, effort, false, undefined, helperName(a.name));
       const mode = helperMode(agent, r.ceiling);
       const limit = mode === "plan" || mode === "read-only" ? " With this session's current permissions it can only read, not change files. If the task needs edits, tell the user: they can decline, change this session's mode and have you ask again." : "";
       return `Waiting for the user.${limit} Request ${r.id}. Do not ask again or wait for it: the report arrives here as a new message, and you are told if the user declines. zoo_helpers shows how it stands.${budget(agent)}`;
@@ -483,7 +483,7 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
   core.tool({ name: "zoo_helpers", description: "List your helpers and their status.", input: schema({}),
     run(_, { caller }) {
       return JSON.stringify([...owned(caller).map(h => ({ handle: child(h)?.handle ?? h.handle, task: short(h.task), status: child(h)?.status, outcome: h.outcome })),
-        ...requests.filter(r => parent(r)?.sessionId === caller).map(r => ({ agent: r.agent, task: short(r.task), status: r.phase }))]);
+        ...requests.filter(r => parent(r)?.sessionId === caller).map(r => ({ agent: r.agent, name: r.name, task: short(r.task), status: r.phase }))]);
     } });
   core.tool({ name: "zoo_message_helper", description: "Give a follow-up task to one of your helpers in the same conversation.",
     input: schema({ handle: string, message: string }, "handle", "message"),

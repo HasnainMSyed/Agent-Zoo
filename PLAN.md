@@ -142,8 +142,12 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 - [x] A new approval mode counts for the task that's running (Codex and Gemini; Claude already did this)
 - [x] A "+" beside the project starts a new session in it
 - [x] Agents suggest splitting separate jobs between helpers
-- [ ] Voice typing shows the words while you speak
-- [ ] "Write as a document" opens inside the prompt box, with the microphone
+- [x] Voice typing shows the words while you speak
+- [x] "Write as a document" opens inside the prompt box, with the microphone
+- [x] Paste or drop pictures into the message box, for every agent
+- [x] A helper gets a name after its job ("voice-typing") from the agent that asks for it
+- [ ] The effort level is a slider that changes colour
+- [ ] Agents weigh up doing it themselves, a new helper or one that already knows the work, and which model fits
 
 ### 0.6.1
 

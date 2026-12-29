@@ -53,7 +53,7 @@ function Approval({ r }: { r: Request }) {
   const warning = usageWarning(usage, agent) ?? (agent === r.agent && r.warning);
   const decide = (allow: boolean) => window.agents.zoo.call("helpers:decide", { id: r.id, agent, model, effort, allow, reason: reason.trim() }).catch(e => setError(errorText(e)));
   return <section className="helper-request">
-    <strong>@{r.from} wants a helper</strong>
+    <strong>@{r.from} wants a helper{r.name && <>: @{r.name}</>}</strong>
     <div className="helper-task" dir="auto">{r.task}</div>
     <div className="helper-actions">
       <AgentPick agent={agent} model={model} effort={effort} onChange={(a, m, e) => { choose(a); setModel(m); setEffort(e); }} />
@@ -78,6 +78,6 @@ export function HelperRequests() {
   const p = usePeople().find(p => p.sessionId === active?.info.id);
   const here = requests.filter(r => p && r.project === p.project && (r.parentKey ? r.parentKey === p.key : r.from === p.handle));
   return here.length ? <div className="helper-requests">{here.map(r => r.phase === "approval" ? <Approval key={r.id} r={r} /> :
-    <div className="helper-actions" key={r.id}>{AGENT_LABEL[r.agent]} {r.phase === "queued" ? "is waiting for a spot" : "is starting"}
+    <div className="helper-actions" key={r.id}>{r.name ? `@${r.name} (${AGENT_LABEL[r.agent]})` : AGENT_LABEL[r.agent]} {r.phase === "queued" ? "is waiting for a spot" : "is starting"}
       <button className="btn-small" onClick={() => window.agents.zoo.call("helpers:stop", { id: r.id })}>Cancel</button></div>)}</div> : null;
 }

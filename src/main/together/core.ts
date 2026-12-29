@@ -28,6 +28,8 @@ export interface OpenOptions {
   permissionMode?: string;
   cloud?: string;
   title?: string;
+  /** The name others write to, for a new session; gets a number when it's taken. */
+  handle?: string;
   /** GUI id of the session that started it. */
   parent?: string;
   /** Temporary side chat; stays out of the sidebar unless kept. */
@@ -219,9 +221,14 @@ export class ZooCore {
     return this.open({ agent: p.agent, cwd: p.cwd, project: p.project, resumeId: id, title: p.title }).id;
   }
 
-  private newHandle(project: string, agent: AgentId, helper = false): string {
+  private newHandle(project: string, agent: AgentId, helper = false, wanted?: string): string {
     const used = new Set([...Object.values(this.cards.value), ...[...this.live.values()].map((l) => l.card)].filter((c) => c.project === project).map((c) => c.handle));
     // "@codex" in the message box starts a new helper, so no helper goes by the plain name.
+    if (wanted) {
+      let name = wanted;
+      for (let n = 2; used.has(name); n++) name = `${wanted}-${n}`;
+      return name;
+    }
     let n = 1, name: string = agent;
     while (used.has(name) || (helper && n === 1)) name = `${agent}-${++n}`;
     return name;
@@ -328,7 +335,7 @@ export class ZooCore {
     const key = o.resumeId && !o.fork ? `${o.agent}:${o.resumeId}` : info.nativeId ? `${o.agent}:${info.nativeId}` : undefined;
     const project = resolve(o.project ?? (key ? this.cards.value[key]?.project : undefined) ?? o.cwd);
     const saved = key ? this.cards.value[key] : undefined;
-    const card: Card = saved ?? { handle: this.newHandle(project, o.agent, Boolean(o.parent)), agent: o.agent, project, cwd: resolve(o.cwd), title: info.title, updatedAt: Date.now() };
+    const card: Card = saved ?? { handle: this.newHandle(project, o.agent, Boolean(o.parent), o.handle), agent: o.agent, project, cwd: resolve(o.cwd), title: info.title, updatedAt: Date.now() };
     if (o.parent) card.parent = this.live.get(o.parent)?.card.handle;
     // A new conversation is saved to the directory once it has a first message (see onEvent).
     this.live.set(info.id, { card, key: saved || o.resumeId ? key : undefined, permissions: new Set(), steps: new Set() });

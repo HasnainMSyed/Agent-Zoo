@@ -33,11 +33,22 @@ export function usageWarning(usage: Partial<Record<AgentId, UsageLimits>>, agent
 
 export interface Request {
   id: string; project: string; from: string; parentKey?: string; agent: AgentId; task: string;
+  /** What it will be called, when the agent asking named it. */
+  name?: string;
   model?: string; effort?: string; separate: boolean; ceiling: number; review?: boolean; byUser?: boolean;
   phase: "approval" | "queued" | "starting"; warning?: string;
   /** A review of another helper's work: that helper's id. It opens in that helper's copy. */
   reviews?: string;
 }
+/** Names that already mean something else: groups, the user, and helpers without a name of their own ("codex-2"). */
+const TAKEN = /^(?:you|all|idle|user|(?:claude|codex|grok|gemini)(?:-\d+)?)$/;
+/** A helper's name as others write it: "Voice typing" becomes "voice-typing". Undefined when nothing usable is left. */
+export function helperName(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const name = v.normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^[-0-9]+/, "").slice(0, 24).replace(/-+$/, "");
+  return name && !TAKEN.test(name) ? name : undefined;
+}
+
 export interface Helper {
   id: string; project: string; from: string; parentKey?: string; handle: string; key?: string;
   agent: AgentId; task: string; cwd: string; branch?: string; review?: boolean; byUser?: boolean; outcome?: string;

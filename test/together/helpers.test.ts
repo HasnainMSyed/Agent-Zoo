@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { agents, helperMode, rank, ranks, usageWarning, type HelperState } from "../../src/shared/helpers";
+import { agents, helperMode, helperName, rank, ranks, usageWarning, type HelperState } from "../../src/shared/helpers";
 import { parseEnvelope } from "../../src/shared/together";
 import { addHelpers } from "../../src/main/together/helpers";
 import { fakeZoo } from "./fake";
@@ -18,6 +18,25 @@ function setup() {
   const finish = (child: string) => z.tool(child, "zoo_finish", { outcome: "done", summary: "ok", files: ["a.ts"] });
   return { z, id, mention, finish };
 }
+
+it("helpers go by the name they were given", async () => {
+  expect(["Voice typing", "  Éditeur: UI!! ", "3d-view", "a".repeat(40)].map(helperName)).toEqual(["voice-typing", "editeur-ui", "d-view", "a".repeat(24)]);
+  for (const bad of ["", "  ", "日本語", "all", "You", "Codex", "gemini-6", 5, undefined]) expect(helperName(bad)).toBeUndefined();
+  const { z, id } = setup();
+  const start = async (name?: string) => {
+    await z.tool(id, "zoo_start_helper", { agent: "codex", task: "test", name });
+    const r = (await state(z)).requests.find(x => x.phase === "approval")!;
+    await z.core.onCall("helpers:decide", { id: r.id, allow: true }); await z.settle();
+    return (await state(z)).helpers.at(-1)!.handle;
+  };
+  expect(await start("Voice typing")).toBe("voice-typing");
+  expect(z.core.find("/p", "@voice-typing")).toMatchObject({ agent: "codex", title: "Voice typing", parent: "claude" });
+  expect(await start("voice-typing")).toBe("voice-typing-2");
+  expect(await start("codex")).toBe("codex-2");
+  expect(await start()).toBe("codex-3");
+  const sent = await z.tool(id, "zoo_message_helper", { handle: "@voice-typing", message: "go on" });
+  expect(sent.isError).toBeFalsy();
+});
 
 describe("permission ceilings", () => {
   for (const agent of agents) for (const mode of [...Object.keys(ranks[agent]), "unknown", "constructor"]) {
