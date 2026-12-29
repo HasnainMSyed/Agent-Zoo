@@ -6,6 +6,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 
 type Json = Record<string, any>;
+/** What a tool returns when text alone won't do. */
+export type ToolContent = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 
 export interface ZooTool {
   name: string;
@@ -15,7 +17,7 @@ export interface ZooTool {
   /** Also for agents in ordinary terminals that joined (src/main/together/remote.ts). */
   guests?: boolean | "only";
   /** Returns what the agent reads. Throw an Error with a plain sentence to refuse. */
-  run(args: Json, ctx: ToolContext): Promise<string> | string;
+  run(args: Json, ctx: ToolContext): Promise<string | ToolContent[]> | string | ToolContent[];
 }
 export interface ToolContext {
   /** The calling session, as given to `grant`. */
@@ -132,7 +134,7 @@ export class McpServer {
         const tool = this.tools.get(String(msg.params?.name));
         if (!tool || !allowed(tool)) return fail(-32602, `There is no tool called ${msg.params?.name}.`);
         this.onCall(ctx.caller);
-        try { return ok({ content: [{ type: "text", text: await tool.run(msg.params?.arguments ?? {}, ctx) }] }); }
+        try { const r = await tool.run(msg.params?.arguments ?? {}, ctx); return ok({ content: typeof r === "string" ? [{ type: "text", text: r }] : r }); }
         catch (err) { return ok({ content: [{ type: "text", text: (err as Error).message }], isError: true }); }
       }
       default: return fail(-32601, "Not supported");

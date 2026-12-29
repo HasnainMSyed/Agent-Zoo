@@ -18,8 +18,8 @@ const MIN = 280;
  * A resizable column beside the chat. Drag its left edge (or use the arrow keys on it) to resize;
  * the width is kept between runs.
  */
-export function PaneFrame({ hidden, label, width, setWidth, head, children }: {
-  hidden: boolean; label: string; width: number; setWidth: (w: number) => void; head: ReactNode; children: ReactNode;
+export function PaneFrame({ hidden, inert, label, width, setWidth, head, children }: {
+  hidden: boolean; inert?: boolean; label: string; width: number; setWidth: (w: number) => void; head: ReactNode; children: ReactNode;
 }) {
   const pane = useRef<HTMLElement>(null);
   const startResize = (e: React.PointerEvent) => {
@@ -33,7 +33,7 @@ export function PaneFrame({ hidden, label, width, setWidth, head, children }: {
     window.addEventListener("pointerup", up);
   };
   return (
-    <aside className="shell-pane" ref={pane} style={{ width }} aria-label={label} hidden={hidden}>
+    <aside className="shell-pane" ref={pane} style={{ width }} aria-label={label} hidden={hidden} inert={inert}>
       <div className="pane-resize" role="separator" aria-orientation="vertical" aria-label={`Resize the ${label.toLowerCase()} panel`} tabIndex={0} onPointerDown={startResize}
         onKeyDown={(e) => { if (e.key === "ArrowLeft") setWidth(width + 24); if (e.key === "ArrowRight") setWidth(Math.max(MIN, width - 24)); }} />
       <div className="pane-head">{head}</div>

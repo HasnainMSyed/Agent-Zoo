@@ -23,6 +23,7 @@ import { installUpdate, startUpdates, updateState, checkForUpdates } from "./upd
 import { createEntry, fileStat, importInto, inside, listDir, readFileFor, writeFileFor } from "./files";
 import { localServers } from "./local-servers";
 import { guardBrowserPage, PARTITION as BROWSER_PARTITION, setUpBrowserSession } from "./browser-pane";
+import { AgentPages } from "./agent-page";
 import { codexDictationKey, transcribeCodexAudio } from "./codex-dictation";
 import logoPath from "../renderer/src/assets/agent-zoo-logo.png?asset";
 
@@ -53,7 +54,8 @@ const manager = new SessionManager({
 });
 
 // Agents working together: mail, helpers and the rest (docs/TOGETHER.md).
-const zoo = createZoo(join(app.getPath("userData"), "together"), manager, (name, payload) => win?.webContents.send("zoo:event", name, payload));
+const agentPages = new AgentPages(); // the browser as agents use it (together/browser.ts)
+const zoo = createZoo(join(app.getPath("userData"), "together"), manager, (name, payload) => win?.webContents.send("zoo:event", name, payload), agentPages);
 manager.together = zoo;
 zoo.usage = () => usage?.all() ?? {};
 ipcMain.handle("zoo:call", (_e, name: string, input: unknown) => zoo.onCall(name, input));
@@ -80,14 +82,16 @@ function createWindow() {
   });
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   // The Browser pane's <webview>: web pages only, with no preload, no Node, sandboxed, and their
-  // own cookie storage (see browser-pane.ts).
+  // own cookie storage (see browser-pane.ts). An agent's page gets that agent's own storage and
+  // stricter rules (agent-page.ts); it only opens while that agent has the browser.
   win.webContents.on("will-attach-webview", (e, prefs, params) => {
     delete (prefs as { preload?: string }).preload;
     prefs.nodeIntegration = false; prefs.nodeIntegrationInSubFrames = false;
     prefs.contextIsolation = true; prefs.sandbox = true; prefs.webSecurity = true;
+    if (agentPages.expects(params.partition)) { if (params.src !== "about:blank") e.preventDefault(); else agentPages.preferences(prefs); return; }
     if (!/^(https?:|about:blank)/.test(params.src ?? "") || params.partition !== BROWSER_PARTITION) e.preventDefault();
   });
-  win.webContents.on("did-attach-webview", (_e, contents) => guardBrowserPage(contents));
+  win.webContents.on("did-attach-webview", (_e, contents) => { if (!agentPages.attached(contents)) guardBrowserPage(contents); });
   if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL);
   else win.loadFile(join(import.meta.dirname, "../renderer/index.html"));
   win.on("closed", () => { win = null; });

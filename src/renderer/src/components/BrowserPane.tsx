@@ -1,8 +1,11 @@
 // The Browser pane: a small browser beside the chat, for looking at what the agents are building
 // (a dev server on localhost) or any website. Pages run sandboxed, with their own cookies, and
 // can't reach the app. Links that open a new tab open here; sign-in pop-ups get a small window.
+// While an agent uses the browser its page is shown instead; the user's own page stays as it was.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { BrowserState } from "@shared/browser";
+import { AgentPage } from "../together/AgentBrowser";
 import { PaneFrame } from "./ShellPane";
 import { loadError, toUrl } from "../browser-url";
 
@@ -12,7 +15,7 @@ interface Webview extends HTMLElement {
   canGoBack(): boolean; canGoForward(): boolean; goBack(): void; goForward(): void; reload(): void; stop(): void;
 }
 
-export function BrowserPane({ visible, width, setWidth, onHide }: { visible: boolean; width: number; setWidth: (w: number) => void; onHide: () => void }) {
+export function BrowserPane({ agent, visible, width, setWidth, onHide }: { agent: BrowserState; visible: boolean; width: number; setWidth: (w: number) => void; onHide: () => void }) {
   const view = useRef<Webview | null>(null);
   const [url, setUrl] = useState<string | null>(null);     // what the page shows (null: the start page)
   const [typed, setTyped] = useState("");
@@ -49,6 +52,11 @@ export function BrowserPane({ visible, width, setWidth, onHide }: { visible: boo
     w.addEventListener("page-title-updated", sync);
   }, []);
 
+  // Whose page is in front. An agent that starts browsing comes to the front.
+  const [mine, setMine] = useState(false);
+  useEffect(() => { setMine(false); }, [agent.opened]);
+  const theirs = Boolean(agent.view) && !mine;
+
   const go = (input: string) => {
     const next = toUrl(input);
     if (!next) return;
@@ -57,13 +65,16 @@ export function BrowserPane({ visible, width, setWidth, onHide }: { visible: boo
   };
 
   return (
-    <PaneFrame hidden={!visible} label="Browser" width={width} setWidth={setWidth} head={<>
+    <PaneFrame hidden={!visible} inert={!visible} label="Browser" width={width} setWidth={setWidth} head={<>
       <strong>Browser</strong>
+      {agent.view && <span className="pane-tabs browser-whose" role="group" aria-label="Whose page">
+        {[false, true].map((m) => <span key={String(m)} className={`pane-tab ${mine === m ? "on" : ""}`}><button aria-pressed={mine === m} onClick={() => setMine(m)} style={{ padding: "3px 8px" }}>{m ? "Your page" : `${agent.view!.who}'s page`}</button></span>)}
+      </span>}
       <span className="pane-spacer" />
-      {url && <button className="icon-btn" onClick={() => window.open(url, "_blank")} aria-label="Open in your browser" title="Open in your browser">⤴</button>}
+      {url && !theirs && <button className="icon-btn" onClick={() => window.open(url, "_blank")} aria-label="Open in your browser" title="Open in your browser">⤴</button>}
       <button className="icon-btn" onClick={onHide} aria-label="Hide the browser" title="Hide the browser">×</button>
     </>}>
-      <form className="url-bar" onSubmit={(e) => { e.preventDefault(); go(typed); }}>
+      <form className="url-bar" hidden={theirs} onSubmit={(e) => { e.preventDefault(); go(typed); }}>
         <button type="button" className="icon-btn" disabled={!nav.back} onClick={() => view.current?.goBack()} aria-label="Back" title="Back">‹</button>
         <button type="button" className="icon-btn" disabled={!nav.forward} onClick={() => view.current?.goForward()} aria-label="Forward" title="Forward">›</button>
         <button type="button" className="icon-btn" disabled={!url} onClick={() => (nav.loading ? view.current?.stop() : view.current?.reload())}
@@ -73,17 +84,17 @@ export function BrowserPane({ visible, width, setWidth, onHide }: { visible: boo
           onFocus={(e) => e.currentTarget.select()} />
         {url && <button type="button" className="icon-btn" onClick={() => { setUrl(null); setTyped(""); }} aria-label="Start page" title="Start page">⌂</button>}
       </form>
-      {nav.loading && <div className="url-progress" aria-hidden="true" />}
+      {nav.loading && !theirs && <div className="url-progress" aria-hidden="true" />}
       <div className="browser-body">
         {/* The webview stays mounted, so pages keep running while the pane is hidden. */}
-        {url && failed && (
+        {url && failed && !theirs && (
           <div className="browser-failed">
             <p>{failed}</p>
             <button className="btn-small" onClick={() => view.current?.reload()}>Try again</button>
           </div>
         )}
-        <webview ref={attach} src="about:blank" partition="persist:browser-pane" hidden={!url} className="browser-view" />
-        {!url && (
+        <webview ref={attach} src="about:blank" partition="persist:browser-pane" hidden={!url || theirs} className="browser-view" />
+        {!url && !theirs && (
           <div className="browser-start">
             <p className="muted small">Running on this computer</p>
             {servers === null ? <p className="muted tiny">Looking…</p>
@@ -99,6 +110,7 @@ export function BrowserPane({ visible, width, setWidth, onHide }: { visible: boo
             <button className="btn-small" onClick={findServers}>Look again</button>
           </div>
         )}
+        {agent.view && <AgentPage key={agent.view.partition} state={agent} shown={theirs} />}
       </div>
     </PaneFrame>
   );

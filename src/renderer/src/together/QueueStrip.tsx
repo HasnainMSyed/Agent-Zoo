@@ -16,6 +16,7 @@ const SOURCE_LABEL: Record<QueueItem["source"], string> = {
   helper: "Helper",
   schedule: "Schedule",
   workflow: "Workflow",
+  browser: "Browser",
 };
 
 function describeItem(item: QueueItem): { who: string; preview: string } {

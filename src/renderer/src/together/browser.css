@@ -1,0 +1,33 @@
+/* The browser while an agent uses it. --from (the agent's colour) comes from mail.css. */
+.browser-ask { flex: none; border: 1px solid color-mix(in srgb, var(--from, var(--muted)) 45%, var(--line)); border-radius: var(--r-lg); background: var(--surface); padding: 12px 14px; font-size: 13px; }
+.browser-ask header { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+.browser-ask p { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+.browser-ask .ask-warn { color: var(--warn); }
+.browser-ask .mail-actions { flex-wrap: wrap; }
+.ask-site { overflow-wrap: anywhere; }
+.ask-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.agent-browser { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--canvas); }
+.agent-bar { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 2px solid var(--from, var(--line)); font-size: 12.5px; }
+.agent-bar .btn-small, .agent-bar .mascot, .agent-bar .dot { flex: none; }
+.agent-line { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.agent-line > span { overflow-wrap: anywhere; }
+.agent-line small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-stop { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.agent-page { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; }
+.agent-view { flex: 1; min-width: 0; display: flex; } .agent-view webview { flex: 1; border: 0; background: #fff; }
+.agent-shield { position: absolute; inset: 0; cursor: default; }
+.agent-pointer { position: absolute; z-index: 1; width: 0; height: 0; pointer-events: none; transition: left .45s var(--ease), top .45s var(--ease); }
+.agent-pointer svg { position: absolute; left: -4px; top: -3px; overflow: visible; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .35)); }
+.agent-pointer path { fill: var(--from, var(--accent)); stroke: #fff; stroke-width: 1.8; stroke-linejoin: round; }
+.agent-pointer .mascot { position: absolute; left: 15px; top: 15px; }
+.agent-pointer[data-press]::before { content: ""; position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--from, var(--accent)); box-sizing: border-box; animation: agent-press .5s var(--ease) both; }
+@keyframes agent-press { from { transform: scale(.2); opacity: 1 } to { transform: scale(1.25); opacity: 0 } }
+.reduce-motion .agent-pointer { transition: none; } .reduce-motion .agent-pointer[data-press]::before { animation: none; }
+@media (prefers-reduced-motion: reduce) { .agent-pointer { transition: none; } .agent-pointer[data-press]::before { animation: none; } }
+
+/* A page only runs and can be photographed while it's drawn, so out of sight means behind the app. */
+.browser-body .agent-browser:not([data-shown]) { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.shell-pane[hidden]:has(.agent-browser) { display: flex; position: fixed; top: 0; right: 0; bottom: 0; z-index: -1; pointer-events: none; animation: none; }
+.browser-whose { display: inline-flex; gap: 2px; margin-left: 6px; }
+.url-bar[hidden] { display: none; }

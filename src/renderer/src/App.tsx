@@ -43,6 +43,7 @@ import { WorkPane } from "./together/WorkPane";
 import { AutomationPane } from "./together/AutomationPane";
 import { MailReview } from "./together/MailReview";
 import { HelperRequests } from "./together/HelperRequests";
+import { BrowserAsk, useAgentBrowser } from "./together/AgentBrowser";
 import { QueueStrip } from "./together/QueueStrip";
 import { TeamSection } from "./together/HelpersRail";
 import { NeedsYou } from "./together/NeedsYou";
@@ -215,6 +216,13 @@ export function App() {
   // Which tools have been opened (they stay mounted after, so their state survives hiding).
   const [toolsUsed, setToolsUsed] = useState<Tool[]>([]);
   useEffect(() => { if (pane && !toolsUsed.includes(pane)) setToolsUsed([...toolsUsed, pane]); }, [pane]); // eslint-disable-line react-hooks/exhaustive-deps
+  // An agent's page needs the Browser pane, shown or not; it comes up by itself in that agent's chat.
+  const agentBrowser = useAgentBrowser();
+  useEffect(() => {
+    if (!agentBrowser.view) return;
+    setToolsUsed((used) => (used.includes("browser") ? used : [...used, "browser"]));
+    if (agentBrowser.view.sessionId === activeId) setPane("browser");
+  }, [agentBrowser.opened, agentBrowser.view?.partition]); // eslint-disable-line react-hooks/exhaustive-deps
   const [paneWidth, setPaneWidth] = usePersisted("zoo.paneWidth", 460);
   // With the terminal open the details panel steps aside (slim), unless you bring it back.
   const [railWithPane, setRailWithPane] = useState(false);
@@ -764,7 +772,7 @@ export function App() {
             <button className="btn-small" onClick={() => switchView(active.info.id, active.view)}>Cancel</button>
           </div></div>
         )}
-        {active?.view === "terminal" && <div className="zoo-above in-terminal"><HelperRequests /><MailReview /></div>}
+        {active?.view === "terminal" && <div className="zoo-above in-terminal"><HelperRequests /><BrowserAsk /><MailReview /></div>}
         {active?.view === "terminal" && voiceHint === active.info.id && voice && (
           <div className="voice-hint" role="status">
             <span className="voice-dot" aria-hidden="true" />
@@ -777,7 +785,7 @@ export function App() {
         {active ? <Transcript items={active.items} onDecide={decide} empty={empty} /> : <div className="home-scroll">{empty}</div>}
         {active && (
           <div className="composer-dock" ref={dockRef}>
-          <div className="zoo-above"><HelperRequests /><MailReview /><QueueStrip /></div>
+          <div className="zoo-above"><HelperRequests /><BrowserAsk /><MailReview /><QueueStrip /></div>
           <Composer key={`${active.info.id}:${draftSeq}`} running={active.running} disabled={active.exited && Boolean(active.info.cloud)} onSend={send}
             onQueue={active.info.cloud ? undefined : (text) => { window.agents.zoo.call("zoo:enqueue", { sessionId: active.info.id, text }).catch((err) => showError(active.info.id, err)); }}
             onStop={stop}
@@ -821,7 +829,7 @@ export function App() {
           <FilesPane visible={paneVisible && pane === "files"} sessionId={active && !active.info.cloud ? active.info.id : null} folder={active?.info.cwd ?? ""}
             refreshKey={`${active?.info.id}:${active?.running}`} width={paneWidth} setWidth={setPaneWidth} onHide={() => setPane(null)} />
         )}
-        {toolsUsed.includes("browser") && <BrowserPane visible={paneVisible && pane === "browser"} width={paneWidth} setWidth={setPaneWidth} onHide={() => setPane(null)} />}
+        {toolsUsed.includes("browser") && <BrowserPane agent={agentBrowser} visible={paneVisible && pane === "browser"} width={paneWidth} setWidth={setPaneWidth} onHide={() => setPane(null)} />}
         {([["history", "History", HistoryPane], ["mail", "Mailroom", MailPane], ["work", "Tasks", WorkPane], ["automation", "Automations", AutomationPane]] as const).map(([id, label, Pane]) => toolsUsed.includes(id) && (
           <PaneFrame key={id} hidden={!(paneVisible && pane === id)} label={label} width={paneWidth} setWidth={setPaneWidth} head={<>
             <strong>{label}</strong><span className="pane-spacer" />

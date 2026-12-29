@@ -12,6 +12,7 @@ Features are modules on top of `ZooCore` (`src/main/together/core.ts`). A module
 | An agent's review of a helper's work | `helpers.ts` (`helpers:check`, `helpers:sendReview`), `ReviewWork.tsx` (`Check`) |
 | Closing a helper's card | `helpers.ts` (`tidy`, `helpers:close`), `worktrees.ts` (`isAdded`), `HelpersRail.tsx` |
 | Git history as a tree | `history.ts` (`gitLog`, `commitFiles`, `commitDiff`), `git-graph.ts` (`layout`), `GitTree.tsx` |
+| Agents in the browser | `browser.ts` (who may do what), `page-outline.ts` (a page as text), `src/main/agent-page.ts` (drives the page), `AgentBrowser.tsx` |
 | Phone page | `src/main/together/phone/` |
 | Features (page) | `src/renderer/src/together/*.tsx`, one CSS file per feature |
 | Tests | `test/together/*.test.ts` on `fake.ts` (pretend agents) |
@@ -48,6 +49,14 @@ Main: `core.handle("mail:list", fn)`, `core.tell("mail:changed", x)`. Page: `win
 Checked live 2026-12-27: all four agents list and call the tools.
 
 **Rules from the user:** an agent may ask for a helper whenever it likes, but the user approves each one. Agents write only within their crew. Mail is delivered by itself and readable in the Mailroom; a setting shows each letter first instead. Helpers can't be allowed more than their parent.
+
+**Agents in the browser** (`zoo_browser_*`):
+- One agent at a time in the whole app, because there is one pane and the user should see all of it. It's free again when that agent's turn ends, or after 5 minutes without a step; not while it waits for the user.
+- Every chat has its own in-memory partition (`agent-browser-…`), never `persist:browser-pane`: no agent gets the user's logins, or another chat's. It's gone when the chat closes.
+- Permission is per origin (scheme, host and port), kept in memory. `AgentPages` asks the `Gate` in the page's events and again in `webRequest`, so a new way to navigate can't skip it. A page is only read or photographed when its own origin is allowed.
+- Never use the protocol's `Input.insertText` or `Input.dispatchKeyEvent`: they type into whatever has the keyboard in the whole window, which can be the chat box. Typing runs in the page's own document instead. Clicks (`dispatchMouseEvent`) do reach the right page, but take the keyboard along; `AgentBrowser.tsx` puts it back.
+- A page must be drawn to be photographed. A hidden pane with an agent's page is therefore placed behind the app, not `display: none`.
+- Pictures: Claude, Codex and Grok see them in the tool result; Gemini gets a file it can open (checked live 2026-12-29).
 
 **Side chats** are sessions with `info.sideChat`: left out of `people()`, the sidebar and the phone until the user keeps them.
 
