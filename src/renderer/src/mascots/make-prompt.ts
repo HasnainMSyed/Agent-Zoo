@@ -1,4 +1,4 @@
-// The first message of a "Make a mascot" session: Claude draws a new pack in an empty folder.
+// The first message of a "Make a mascot" session: the chosen agent draws a new pack in an empty folder.
 // It spells out the pack format and the animation hooks the app's CSS drives (see mascot.css).
 
 export function makeMascotPrompt(description: string, folder: string): string {

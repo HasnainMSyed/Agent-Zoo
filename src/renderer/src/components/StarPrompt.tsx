@@ -1,5 +1,8 @@
 // "Enjoying Agent Zoo?": a small window that now and then, right after an agent finishes, asks for
-// a star on GitHub. It only opens the page in the browser; starring is up to you.
+// a star on GitHub. The button stars it through GitHub's own tool when that's signed in here, or
+// opens the page inside the app.
+import { useState } from "react";
+import { openInApp } from "./InAppPage";
 
 export const REPO = "https://github.com/HasnainMSyed/Agent-Zoo";
 const KEY = "zoo.star";
@@ -24,7 +27,20 @@ export function shouldAskStar(now = Date.now(), roll = Math.random()): boolean {
   return due;
 }
 export function neverAskStar() { save({ ...load(Date.now()), done: true }); }
-export function openStar() { neverAskStar(); window.open(REPO, "_blank"); }
+/** Stars the project. Returns false when it had to open the page instead. */
+export async function star(): Promise<boolean> {
+  neverAskStar();
+  try { await window.agents.github.star(); return true; }
+  catch { openInApp("Star Agent Zoo on GitHub", REPO); return false; }
+}
+
+export function StarButton({ className, onDone }: { className: string; onDone?: () => void }) {
+  const [state, setState] = useState<"" | "busy" | "done">("");
+  return <button className={className} disabled={state !== ""} onClick={async () => {
+    setState("busy");
+    if (await star()) { setState("done"); setTimeout(() => onDone?.(), 1600); } else { setState(""); onDone?.(); }
+  }}>{state === "done" ? "★ Starred. Thank you!" : state === "busy" ? "Starring…" : "★ Star on GitHub"}</button>;
+}
 
 export function StarPrompt({ onClose }: { onClose: () => void }) {
   return (
@@ -34,7 +50,7 @@ export function StarPrompt({ onClose }: { onClose: () => void }) {
         <strong>Enjoying Agent Zoo?</strong>
         <span>A star on GitHub helps other people find it.</span>
         <div className="update-actions">
-          <button className="btn-primary" onClick={() => { openStar(); onClose(); }}>Star on GitHub</button>
+          <StarButton className="btn-primary" onDone={onClose} />
           <button className="btn-ghost" onClick={onClose}>Later</button>
           <button className="btn-ghost" onClick={() => { neverAskStar(); onClose(); }}>No thanks</button>
         </div>

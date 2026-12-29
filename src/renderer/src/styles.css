@@ -448,7 +448,7 @@ code, pre { font-family: var(--font-mono); font-size: 12.5px; }
 .profile-row:hover, .profile-row.on { background: var(--surface-2); border-radius: var(--r-md); }
 .profile-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
 .profile-gear { color: var(--muted); font-size: 15px; }
-.slim-avatar { margin-top: auto; cursor: pointer; }
+.slim-avatar { margin-top: auto; }
 
 /* Settings page */
 .settings { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
@@ -958,3 +958,20 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .whole-chat-note { padding: 24px; }
 
 .btn-small:disabled { opacity: .5; }
+
+/* Profile picture */
+.avatar { overflow: hidden; } .avatar-art { grid-area: 1 / 1; width: 100%; height: 100%; display: block; object-fit: cover; }
+.avatar .mascot *, .avatar .mascot { animation: none !important; }
+.avatar-picker { display: flex; gap: 20px; align-items: flex-start; padding: 12px 0; }
+.avatar-stage .avatar.big { width: 104px; height: 104px; font-size: 36px; } .avatar-stage.movable { cursor: grab; touch-action: none; user-select: none; } .avatar-stage.movable:active { cursor: grabbing; }
+.avatar-options { display: grid; gap: 10px; justify-items: start; min-width: 0; }
+.avatar-row { display: flex; flex-wrap: wrap; gap: 6px; } .avatar-row > button { padding: 2px; border: 2px solid transparent; border-radius: 50%; background: none; line-height: 0; } .avatar-row > button[aria-checked="true"] { border-color: var(--accent); }
+.avatar-row .avatar { width: 34px; height: 34px; } .swatch { display: block; width: 22px; height: 22px; border-radius: 50%; } .swatch.auto { background: conic-gradient(var(--accent) 50%, var(--surface-2) 0); }
+.avatar-zoom { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; } .avatar-zoom input { accent-color: var(--accent); }
+/* Feedback, reports and pages inside the app */
+.feedback-toast { position: fixed !important; right: 18px; top: 72px; z-index: 41; width: min(400px, calc(100vw - 32px)); padding: 16px; border-radius: var(--r-lg); box-shadow: 0 12px 40px rgb(0 0 0 / .3); color: var(--text); }
+.feedback-row { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; text-align: left; padding: 4px 8px; } .feedback-row span { color: var(--link); } .feedback-row:hover span { text-decoration: underline; }
+.feedback-actions .grow { flex: 1; } .feedback-note p, .report p { margin: 0; }
+.modal.report { width: min(520px, calc(100vw - 40px)); } .report textarea { resize: vertical; font: inherit; }
+.modal.in-app-page { width: min(980px, calc(100vw - 60px)); height: calc(100vh - 60px); max-height: none; } .in-app-page webview { flex: 1; min-height: 0; border-radius: var(--r-md); overflow: hidden; background: #fff; } .in-app-page .modal-head p { margin: 2px 0 0; }
+.make-form { flex-wrap: wrap; } .make-form .text-input { flex: 1 1 100%; }

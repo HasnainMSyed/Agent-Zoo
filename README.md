@@ -17,7 +17,9 @@ Agent Zoo drives the agent CLIs you already have installed, through their own ma
 - **Streaming replies** in markdown, with collapsible thinking.
 - **Context and cost** at a glance, plus the agent's plan in a side panel.
 - **A skin for each agent:** warm coral for Claude, mint on graphite for Codex, neon violet on black for Grok, starlight blue for Gemini. Light and dark follow your system.
-- **Mascots** that sit on the input box and react to the session: idle, thinking, working, waiting for approval, done, or error.
+- **Mascots** that sit on the input box and react to the session: idle, thinking, working, waiting for approval, done, or error. Describe a new one and any of the four agents will draw it.
+- **Chat or Terminal** for the same session, whenever you like: switching doesn't stop the agent.
+- **Your own profile picture:** your initials, a mascot with the face you like, or a picture.
 
 | Agent | How Agent Zoo talks to it |
 |---|---|
@@ -31,7 +33,7 @@ The details are in [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md).
 ### Agents working together
 
 - **Mail:** agents in the same project folder can write to each other and ask questions. Read every letter in the **Mailroom**, write as yourself, or choose to see each letter before it goes out.
-- **Helpers:** an agent can ask for a helper, and nothing starts until you allow it. Or type `@codex fix the tests` yourself. A helper never gets more permissions than the chat that sent it, can work in a separate copy of the code, and reports back when it's done.
+- **Helpers:** an agent can ask for a helper, and nothing starts until you allow it. Or type `@codex fix the tests` yourself. A helper never gets more permissions than the chat that sent it, can work in a separate copy of the code, and reports back when it's done. Then review what it changed file by file, add it to your project, take it back out, or delete it.
 - **Second opinion:** have another agent check the last answer.
 - **Switch agent** in the middle of a conversation, or open a **side chat** that leaves the main one alone.
 - **Queue messages** while an agent works.
@@ -51,6 +53,10 @@ Early but working. All four agents run end to end, on their own and together. Se
 ## Download
 
 Get the latest version for Ubuntu (`.deb` or AppImage), Windows or macOS (Apple Silicon) from the [releases page](https://github.com/HasnainMSyed/Agent-Zoo/releases/latest). You also need at least one agent CLI installed and logged in. The Windows and Mac packages have no paid certificate, so both systems warn you the first time. New versions download by themselves: click **Update** when Agent Zoo offers one (on a Mac it downloads the new version for you to drag in).
+
+## Remove it
+
+Settings → General → **Remove Agent Zoo** removes the app and its data in one go. Your agents, their sign-ins and their conversations stay. If a helper's work isn't in your project yet, it tells you first.
 
 ## Run it from source
 
@@ -88,7 +94,7 @@ npm run typecheck
 
 ## Mascots
 
-Each mascot is a **pack**: a folder with `mascot.json` and `mascot.svg`. The SVG uses a shared set of class names (`.body`, `.eyes`, `.e-open`, `.e-happy`, `.e-x`, `.e-sad`, and so on), and the app animates every state from CSS, so a pack contains no code. The built-in packs are in [`src/renderer/src/mascots/packs`](src/renderer/src/mascots/packs). Loading your own packs from `~/.config/agent-zoo/mascots` is on the roadmap.
+Each mascot is a **pack**: a folder with `mascot.json` and `mascot.svg`. The SVG uses a shared set of class names (`.body`, `.eyes`, `.e-open`, `.e-happy`, `.e-x`, `.e-sad`, and so on), and the app animates every state from CSS, so a pack contains no code. The built-in packs are in [`src/renderer/src/mascots/packs`](src/renderer/src/mascots/packs). To make your own, open Settings → Appearance → **Make a mascot**, describe it and pick the agent that draws it.
 
 ## Disclaimer
 

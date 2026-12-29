@@ -1,9 +1,26 @@
 // App preferences, kept in this computer's local storage. Applied to the page by applySettings.
 
 import type { AgentId } from "@shared/events";
+import type { MascotState } from "./state";
+
+/** The profile picture. `x` and `y` move the art, in percent of the circle; `color` is empty to follow the theme. */
+export interface AvatarChoice { kind: "letters" | "mascot" | "image"; pack: string; face: MascotState; image: string; zoom: number; x: number; y: number; color: string }
+export const AVATAR_DEFAULT: AvatarChoice = { kind: "letters", pack: "", face: "idle", image: "", zoom: 1, x: 0, y: 0, color: "" };
+/** Keeps only what a picture may be (settings can be pasted from anywhere). */
+export function cleanAvatar(raw: unknown): AvatarChoice {
+  const a = { ...AVATAR_DEFAULT, ...(raw && typeof raw === "object" ? raw : {}) } as AvatarChoice, d = AVATAR_DEFAULT;
+  const num = (v: unknown, min: number, max: number, or: number) => (typeof v === "number" && v >= min && v <= max ? v : or);
+  const image = typeof a.image === "string" && a.image.length < 400_000 && /^data:image\/(webp|png|jpeg);base64,[\w+/=]+$/.test(a.image) ? a.image : "";
+  return {
+    kind: a.kind === "mascot" || (a.kind === "image" && image) ? a.kind : "letters", pack: typeof a.pack === "string" ? a.pack : "", image,
+    face: ["idle", "thinking", "working", "waiting", "done", "error"].includes(a.face) ? a.face : d.face,
+    zoom: num(a.zoom, 0.6, 4, 1), x: num(a.x, -100, 100, 0), y: num(a.y, -100, 100, 0), color: /^#[0-9a-f]{6}$/i.test(a.color) ? a.color : "",
+  };
+}
 
 export interface Settings {
   displayName: string;                 // empty = the computer's user name
+  avatar: AvatarChoice;
   theme: "system" | "light" | "dark";
   skin: "agent" | AgentId | "custom";  // "agent": the colours follow whichever agent is open; "custom": customTheme
   customTheme: CustomTheme;
@@ -17,7 +34,7 @@ export interface Settings {
   reopenLast: boolean;                 // at launch, reopen the session you were last in
   alerts: "background" | "always" | "off"; // desktop alerts when an agent finishes or needs you
   sound: "off" | "chime" | "pop" | "bell";  // played with an alert
-  askFeedback: boolean;                // now and then, Settings asks how the app is doing
+  askFeedback: boolean;                // now and then, after an agent finishes, a small card asks how the app is doing
   askStar: boolean;                    // now and then, a small window asks for a star on GitHub
 }
 
@@ -45,7 +62,7 @@ export function parseTheme(text: string): CustomTheme | null {
 export const AGENT_COLOR_DEFAULTS: Record<AgentId, string> = { claude: "#e07b55", codex: "#19c37d", grok: "#9b7bff", gemini: "#4e8cff" };
 
 export const DEFAULT_SETTINGS: Settings = {
-  displayName: "", theme: "system", skin: "agent", agentColors: AGENT_COLOR_DEFAULTS,
+  displayName: "", avatar: AVATAR_DEFAULT, theme: "system", skin: "agent", agentColors: AGENT_COLOR_DEFAULTS,
   textSize: "default", reduceMotion: false, showMascots: true, mascots: {}, defaultAgent: "last", claudeMode: "default",
   reopenLast: true,
   alerts: "background", sound: "off", askFeedback: true, askStar: true,
@@ -57,7 +74,7 @@ const KEY = "zoo.settings";
 export function loadSettings(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Settings>;
-    return { ...DEFAULT_SETTINGS, ...raw, agentColors: { ...AGENT_COLOR_DEFAULTS, ...raw.agentColors }, customTheme: { ...CUSTOM_DEFAULT, ...raw.customTheme } };
+    return { ...DEFAULT_SETTINGS, ...raw, avatar: cleanAvatar(raw.avatar), agentColors: { ...AGENT_COLOR_DEFAULTS, ...raw.agentColors }, customTheme: { ...CUSTOM_DEFAULT, ...raw.customTheme } };
   } catch { return DEFAULT_SETTINGS; }
 }
 
@@ -69,7 +86,7 @@ export function parseSettings(text: string): Settings | null {
     const known = Object.fromEntries(Object.entries(raw).filter(([k, v]) => k in DEFAULT_SETTINGS && typeof v === typeof DEFAULT_SETTINGS[k as keyof Settings]));
     if (!Object.keys(known).length) return null;
     const s = { ...DEFAULT_SETTINGS, ...known } as Settings;
-    return { ...s, agentColors: { ...AGENT_COLOR_DEFAULTS, ...s.agentColors }, customTheme: parseTheme(JSON.stringify(s.customTheme)) ?? CUSTOM_DEFAULT };
+    return { ...s, avatar: cleanAvatar(s.avatar), agentColors: { ...AGENT_COLOR_DEFAULTS, ...s.agentColors }, customTheme: parseTheme(JSON.stringify(s.customTheme)) ?? CUSTOM_DEFAULT };
   } catch { return null; }
 }
 

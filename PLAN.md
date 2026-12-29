@@ -137,6 +137,11 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 5. **Control** ✅: helpers can't outrank their parent, Stop stops everyone, loop guard, "Needs you" list, check plan limits first.
 6. **Beyond** ✅: terminal agents can join, scheduled work, workflows, phone and other computers.
 
+### 0.5.0 (2026-12-29)
+Team section with a real review of a helper's work, Chat and Terminal without stopping the agent, renaming, a chat scrollbar with jump buttons, first-start check of the agents, Remove Agent Zoo, mascots drawn by any agent, profile pictures, and feedback, reports, stars and coffee without leaving the app (`InAppPage.tsx`; posting goes through GitHub's `gh` when it's signed in).
+
+Next (0.6.0): voice typing in Chat for every agent, on this computer, and agents using the built-in browser (asking before each new site).
+
 Rules: an agent may ask for a helper whenever it likes, but the user approves each one. Only sessions in the same project folder can write to each other. Mail is delivered by itself and readable in the Mailroom; a setting shows each letter to the user first instead. Not planned: compare mode.
 
 Website with one-click downloads (.deb, AppImage, Windows, macOS): `site/`, hosted on Vercel (project `agent-zoo`; publish a change with `vercel deploy --prod` from `site/`). Its buttons always point at the latest GitHub release. Linux is x64 only and tested on Ubuntu 22.04 and 24.04. The Mac build (Apple Silicon) is only signed ad hoc and the Windows one not at all, so both show a warning the first time.

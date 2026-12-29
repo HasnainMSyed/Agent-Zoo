@@ -10,10 +10,12 @@ import { AGENT_COLOR_DEFAULTS, CUSTOM_DEFAULT, DEFAULT_SETTINGS, THEME_TOKENS, p
 import { packFor, type MascotPack } from "../mascots";
 import type { MascotState } from "../state";
 import { Mascot } from "./Mascot";
-import { openStar, REPO } from "./StarPrompt";
+import { AvatarPicker } from "./Avatar";
+import { openReport } from "./ReportDialog";
+import { StarButton } from "./StarPrompt";
 import { CoffeeCard } from "./Coffee";
 import { RemoveCard } from "./RemoveCard";
-import { FeedbackCard, feedbackCount, shouldAskFeedback } from "./Feedback";
+import { feedbackCount } from "./Feedback";
 import { AGENT_NAMES, LimitBars } from "./Usage";
 import { TerminalView, clearTerminalBuffer } from "./TerminalView";
 
@@ -52,8 +54,6 @@ const SHORTCUTS: [string[], string][] = [
   [["F2"], "Rename the session you're on in the sidebar"],
   [["Esc"], "Close a dialog or the palette"],
 ];
-
-export const initials = (name: string) => name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 
 export function Choice<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   return (
@@ -154,12 +154,12 @@ function ThemeEditor({ theme, dark, onChange }: { theme: CustomTheme; dark: bool
   );
 }
 
-export function SettingsPage({ update, onUpdate, settings, onChange, dark, user, version, usage, onClose, packs, onMakeMascot, onPacksChanged, tab, onTab }: {
+export function SettingsPage({ update, onUpdate, settings, onChange, dark, user, version, usage, onClose, packs, onMakeMascot, onPacksChanged, onFeedback, tab, onTab }: {
   /** The new version on offer, if any; onUpdate brings its window back. */
   update?: string; onUpdate: () => void;
   settings: Settings; onChange: (s: Settings) => void; dark: boolean; user: string; version: string;
   usage: Partial<Record<AgentId, UsageLimits>>; onClose: () => void;
-  packs: MascotPack[]; onMakeMascot: (description: string) => void; onPacksChanged: () => void;
+  packs: MascotPack[]; onMakeMascot: (agent: AgentId, description: string) => void; onFeedback: () => void; onPacksChanged: () => void;
   tab: SettingsTab; onTab: (t: SettingsTab) => void;
 }) {
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onChange({ ...settings, [k]: v });
@@ -170,10 +170,7 @@ export function SettingsPage({ update, onUpdate, settings, onChange, dark, user,
   const [updateNote, setUpdateNote] = useState("");
   const [dataNote, setDataNote] = useState("");
   const [resetArmed, setResetArmed] = useState(false);
-  // The feedback card: now and then on its own (see shouldAskFeedback), or from General → Feedback.
-  const [ask, setAsk] = useState(() => settings.askFeedback && shouldAskFeedback());
-  const [askAgent] = useState(() => AGENTS[Math.floor(Math.random() * AGENTS.length)]!);
-  const [given, setGiven] = useState(feedbackCount);
+  const given = feedbackCount();
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => { bodyRef.current?.scrollTo({ top: 0 }); }, [tab]);
 
@@ -193,15 +190,13 @@ export function SettingsPage({ update, onUpdate, settings, onChange, dark, user,
         </div>
       </nav>
       <div className="settings-body" ref={bodyRef} id="settings-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        {ask && <FeedbackCard pack={packFor(askAgent, settings.mascots[askAgent])} version={version} onClose={() => { setAsk(false); setGiven(feedbackCount()); }} />}
-
         {tab === "general" && <>
         <section id="set-profile" className="set-card">
           <h2>Profile</h2>
           <div className="profile-head">
-            <span className="avatar big" aria-hidden="true">{initials(name)}</span>
             <div><strong>{name}</strong><span className="muted small">A local profile on this computer. There's no Agent Zoo account; each agent keeps its own sign-in.</span></div>
           </div>
+          <AvatarPicker choice={settings.avatar} name={name} packs={packs} onChange={(a) => set("avatar", a)} />
           <Row title="Display name" hint={`Leave empty to use your computer's user name (${user || "unknown"})`}>
             <input className="text-input" value={settings.displayName} placeholder={user} onChange={(e) => set("displayName", e.target.value)} />
           </Row>
@@ -239,14 +234,14 @@ export function SettingsPage({ update, onUpdate, settings, onChange, dark, user,
 
         <section id="set-feedback" className="set-card">
           <h2>Feedback</h2>
-          <Row title="Ask me how it's going" hint="Now and then, a one-click question appears here in Settings. Never more than once a week.">
+          <Row title="Ask me how it's going" hint="Every few days, after an agent finishes, a small card asks. Two weeks off after you answer.">
             <Toggle label="Ask me how it's going" on={settings.askFeedback} onChange={(v) => set("askFeedback", v)} />
           </Row>
           <Row title="Star reminder" hint="Now and then, after an agent finishes, a small window asks for a star on GitHub. Four times at most.">
             <Toggle label="Star reminder" on={settings.askStar} onChange={(v) => set("askStar", v)} />
           </Row>
           <Row title="Tell us now" hint={given ? `You've given feedback ${given} time${given === 1 ? "" : "s"}. Thank you.` : "Bad, fine or good, with a note if you like"}>
-            <button className="btn-small" onClick={() => { setAsk(true); bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}>Give feedback</button>
+            <button className="btn-small" onClick={onFeedback}>Give feedback</button>
           </Row>
         </section>
 
@@ -260,9 +255,8 @@ export function SettingsPage({ update, onUpdate, settings, onChange, dark, user,
             ))}
           </dl>
           <div className="about-links">
-            <button className="btn-small" onClick={openStar}>★ Star on GitHub</button>
-            <button className="btn-small" onClick={() => window.open(REPO, "_blank")}>Source on GitHub</button>
-            <button className="btn-small" onClick={() => window.open(`${REPO}/issues/new`, "_blank")}>Report a bug</button>
+            <StarButton className="btn-small" />
+            <button className="btn-small" onClick={openReport}>Report a problem</button>
           </div>
         </section>
 
@@ -293,7 +287,7 @@ export function SettingsPage({ update, onUpdate, settings, onChange, dark, user,
         </section>
 
         <section id="set-mascots" className="set-card">
-          <MascotSettings settings={settings} set={set} packs={packs} onMake={onMakeMascot} onChanged={onPacksChanged} />
+          <MascotSettings settings={settings} set={set} packs={packs} accts={accts} onMake={onMakeMascot} onChanged={onPacksChanged} />
         </section>
         </>}
 
@@ -372,12 +366,15 @@ export function SettingsPage({ update, onUpdate, settings, onChange, dark, user,
 const STATES: MascotState[] = ["idle", "thinking", "working", "waiting", "done", "error"];
 
 /** Choose a mascot per agent, preview it in every state, and add your own packs. */
-function MascotSettings({ settings, set, packs, onMake, onChanged }: {
+function MascotSettings({ settings, set, packs, accts, onMake, onChanged }: {
   settings: Settings; set: <K extends keyof Settings>(k: K, v: Settings[K]) => void; packs: MascotPack[];
-  onMake: (description: string) => void; onChanged: () => void;
+  accts: Record<AgentId, AccountInfo> | null; onMake: (agent: AgentId, description: string) => void; onChanged: () => void;
 }) {
   const [focus, setFocus] = useState<AgentId>("claude");
   const [making, setMaking] = useState<string | null>(null);
+  const [maker, setMaker] = useState<AgentId>("claude");
+  const able = (a: AgentId) => !accts || (accts[a].installed && accts[a].signedIn !== false);
+  const by = able(maker) ? maker : AGENTS.find(able) ?? maker;
   const [error, setError] = useState("");
   const chosen = packFor(focus);
   const pick = (agent: AgentId, id: string) => set("mascots", { ...settings.mascots, [agent]: id });
@@ -408,27 +405,28 @@ function MascotSettings({ settings, set, packs, onMake, onChanged }: {
         {making === null
           ? <button className="btn-small primary" onClick={() => setMaking("")}>✦ Make a mascot…</button>
           : (
-            <form className="make-form" onSubmit={(e) => { e.preventDefault(); if (making.trim()) { onMake(making.trim()); setMaking(null); } }}>
+            <form className="make-form" onSubmit={(e) => { e.preventDefault(); if (making.trim()) { onMake(by, making.trim()); setMaking(null); } }}>
               <input className="text-input" autoFocus value={making} onChange={(e) => setMaking(e.target.value)} placeholder="Describe it, e.g. a sleepy pixel cat with a tiny wizard hat" />
-              <button className="btn-small primary" type="submit">Make it with Claude</button>
+              <div className="agent-choice" role="radiogroup" aria-label="Who draws it">{AGENTS.map((a) => (
+                <button key={a} type="button" role="radio" aria-checked={a === by} data-skin={a} disabled={!able(a)} title={able(a) ? undefined : `${AGENT_NAMES[a]} isn't installed or signed in`} onClick={() => setMaker(a)}>
+                  <Mascot pack={packFor(a)} state="idle" size={26} /><span>{AGENT_NAMES[a]}</span></button>))}</div>
+              <button className="btn-small primary" type="submit" disabled={!making.trim()}>Make it with {AGENT_NAMES[by]}</button>
               <button className="btn-small" type="button" onClick={() => setMaking(null)}>Cancel</button>
             </form>
           )}
-        <button className="btn-small" onClick={() => run(() => window.agents.mascots.import())}>Import…</button>
-        <button className="btn-small" onClick={() => window.agents.mascots.open()}>Open packs folder</button>
       </div>
       {error && <p className="panel-error" role="alert">{error}</p>}
       {userPacks.length > 0 && (
         <div className="user-packs">
-          <span className="muted small">Your packs</span>
+          <span className="muted small">Mascots you made</span>
           {userPacks.map((p) => (
             <span key={p.id} className="user-pack">{p.name}
-              <button aria-label={`Remove ${p.name}`} title="Remove this pack" onClick={() => { if (window.confirm(`Remove the mascot pack “${p.name}”? This deletes its folder.`)) run(() => window.agents.mascots.remove(p.id)); }}>×</button>
+              <button aria-label={`Remove ${p.name}`} title="Remove this mascot" onClick={() => { if (window.confirm(`Remove the mascot “${p.name}”? This deletes it for good.`)) run(() => window.agents.mascots.remove(p.id)); }}>×</button>
             </span>
           ))}
         </div>
       )}
-      <p className="muted small">“Make a mascot” opens a Claude session in a new pack folder; the mascot appears here when Claude finishes. Packs are an SVG plus a small JSON file; the app animates them.</p>
+      <p className="muted small">Describe a mascot and pick who draws it. The agent works in a chat of its own, and the mascot appears here when it's done.</p>
     </>
   );
 }

@@ -17,6 +17,7 @@ import { userInfo } from "node:os";
 import { endPtys, ptysRunning } from "./terminal";
 import { loadShellPath } from "./env";
 import { takeOverClaude } from "./live-sessions";
+import { githubReport, githubStar, githubUser } from "./github";
 import { removalInfo, removeApp } from "./removal";
 import { installUpdate, startUpdates, updateState, checkForUpdates } from "./updater";
 import { fileStat, listDir, readFileFor, writeFileFor } from "./files";
@@ -122,19 +123,13 @@ ipcMain.handle("cloud:run", (_e, action: "diff" | "apply", taskId: string, cwd?:
   return manager.runUtility("codex", ["cloud", action, taskId], cols, rows, where);
 });
 ipcMain.handle("app:accounts", () => accounts());
+ipcMain.handle("github:user", () => githubUser());
+ipcMain.handle("github:star", () => githubStar());
+ipcMain.handle("github:report", (_e, title: unknown, body: unknown) => githubReport(title, body));
 // Mascot packs the user adds (see mascots.ts).
 ipcMain.handle("mascots:list", () => mascots?.list() ?? []);
-ipcMain.handle("mascots:open", () => (mascots ? import("electron").then(({ shell }) => shell.openPath(mascots!.dir)) : undefined));
 ipcMain.handle("mascots:remove", (_e, id: string) => mascots?.remove(id));
 ipcMain.handle("mascots:newFolder", (_e, name: string) => mascots?.newFolder(name));
-ipcMain.handle("mascots:import", async () => {
-  const r = await dialog.showOpenDialog(win!, {
-    title: "Import a mascot: pick an SVG file, or a pack folder with mascot.svg",
-    properties: ["openFile", "openDirectory"], filters: [{ name: "Mascot", extensions: ["svg"] }],
-  });
-  const source = r.canceled ? undefined : r.filePaths[0];
-  return source && mascots ? mascots.import(source) : null;
-});
 /** Gemini's plan limits, from Antigravity's own usage command. */
 const readGemini = () => geminiUsage().then((r) => { if (r?.limits) usage?.update(r.limits); });
 // Refresh buttons: re-read plan limits for one agent, or all. No messages are sent.

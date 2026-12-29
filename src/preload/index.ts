@@ -21,10 +21,14 @@ const api = {
       return () => { ipcRenderer.removeListener("zoo:event", listener); };
     },
   },
+  github: {
+    /** Who GitHub's command-line tool is signed in as, if it's here. */
+    user: (): Promise<string | undefined> => ipcRenderer.invoke("github:user"),
+    star: (): Promise<void> => ipcRenderer.invoke("github:star"),
+    report: (title: string, body: string): Promise<string> => ipcRenderer.invoke("github:report", title, body),
+  },
   mascots: {
     list: (): Promise<{ id: string; name: string; agent?: string; description: string; svg: string; user: true }[]> => ipcRenderer.invoke("mascots:list"),
-    import: (): Promise<string | null> => ipcRenderer.invoke("mascots:import"),
-    open: (): Promise<void> => ipcRenderer.invoke("mascots:open"),
     remove: (id: string): Promise<void> => ipcRenderer.invoke("mascots:remove", id),
     newFolder: (name: string): Promise<string> => ipcRenderer.invoke("mascots:newFolder", name),
     onChanged(cb: () => void) {

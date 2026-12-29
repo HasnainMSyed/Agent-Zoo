@@ -1,11 +1,12 @@
-// "How's Agent Zoo treating you?": a small card that now and then appears at the top of Settings.
-// A rating (bad, fine, good) and an optional note. Both are kept on this computer; "Send on GitHub"
-// opens a filled-in issue in the browser, which you then post yourself. Nothing is sent otherwise.
+// "How's Agent Zoo treating you?": a small card in the corner, now and then right after an agent
+// finishes, or whenever you press Feedback in the sidebar. A rating (bad, fine, good) and an optional
+// note, kept on this computer. Nothing is sent unless you press the button that posts it on GitHub.
 
 import { useState } from "react";
 import type { MascotPack } from "../mascots";
 import type { MascotState } from "../state";
 import { Mascot } from "./Mascot";
+import { PostToGitHub } from "./PostToGitHub";
 
 export type Rating = "bad" | "fine" | "good";
 interface Entry { at: number; rating: Rating; note: string; version: string }
@@ -13,7 +14,6 @@ interface Store { firstSeen: number; lastShown: number; lastAnswered: number; en
 
 const KEY = "zoo.feedback";
 const DAY = 86_400_000;
-const ISSUES = "https://github.com/HasnainMSyed/Agent-Zoo/issues/new";
 
 function load(): Store {
   try {
@@ -26,16 +26,15 @@ function save(s: Store) { try { localStorage.setItem(KEY, JSON.stringify(s)); } 
 let askedThisRun = false;
 
 /**
- * Whether to show the card on this visit to Settings: at most once per run of the app, not in the
- * first two days, not within a week of the last time, not within a month of an answer, and even
- * then only on about one visit in four.
+ * Whether to show the card now: at most once per run of the app, not on the first day, not within
+ * three days of the last time or two weeks of an answer, and then about every other time.
  */
 export function shouldAskFeedback(now = Date.now(), roll = Math.random()): boolean {
   if (askedThisRun) return false;
   const fresh = !localStorage.getItem(KEY);
   const s = load();
   if (fresh) save(s); // remember the first visit
-  const due = now - s.firstSeen > 2 * DAY && now - s.lastShown > 7 * DAY && now - s.lastAnswered > 30 * DAY && roll < 0.25;
+  const due = now - s.firstSeen > DAY && now - s.lastShown > 3 * DAY && now - s.lastAnswered > 14 * DAY && roll < 0.5;
   if (due) { askedThisRun = true; save({ ...s, lastShown: now }); }
   return due;
 }
@@ -59,29 +58,23 @@ export function FeedbackCard({ pack, version, onClose }: { pack?: MascotPack; ve
   const [note, setNote] = useState("");
   const [sent, setSent] = useState(false);
 
-  const record = (post: boolean) => {
+  const text = note.trim();
+  const record = () => {
     if (!rating) return;
     const s = load();
-    const text = note.trim();
     save({ ...s, lastAnswered: Date.now(), entries: [...s.entries, { at: Date.now(), rating, note: text, version }].slice(-50) });
-    if (post) {
-      const title = `Feedback: ${rating}${text ? ` · ${text.split("\n")[0]!.slice(0, 60)}` : ""}`;
-      const body = `**Rating:** ${rating}\n**Version:** ${version}\n\n${text || "(no note)"}`;
-      window.open(`${ISSUES}?labels=feedback&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`, "_blank");
-    }
-    setSent(true);
-    setTimeout(onClose, 1800);
   };
+  const finish = () => { record(); setSent(true); setTimeout(onClose, 1800); };
 
   const face = FACES.find((f) => f.id === rating);
   return (
-    <section className={`set-card feedback ${rating ? `rated-${rating}` : ""}`} aria-label="Feedback">
-      <button className="icon-btn feedback-close" onClick={() => { if (rating && !sent) record(false); else onClose(); }} aria-label="Not now" title="Not now">×</button>
+    <section className={`set-card feedback feedback-toast ${rating ? `rated-${rating}` : ""}`} aria-label="Feedback">
+      <button className="icon-btn feedback-close" onClick={() => { if (rating && !sent) record(); onClose(); }} aria-label="Not now" title="Not now">×</button>
       <div className="feedback-head">
         <Mascot pack={pack} state={sent ? "done" : face?.mascot ?? "waiting"} size={44} />
         <div>
           <h2>{sent ? "Thank you!" : rating ? ASK[rating][0] : "How's Agent Zoo treating you?"}</h2>
-          <span className="muted small">{sent ? "Every note gets read." : rating ? "Optional. A sentence is plenty." : "One click. It helps decide what gets built next."}</span>
+          <span className="muted small">{sent ? "Saved on this computer." : rating ? "Optional. A sentence is plenty." : "One click. It helps decide what gets built next."}</span>
         </div>
       </div>
       {!sent && (
@@ -101,11 +94,9 @@ export function FeedbackCard({ pack, version, onClose }: { pack?: MascotPack; ve
       {rating && !sent && (
         <div className="feedback-note">
           <textarea className="text-input" rows={3} value={note} autoFocus placeholder={ASK[rating][1]} onChange={(e) => setNote(e.target.value)} />
-          <div className="feedback-actions">
-            <span className="muted tiny">Kept on this computer. "Send on GitHub" opens a filled-in issue for you to post.</span>
-            <button className="btn-small" onClick={() => record(false)}>{note.trim() ? "Just save it" : "Done"}</button>
-            <button className="btn-small primary" onClick={() => record(true)}>Send on GitHub</button>
-          </div>
+          {text ? <PostToGitHub title={`Feedback: ${rating} · ${text.split("\n")[0]!.slice(0, 60)}`} body={`**Rating:** ${rating}\n**Version:** ${version}\n\n${text}`}
+              onPosted={record} onDone={onClose}><button className="btn-small" onClick={finish}>Just save it here</button></PostToGitHub>
+            : <div className="feedback-actions"><span className="grow" /><button className="btn-small primary" onClick={finish}>Done</button></div>}
         </div>
       )}
     </section>

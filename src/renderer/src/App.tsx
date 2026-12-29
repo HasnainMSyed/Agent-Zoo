@@ -1,4 +1,8 @@
 import { REPO, shouldAskStar, StarPrompt } from "./components/StarPrompt";
+import { Avatar } from "./components/Avatar";
+import { FeedbackCard, shouldAskFeedback } from "./components/Feedback";
+import { InAppPages } from "./components/InAppPage";
+import { openReport, ReportDialog } from "./components/ReportDialog";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentEvent, AgentId, PermissionOption, SessionCommand, SessionInfo } from "@shared/events";
 import { apply, newSession, type Session } from "./state";
@@ -12,7 +16,7 @@ import { HomeScreen } from "./components/HomeScreen";
 import { UsageDetails, onPlan } from "./components/Usage";
 import { CommandPanel, modeLabel } from "./components/Panels";
 import { WholeChat } from "./components/WholeChat";
-import { SettingsPage, initials, type SettingsTab } from "./components/SettingsPage";
+import { SettingsPage, type SettingsTab } from "./components/SettingsPage";
 import { CloudTask, SessionBrowser, SessionNav, useDropTarget, type DragLoad } from "./components/SessionSidebar";
 import { ShellPane, type ShellState } from "./components/ShellPane";
 import { FilesPane } from "./components/FilesPane";
@@ -480,14 +484,15 @@ export function App() {
   };
   useEffect(() => { if (updateWaiting && busyCount === 0) installNow(); }, [updateWaiting, busyCount]); // eslint-disable-line react-hooks/exhaustive-deps
   const updateOffered = update.status === "ready" || update.status === "manual";
-  // The star reminder comes a moment after the last working agent finishes, never in the middle of work.
+  const [feedback, setFeedback] = useState(false);
+  // The feedback card or the star reminder (never both) comes a moment after the last working agent finishes, never in the middle of work.
   const [starAsk, setStarAsk] = useState(false);
   const wasBusy = useRef(false);
   useEffect(() => {
     if (busyCount) { wasBusy.current = true; return; }
     if (!wasBusy.current) return;
     wasBusy.current = false;
-    const t = setTimeout(() => { if (settings.askStar && shouldAskStar()) setStarAsk(true); }, 3000);
+    const t = setTimeout(() => { if (settings.askFeedback && shouldAskFeedback()) setFeedback(true); else if (settings.askStar && shouldAskStar()) setStarAsk(true); }, 3000);
     return () => clearTimeout(t);
   }, [busyCount]); // eslint-disable-line react-hooks/exhaustive-deps
   const updateExtras = [
@@ -605,6 +610,8 @@ export function App() {
     }
     act("left", layout.left ? "Hide the sessions panel" : "Show the sessions panel", () => setLayout({ left: !layout.left }), undefined, "sidebar");
     if (active) act("right", railOpen ? "Hide the details panel" : "Show the details panel", () => setLayout({ right: !railOpen }), undefined, "usage plan subagents rail");
+    act("feedback", "Give feedback", () => setFeedback(true), undefined, "rate opinion");
+    act("report", "Report a problem", openReport, undefined, "bug issue github");
     act("settings", "Settings", () => setShowSettings(true), undefined, "preferences options");
     const tabWords: Record<SettingsTab, string> = { together: "mail helpers phone queue agents", general: "profile accounts sign in about version update feedback star github", appearance: "theme colours colors mascots text size", technical: "sessions alerts sound shortcuts keys reset", coffee: "support tip donate" };
     for (const t of ["general", "appearance", "technical", "together", "coffee"] as const) act(`settings-${t}`, `Settings: ${t[0]!.toUpperCase()}${t.slice(1)}`, () => { setSettingsTab(t); setShowSettings(true); }, undefined, `preferences ${tabWords[t]}`);
@@ -649,8 +656,9 @@ export function App() {
             savedCount={past.filter((p) => !list.some((s) => s.info.agent === p.agent && (s.nativeId ?? s.info.nativeId) === p.id)).length}
             onSelect={selectSession} onClose={removeOpen} onRemove={(p) => forget(keyOf(p))} onBrowse={() => setBrowsing(!browsing)} />
           {updateOffered && updateLater && <button className="btn-small primary update-again" onClick={() => setUpdateLater(false)}>↑ Update to {update.version}</button>}
+          <button className="feedback-row" onClick={() => setFeedback(true)}>How's Agent Zoo? <span>Give feedback</span></button>
           <button className={`profile-row ${showSettings ? "on" : ""}`} onClick={() => setShowSettings(!showSettings)} title="Settings">
-            <span className="avatar" aria-hidden="true">{initials(settings.displayName || user)}</span>
+            <Avatar choice={settings.avatar} name={settings.displayName || user} packs={packs} />
             <span className="profile-name">{settings.displayName || user || "You"}</span>
             <span className="profile-gear" aria-hidden="true">⚙</span>
           </button>
@@ -665,7 +673,7 @@ export function App() {
               <span className={`dot agent-${s.info.agent} ${s.status}`} aria-hidden="true" />
             </button>
           ))}
-          <button className="avatar slim-avatar" onClick={() => setShowSettings(!showSettings)} title="Settings" aria-label="Settings">{initials(settings.displayName || user)}</button>
+          <button className="icon-btn slim-avatar" onClick={() => setShowSettings(!showSettings)} title="Settings" aria-label="Settings"><Avatar choice={settings.avatar} name={settings.displayName || user} packs={packs} /></button>
         </aside>
       )}
 
@@ -691,9 +699,10 @@ export function App() {
         {showSettings ? (
           <SettingsPage settings={settings} onChange={setSettings} dark={dark} user={user} version={appVersion} update={updateOffered ? update.version : undefined} onUpdate={() => setUpdateLater(false)} usage={usage} onClose={() => setShowSettings(false)}
             tab={settingsTab} onTab={setSettingsTab} packs={packs} onPacksChanged={loadPacks}
-            onMakeMascot={async (description) => {
+            onFeedback={() => setFeedback(true)}
+            onMakeMascot={async (agent, description) => {
               const folder = await window.agents.mascots.newFolder(description.split(/\s+/).slice(0, 4).join(" "));
-              start("claude", { cwd: folder, prompt: makeMascotPrompt(description, folder) });
+              start(agent, { cwd: folder, prompt: makeMascotPrompt(description, folder) });
             }} />
         ) : <>
         {active && (
@@ -858,7 +867,10 @@ export function App() {
           }}
           onCancel={() => setUpdateWaiting(false)} onLater={() => setUpdateLater(true)} />
       )}
-      {starAsk && !(updateOffered && !updateLater) && <StarPrompt onClose={() => setStarAsk(false)} />}
+      {feedback && <FeedbackCard pack={packFor(active?.info.agent ?? leadAgent)} version={appVersion} onClose={() => setFeedback(false)} />}
+      <ReportDialog version={appVersion} />
+      <InAppPages />
+      {starAsk && !feedback && !(updateOffered && !updateLater) && <StarPrompt onClose={() => setStarAsk(false)} />}
       {elsewhere && (
         <ElsewhereDialog p={elsewhere} onCancel={() => setElsewhere(null)}
           onBring={() => { const p = elsewhere; setElsewhere(null); bringHere(p); }}

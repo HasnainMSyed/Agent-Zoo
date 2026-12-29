@@ -4,6 +4,7 @@
 import { useState } from "react";
 import type { AgentId } from "@shared/events";
 import type { MascotPack } from "../mascots";
+import { openInApp } from "./InAppPage";
 import { Mascot } from "./Mascot";
 
 export const COFFEE_URL = "https://buymeacoffee.com/hasnainms";
@@ -39,7 +40,7 @@ export function CoffeeCard({ packs }: { packs: [AgentId, MascotPack | undefined]
           <p>Agent Zoo is free, and it keeps four agents fed. If it saves you some time, you can buy its keeper a coffee.</p>
           <p className="muted small">The zoo runs on caffeine and good bug reports. Both are welcome.</p>
           <div className="coffee-queue">{packs.map(([a, pack]) => <Mascot key={a} pack={pack} state={cheer ? "done" : "idle"} size={44} />)}</div>
-          <button className="btn-primary" onMouseEnter={on} onMouseLeave={off} onFocus={on} onBlur={off} onClick={() => window.open(COFFEE_URL, "_blank")}>☕ Buy me a coffee</button>
+          <button className="btn-primary" onMouseEnter={on} onMouseLeave={off} onFocus={on} onBlur={off} onClick={() => openInApp("Buy me a coffee", COFFEE_URL)}>☕ Buy me a coffee</button>
         </div>
       </div>
     </section>
