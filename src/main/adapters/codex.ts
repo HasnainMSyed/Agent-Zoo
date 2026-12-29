@@ -8,6 +8,7 @@ import type { ZooLink } from "../together/core";
 import { RpcProcess, STARTUP_MS } from "./process";
 import { CODEX_ACCESS, CodexMapper, codexAccessFromConfig, codexLimits, codexMcpPanel, codexStatusSections } from "./codex-mapper";
 import { mergeCommands, type ModelOption } from "@shared/commands";
+import { withImages } from "@shared/images";
 
 type Json = Record<string, any>;
 
@@ -112,8 +113,8 @@ export class CodexSession implements AgentSession {
 
   private endTurn(error: string) { this.turn = "none"; this.stopping = false; this.emit({ kind: "turn.done", ok: false, error }); }
 
-  send(text: string) {
-    const message: AgentEvent = { kind: "user.message", id: randomUUID(), text };
+  send(text: string, images?: string[]) {
+    const message: AgentEvent = { kind: "user.message", id: randomUUID(), text, ...withImages(images) };
     // A reopening conversation replaces the transcript when its history arrives, so the message waits for that.
     const reopening = !this.opened && (this.resume !== undefined || this.fork !== undefined);
     if (!reopening) this.emit(message);
@@ -126,7 +127,7 @@ export class CodexSession implements AgentSession {
       if (reopening) this.emit({ kind: "turn.started" });
       try {
         await this.rpc("turn/start", {
-          threadId: this.mapper.threadId ?? threadId, input: [{ type: "text", text, text_elements: [] }],
+          threadId: this.mapper.threadId ?? threadId, input: [...(text || !images?.length ? [{ type: "text", text, text_elements: [] }] : []), ...(images ?? []).map((url) => ({ type: "image", url }))],
           ...(this.model ? { model: this.model } : {}), ...(this.effort ? { effort: this.effort } : {}),
           ...(this.accessChanged ? CODEX_ACCESS[this.access] : {}),
         });

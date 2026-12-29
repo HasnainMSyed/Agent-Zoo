@@ -2,8 +2,9 @@
 
 import { randomUUID } from "node:crypto";
 import type { AgentEvent, AgentId, ToolKind } from "@shared/events";
-import { envelope, parseEnvelopes, type Envelope } from "@shared/together";
+import { envelope, parseEnvelopes, type Envelope, type QueueItem } from "@shared/together";
 import type { HandoffLink, SavedQueueItem, SideChatState } from "@shared/conversation";
+import { picturesNote } from "@shared/images";
 import type { ZooCore } from "./core";
 
 const AGENTS: readonly AgentId[] = ["claude", "codex", "grok", "gemini"];
@@ -336,6 +337,8 @@ export function addConversation(core: ZooCore) {
   const emitLinks = () => core.tell("conv:links", linksStore.value);
   const emitSides = () => core.tell("conv:side-chats", [...sideChats.values()]);
 
+  /** Pictures aren't kept on disk, so a message kept for later says what is missing. */
+  const words = (q: QueueItem) => (q.images ? `${q.text}\n\n[${picturesNote(q.images.length)} went with this message and must be pasted again.]`.trim() : q.text);
   const syncLiveQueue = () => {
     if (core.settings.value.keepQueuedMessages === false) return;
     const byKey: Record<string, SavedQueueItem[]> = {};
@@ -343,7 +346,7 @@ export function addConversation(core: ZooCore) {
       if (item.source !== "user" || !core.isOpen(item.sessionId)) continue;
       const key = core.me(item.sessionId)?.key ?? sessionKeys.get(item.sessionId);
       if (!key) continue;
-      (byKey[key] ??= []).push({ id: item.id, text: item.text, createdAt: item.createdAt });
+      (byKey[key] ??= []).push({ id: item.id, text: words(item), createdAt: item.createdAt });
     }
     // Only update keys belonging to currently open sessions so closed sessions aren't wiped.
     let changed = false;
@@ -402,7 +405,7 @@ export function addConversation(core: ZooCore) {
       const remaining = core.queued(id).filter((q) => q.source === "user");
       const fallback = savedStore.value.active[key] ?? [];
       const toKeep = remaining.length
-        ? remaining.map((q) => ({ id: q.id, text: q.text, createdAt: q.createdAt }))
+        ? remaining.map((q) => ({ id: q.id, text: words(q), createdAt: q.createdAt }))
         : fallback;
       delete savedStore.value.active[key];
       if (toKeep.length) {

@@ -5,12 +5,13 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { AgentEvent, PermissionOption } from "@shared/events";
 import type { ModelOption } from "@shared/commands";
+import { withImages } from "@shared/images";
 import { ClaudeMapper, claudeEffort, claudeStatusModel, claudeUsageLimits, controlRequest, userMessage } from "./claude-mapper";
 import type { ZooLink } from "../together/core";
 import { AgentProcess, readJsonLines } from "./process";
 
 export interface AgentSession {
-  send(text: string): void;
+  send(text: string, images?: string[]): void;
   /** Runs a command the agent handles itself (Claude and Grok take it as a message; Codex maps it to a method). */
   slash(name: string, args: string): void;
   /** Agents that can change model between turns without a restart implement this. */
@@ -128,11 +129,11 @@ export class ClaudeSession implements AgentSession {
 
   private write(obj: unknown) { this.proc.write(obj); }
 
-  send(text: string) {
-    this.emit({ kind: "user.message", id: randomUUID(), text });
+  send(text: string, images?: string[]) {
+    this.emit({ kind: "user.message", id: randomUUID(), text, ...withImages(images) });
     this.inTurn = true;
     this.emit({ kind: "turn.started" });
-    this.write(userMessage(text));
+    this.write(userMessage(text, images));
   }
 
   slash(name: string, args: string) { this.send(`/${name}${args ? " " + args : ""}`); }

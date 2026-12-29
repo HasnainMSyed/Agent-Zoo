@@ -25,7 +25,7 @@ export interface PermissionOption {
 
 export type AgentEvent =
   | { kind: "session.started"; agent: AgentId; sessionId: string; model: string; cwd: string }
-  | { kind: "user.message"; id: string; text: string }
+  | { kind: "user.message"; id: string; text: string; /** Pictures, as data URLs. */ images?: string[] }
   | { kind: "message.delta"; id: string; text: string; parentToolId?: string }
   | { kind: "message.done"; id: string; text: string; parentToolId?: string }
   | { kind: "thinking.delta"; id: string; text: string; parentToolId?: string }
@@ -57,7 +57,7 @@ export type AgentEvent =
 
 /** Commands the UI sends to an agent session. */
 export type SessionCommand =
-  | { kind: "send"; text: string }
+  | { kind: "send"; text: string; images?: string[] }
   | { kind: "permission"; id: string; decision: PermissionOption["id"] }
   | { kind: "interrupt" }
   | { kind: "slash"; name: string; args: string }

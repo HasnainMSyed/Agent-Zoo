@@ -1,6 +1,7 @@
 // Pure translation from Codex app-server JSON-RPC (docs/PROTOCOLS.md) to AgentEvents.
 
 import type { AgentEvent, DiffHunk, PermissionOption, ToolKind } from "@shared/events";
+import { readImage, withImages } from "@shared/images";
 
 type Json = Record<string, any>;
 
@@ -191,7 +192,8 @@ export class CodexMapper {
       for (const item of turn.items ?? []) {
         if (item.type === "userMessage") {
           const text = (item.content ?? []).filter((c: Json) => c.type === "text").map((c: Json) => c.text).join("\n");
-          if (text) out.push({ kind: "user.message", id: item.id, text });
+          const images = withImages((item.content ?? []).filter((c: Json) => c.type === "image" && readImage(c.url)).map((c: Json) => c.url));
+          if (text || images.images) out.push({ kind: "user.message", id: item.id, text, ...images });
           continue;
         }
         out.push(...this.itemStarted(item), ...this.itemCompleted(item));

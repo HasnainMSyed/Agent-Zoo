@@ -10,7 +10,7 @@ export interface ZooCalls {
   "zoo:people": { in: { project?: string }; out: Person[] };
   /** The user renamed a session; other agents see the new name. */
   "zoo:title": { in: { sessionId: string; title: string }; out: void };
-  "zoo:enqueue": { in: { sessionId: string; text: string; front?: boolean }; out: QueueItem };
+  "zoo:enqueue": { in: { sessionId: string; text: string; images?: string[]; front?: boolean }; out: QueueItem };
   "zoo:queue": { in: { sessionId?: string }; out: QueueItem[] };
   "zoo:queue-edit": { in: { id: string; text?: string; remove?: boolean; to?: number }; out: void };
 }
@@ -58,6 +58,9 @@ export interface QueueItem {
   id: string;
   sessionId: string;
   text: string;
+  /** Pictures that go with it; the page only gets their number. */
+  images?: string[];
+  pictures?: number;
   source: QueueSource;
   createdAt: number;
   /** May arrive in one turn together with others like it. */

@@ -3,6 +3,7 @@
 
 import type { AgentEvent, DiffHunk, PermissionOption, ToolKind, ToolResult } from "@shared/events";
 import { mergeCommands, modelInUse, type ModelOption, type SlashCommand } from "@shared/commands";
+import { imageUrl, readImage, withImages } from "@shared/images";
 
 type Json = Record<string, any>;
 
@@ -320,7 +321,8 @@ export function claudeHistory(jsonl: string): AgentEvent[] {
         out.push({ kind: "user.message", id: e.uuid, text: cmd ? `${cmd[1]}${cmd[2] ? " " + cmd[2] : ""}`.trim() : content });
       } else if (Array.isArray(content)) {
         const text = content.filter((b: Json) => b.type === "text").map((b: Json) => b.text).join("\n");
-        if (text && !content.some((b: Json) => b.type === "tool_result")) out.push({ kind: "user.message", id: e.uuid, text });
+        const images = withImages(content.filter((b: Json) => b.type === "image").map((b: Json) => imageUrl(b.source?.media_type, b.source?.data)));
+        if ((text || images.images) && !content.some((b: Json) => b.type === "tool_result")) out.push({ kind: "user.message", id: e.uuid, text, ...images });
         out.push(...mapper.feed({ type: "user", message: e.message, tool_use_result: e.toolUseResult }));
       }
       continue;
@@ -335,5 +337,7 @@ export function claudeHistory(jsonl: string): AgentEvent[] {
   return out;
 }
 
-export const userMessage = (text: string) => ({ type: "user", message: { role: "user", content: text } });
+export const userMessage = (text: string, images?: string[]) => ({ type: "user", message: { role: "user", content: images?.length
+  ? [...images.map((i) => readImage(i)!).map(({ mime, data }) => ({ type: "image", source: { type: "base64", media_type: mime, data } })), ...(text ? [{ type: "text", text }] : [])]
+  : text } });
 export const controlRequest = (requestId: string, subtype: string, payload: Record<string, unknown> = {}) => ({ type: "control_request", request_id: requestId, request: { ...payload, subtype } });

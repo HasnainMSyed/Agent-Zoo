@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 import type { AgentEvent, AgentId, SessionCommand, SessionInfo } from "@shared/events";
 import type { Need, Person, QueueItem, QueueSource, TogetherSettings, ZooCalls, ZooEvents } from "@shared/together";
 import { parseEnvelope } from "@shared/together";
+import { checkImages, withImages } from "@shared/images";
 import { McpServer, type ZooTool } from "./mcp-server";
 import { Crews } from "./crews";
 import { JsonStore } from "./store";
@@ -101,8 +102,8 @@ export class ZooCore {
       const l = this.live.get(sessionId), name = String(title).replace(/\s+/g, " ").trim().slice(0, 80);
       if (l && name) { l.card.title = name; this.changed(l, this.isSide(sessionId)); }
     });
-    this.handle("zoo:enqueue", ({ sessionId, text, front }) => this.enqueue(sessionId, text, "user", { front }));
-    this.handle("zoo:queue", ({ sessionId }) => this.queued(sessionId));
+    this.handle("zoo:enqueue", ({ sessionId, text, images, front }) => this.shown(this.enqueue(sessionId, text, "user", { front, images: checkImages(images) })));
+    this.handle("zoo:queue", ({ sessionId }) => this.queued(sessionId).map(this.shown));
     this.handle("zoo:queue-edit", (e) => this.editQueue(e));
   }
 
@@ -243,11 +244,13 @@ export class ZooCore {
 
   // ---- The queue: messages wait until the session is free, then go one at a time ----
 
-  private emitQueue() { this.hooks.queue.forEach((h) => h(this.queue)); this.tell("zoo:queue", this.queue); }
+  private emitQueue() { this.hooks.queue.forEach((h) => h(this.queue)); this.tell("zoo:queue", this.queue.map(this.shown)); }
+  /** A queued message as the page sees it: pictures are big, and it only needs to know they're there. */
+  private shown = ({ images, ...q }: QueueItem): QueueItem => (images ? { ...q, pictures: images.length } : q);
 
-  enqueue(sessionId: string, text: string, source: QueueSource, opts: { front?: boolean; id?: string; joins?: boolean; tally?: string } = {}): QueueItem {
+  enqueue(sessionId: string, text: string, source: QueueSource, opts: { front?: boolean; images?: string[]; id?: string; joins?: boolean; tally?: string } = {}): QueueItem {
     if (!this.live.has(sessionId)) throw new Error("That session isn't open.");
-    const item: QueueItem = { id: opts.id ?? randomUUID(), sessionId, text, source, createdAt: Date.now(), ...(opts.joins && { joins: true }), ...(opts.tally && { tally: opts.tally }) };
+    const item: QueueItem = { id: opts.id ?? randomUUID(), sessionId, text, source, createdAt: Date.now(), ...withImages(opts.images), ...(opts.joins && { joins: true }), ...(opts.tally && { tally: opts.tally }) };
     // The user's own messages go before the agents', and "front" before everything.
     const at = opts.front ? 0 : source === "user" ? this.queue.findIndex((q) => q.sessionId === sessionId && q.source !== "user") : -1;
     if (at < 0) this.queue.push(item); else this.queue.splice(at, 0, item);
@@ -284,7 +287,7 @@ export class ZooCore {
         const all = [item, ...(item.source === "mail" ? this.queue.filter((q) => q !== item && q.sessionId === id && q.source === "mail" && q.joins && !this.gates.some((g) => g(q))) : [])];
         this.queue = this.queue.filter((q) => !all.includes(q));
         changed = true;
-        this.sessions.command(id, { kind: "send", text: all.map((q) => q.text).join("\n\n") });
+        this.sessions.command(id, { kind: "send", text: all.map((q) => q.text).join("\n\n"), ...withImages(all.flatMap((q) => q.images ?? [])) });
         for (const q of all) this.hooks.delivered.forEach((h) => h(q));
         break; // it's busy now
       }

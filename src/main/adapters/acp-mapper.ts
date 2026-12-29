@@ -3,6 +3,7 @@
 
 import type { AgentEvent, AgentId, DiffHunk, PermissionOption, ToolKind, ToolResult } from "@shared/events";
 import { mergeCommands, type SlashCommand } from "@shared/commands";
+import { imageUrl, withImages } from "@shared/images";
 
 export type Json = Record<string, any>;
 
@@ -41,7 +42,7 @@ function toolTitle(t: Tool): string {
 
 export abstract class AcpMapperBase {
   protected tools = new Map<string, Tool>();
-  private segment: { id: string; type: "text" | "thinking" | "user"; text: string } | undefined;
+  private segment: { id: string; type: "text" | "thinking" | "user"; text: string; images?: string[] } | undefined;
   private seq = 0;
   private pending = new Map<string, { rpcId: number | string; options: Map<string, string> }>();
   protected contextWindow: number | undefined;
@@ -87,18 +88,20 @@ export abstract class AcpMapperBase {
     const s = this.segment;
     this.segment = undefined;
     if (!s) return [];
-    if (s.type === "user") return [{ kind: "user.message", id: s.id, text: s.text }];
+    if (s.type === "user") return [{ kind: "user.message", id: s.id, text: s.text, ...withImages(s.images) }];
     return [{ kind: s.type === "text" ? "message.done" : "thinking.done", id: s.id, text: s.text }];
   }
 
   private chunk(type: "text" | "thinking" | "user", content: Json | undefined): AgentEvent[] {
-    if (content?.type !== "text") return [];
+    const image = type === "user" && content?.type === "image" ? imageUrl(content.mimeType, content.data) : undefined;
+    if (content?.type !== "text" && !image) return [];
     const out: AgentEvent[] = [];
     if (this.segment && this.segment.type !== type) out.push(...this.flush());
     if (!this.segment) this.segment = { id: `${this.agent}-${type}-${++this.seq}`, type, text: "" };
-    this.segment.text += content.text;
+    if (image) { (this.segment.images ??= []).push(image); return out; }
+    this.segment.text += content!.text;
     // A replayed user message is only drawn once complete.
-    if (type !== "user") out.push({ kind: type === "text" ? "message.delta" : "thinking.delta", id: this.segment.id, text: content.text });
+    if (type !== "user") out.push({ kind: type === "text" ? "message.delta" : "thinking.delta", id: this.segment.id, text: content!.text });
     return out;
   }
 

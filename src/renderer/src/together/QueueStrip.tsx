@@ -6,6 +6,7 @@ import { WAITS_FOR_RESET } from "@shared/budget";
 import { CREW_PAUSED } from "@shared/crews";
 import { WAITING_FOR_SPOT } from "@shared/helpers";
 import type { SavedQueueItem } from "@shared/conversation";
+import { picturesNote } from "@shared/images";
 import "@shared/conversation";
 import { errorText, useQueue, useZoo } from "./ui";
 import "./conversation.css";
@@ -20,7 +21,7 @@ const SOURCE_LABEL: Record<QueueItem["source"], string> = {
 };
 
 function describeItem(item: QueueItem): { who: string; preview: string } {
-  if (item.source === "user") return { who: "You", preview: item.text };
+  if (item.source === "user") return { who: "You", preview: [item.pictures && picturesNote(item.pictures), item.text].filter(Boolean).join(" · ") };
   const env = parseEnvelope(item.text);
   if (!env) return { who: SOURCE_LABEL[item.source], preview: item.text };
   const who = env.attrs.from ? `From @${env.attrs.from}`

@@ -7,7 +7,7 @@ import { parseEnvelope } from "@shared/together";
 export type MascotState = "idle" | "thinking" | "working" | "waiting" | "done" | "error";
 
 export type Item =
-  | { type: "user"; id: string; text: string }
+  | { type: "user"; id: string; text: string; images?: string[] }
   | { type: "assistant"; id: string; text: string; streaming: boolean }
   | { type: "thinking"; id: string; text: string; streaming: boolean }
   | { type: "tool"; id: string; tool: ToolKind; name: string; title: string; input: Record<string, unknown>; result?: ToolResult; ok?: boolean; children: Item[]; approval?: PermissionOption["id"]; live?: string }
@@ -83,7 +83,7 @@ export function apply(s: Session, e: AgentEvent): Session {
   switch (e.kind) {
     case "session.started": return { ...s, model: e.model, nativeId: s.nativeId ?? e.sessionId };
     case "user.message": {
-      items.push({ type: "user", id: e.id, text: e.text });
+      items.push({ type: "user", id: e.id, text: e.text, ...(e.images && { images: e.images }) });
       // The first message names the session in the sidebar.
       // Letters and reports from other agents don't.
       const title = s.title ?? ((parseEnvelope(e.text) ? "" : e.text.replace(/\s+/g, " ").trim().slice(0, 48)) || undefined);

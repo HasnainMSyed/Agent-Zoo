@@ -7,6 +7,7 @@ import { parseEnvelopes } from "@shared/together";
 import { EnvelopeCard } from "../together/EnvelopeCard";
 import { ApprovalCard } from "./ApprovalCard";
 import { Markdown } from "./Markdown";
+import { Pictures } from "./Pictures";
 import { ToolCard } from "./ToolCard";
 
 function Thinking({ text, streaming }: { text: string; streaming: boolean }) {
@@ -27,7 +28,7 @@ export function Items({ items, onDecide }: { items: Item[]; onDecide: (id: strin
       case "user": {
         const envs = parseEnvelopes(it.text);
         if (envs.length) return envs.map((env, n) => <EnvelopeCard key={`${it.id}:${n}`} env={env} />);
-        return <div key={it.id} className="msg-user"><div className="bubble">{it.text}</div></div>;
+        return <div key={it.id} className="msg-user"><div className="bubble">{it.images && <Pictures images={it.images} />}{it.text}</div></div>;
       }
       case "assistant": return <div key={it.id} className={`msg-assistant ${it.streaming ? "streaming" : ""}`}><Markdown text={it.text} /></div>;
       case "thinking": return <Thinking key={it.id} text={it.text} streaming={it.streaming} />;

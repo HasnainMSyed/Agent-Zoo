@@ -3,6 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { AgentEvent, PermissionOption } from "@shared/events";
+import { readImage, withImages } from "@shared/images";
 import type { AgentSession } from "./claude";
 import type { ZooLink } from "../together/core";
 import { RpcProcess, STARTUP_MS } from "./process";
@@ -167,9 +168,9 @@ export class AcpSession implements AgentSession {
     return sessionId;
   }
 
-  send(text: string) {
+  send(text: string, images?: string[]) {
     if (this.turn === "self") this.finish("end_turn");
-    const message: AgentEvent = { kind: "user.message", id: randomUUID(), text };
+    const message: AgentEvent = { kind: "user.message", id: randomUUID(), text, ...withImages(images) };
     // A reopening conversation replaces the transcript when its history arrives, so the message waits for that.
     const reopening = this.agent.resume !== undefined && !this.sessionId;
     if (!reopening) this.emit(message);
@@ -182,7 +183,7 @@ export class AcpSession implements AgentSession {
       this.turn = "sent";
       if (reopening) this.emit({ kind: "turn.started" });
       try {
-        const res = await this.rpc.call("session/prompt", { sessionId, prompt: [{ type: "text", text }] });
+        const res = await this.rpc.call("session/prompt", { sessionId, prompt: [...(text || !images?.length ? [{ type: "text", text }] : []), ...(images ?? []).map((i) => readImage(i)!).map(({ mime, data }) => ({ type: "image", mimeType: mime, data }))] });
         this.finish(res.stopReason, res.usage);
       } catch (err) {
         if (this.rpc.proc.alive) this.emit({ kind: "error", message: (err as Error).message });

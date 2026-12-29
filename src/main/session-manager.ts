@@ -21,6 +21,7 @@ import { terminalBusy } from "./live-sessions";
 import { carryOnText, modeName, whenToSwitch } from "./mode-switch";
 import type { OpenOptions, ZooLink } from "./together/core";
 import { AGENT_QUERIES, type ModelOption } from "@shared/commands";
+import { checkImages } from "@shared/images";
 
 export type View = "gui" | "terminal";
 
@@ -492,7 +493,7 @@ export class SessionManager {
     if (!s) throw new Error("That session has ended. Start a new one.");
     if (!s.agent) throw new Error("This session is in the Terminal view. Switch back to send from here.");
     if (s.exited && (cmd.kind === "send" || cmd.kind === "slash")) this.restart(s);
-    if (cmd.kind === "send") s.agent.send(cmd.text);
+    if (cmd.kind === "send") s.agent.send(cmd.text, checkImages(cmd.images));
     else if (cmd.kind === "permission") s.agent.respond(cmd.id, cmd.decision);
     else if (cmd.kind === "interrupt") this.interrupt(s);
     else if (cmd.kind === "slash") s.agent.slash(cmd.name, cmd.args);
