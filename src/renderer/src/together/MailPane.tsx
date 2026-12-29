@@ -6,6 +6,7 @@ import { crewKey, crewOf } from "@shared/crews";
 import type { Letter } from "@shared/mail";
 import type { Person } from "@shared/together";
 import { Markdown } from "../components/Markdown";
+import { crewStyle } from "./crewColor";
 import { errorText, usePeople, useZoo } from "./ui";
 import { Face, KIND_LABEL } from "./MailCard";
 import { useCrews, useMail } from "./useMail";
@@ -112,7 +113,7 @@ export function MailPane({ visible }: { visible: boolean }) {
         if (!threads.length && !chatShown && !paused) return null;
         const last = c.chat[c.chat.length - 1], lead = c.members.find((p) => p.handle === c.lead);
         return (
-          <section key={c.lead} className="mail-crew" aria-label={`${c.lead}'s crew`}>
+          <section key={c.lead} className="mail-crew" style={crewStyle(project, c.lead)} aria-label={`${c.lead}'s crew`}>
             <header><strong>{c.lead}'s crew</strong>{lead && <small title={lead.title}>{lead.title}</small>}</header>
             {c.members.length > 0 && <div className="mail-people">{c.members.map((p) => <Chip key={p.key ?? p.sessionId ?? p.handle} p={p} onClick={() => p.sessionId && select(p.sessionId)} />)}</div>}
             {paused && <Paused {...paused} />}

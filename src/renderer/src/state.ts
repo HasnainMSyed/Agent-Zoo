@@ -1,6 +1,6 @@
 // Turns the AgentEvent stream into transcript items and session status.
 
-import type { AgentEvent, DiffHunk, PermissionOption, SessionInfo, ToolKind, ToolResult } from "@shared/events";
+import { STOPPED, type AgentEvent, type DiffHunk, type PermissionOption, type SessionInfo, type ToolKind, type ToolResult } from "@shared/events";
 import type { ModelOption, SlashCommand } from "@shared/commands";
 import { parseEnvelope } from "@shared/together";
 
@@ -74,6 +74,9 @@ function settleOpen(items: Item[]) {
   }
 }
 
+/** Its last turn ended because the user pressed Stop, and nothing has happened since. */
+export const wasStopped = (s: Session) => { const last = s.items.at(-1); return !s.running && s.status === "idle" && last?.type === "turn" && last.error === STOPPED; };
+
 /** Mutates the session's item list in place and returns a new top-level object so React re-renders. */
 export function apply(s: Session, e: AgentEvent): Session {
   const items = s.items;
@@ -93,7 +96,7 @@ export function apply(s: Session, e: AgentEvent): Session {
       const existing = find(items, e.id);
       if (existing && (existing.type === "assistant" || existing.type === "thinking")) existing.text += e.text;
       else container(items, e.parentToolId).push({ type, id: e.id, text: e.text, streaming: true });
-      return { ...s, items, status: s.status === "waiting" ? s.status : type === "thinking" ? "thinking" : "working" };
+      return { ...s, items, status: !s.running || s.status === "waiting" ? s.status : type === "thinking" ? "thinking" : "working" };
     }
     case "thinking.done":
     case "message.done": {
@@ -104,7 +107,7 @@ export function apply(s: Session, e: AgentEvent): Session {
     }
     case "tool.started": {
       if (!find(items, e.id)) container(items, e.parentToolId).push({ type: "tool", id: e.id, tool: e.tool, name: e.name, title: e.title, input: e.input, children: [] });
-      return { ...s, items, status: s.status === "waiting" ? s.status : "working" };
+      return { ...s, items, status: !s.running || s.status === "waiting" ? s.status : "working" };
     }
     case "tool.output": {
       const t = find(items, e.id);
@@ -132,7 +135,7 @@ export function apply(s: Session, e: AgentEvent): Session {
         }
       }
       const stillWaiting = items.some((it) => it.type === "permission" && !it.decision);
-      return { ...s, items, status: stillWaiting ? "waiting" : "working" };
+      return { ...s, items, status: stillWaiting ? "waiting" : s.running ? "working" : "idle" };
     }
     case "plan.updated": return { ...s, plan: e.items };
     case "hook": return e.phase === "started" ? { ...s, hooks: s.hooks + 1 } : s;
@@ -140,7 +143,7 @@ export function apply(s: Session, e: AgentEvent): Session {
     case "turn.done":
       if (!e.ok) settleOpen(items);
       items.push({ type: "turn", id: `turn-${++turnSeq}`, ok: e.ok, durationMs: e.durationMs, error: e.error });
-      return { ...s, items, running: false, status: e.ok ? "done" : "error" };
+      return { ...s, items, running: false, status: e.ok ? "done" : e.error === STOPPED ? "idle" : "error" };
     case "error":
       items.push({ type: "error", id: `err-${++turnSeq}`, message: e.message });
       return { ...s, items, status: "error" };

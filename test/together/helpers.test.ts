@@ -248,3 +248,17 @@ it("a stopped helper the user told to go on can still report, once", async () =>
   expect((await finish(child)).isError).toBe(true);
   expect(z.core.queued(id).map(q => parseEnvelope(q.text)?.attrs.outcome)).toEqual(["stopped", "done"]);
 });
+
+it("a helper whose turn only made way for a message isn't reported as stopped", async () => {
+  const { z, id, mention, finish } = setup();
+  z.start(id);
+  await mention();
+  const child = z.core.find("/p", "codex-2")!.sessionId!;
+  const item = z.core.enqueue(child, "One more thing", "user");
+  z.core.makeWay(child, item.id); await z.settle();
+  expect(z.sent.at(-1)).toEqual([child, "One more thing"]);
+  expect((await state(z)).helpers[0]!.outcome).toBeUndefined();
+  expect(z.core.queued(id)).toEqual([]);
+  expect((await finish(child)).isError).toBeFalsy(); z.finish(child);
+  expect(z.core.queued(id).map(q => parseEnvelope(q.text)?.attrs.outcome)).toEqual(["done"]);
+});

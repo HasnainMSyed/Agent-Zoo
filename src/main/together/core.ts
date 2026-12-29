@@ -47,7 +47,7 @@ export interface Sessions {
 }
 
 interface Card { handle: string; agent: AgentId; project: string; cwd: string; title: string; parent?: string; updatedAt: number }
-interface Live { card: Card; key?: string; permissions: Set<string>; /** Edits, commands and other steps it is in the middle of. */ steps: Set<string>; /** The queued message its turn ends early for. */ makeWayFor?: string }
+interface Live { card: Card; key?: string; permissions: Set<string>; /** Edits, commands and other steps it is in the middle of. */ steps: Set<string>; /** The queued message its turn ends early for. */ makeWayFor?: string; /** Its turn is being ended only so that message can go in; it carries on. */ makingWay?: boolean }
 
 export interface CoreHooks {
   /** Every event of every session, after it went to the page. */
@@ -176,8 +176,11 @@ export class ZooCore {
     if (!l || !this.state(id)?.running) return;
     if (l.steps.size && !l.permissions.size) { l.makeWayFor = itemId; return; }
     l.makeWayFor = undefined;
+    l.makingWay = true;
     this.command(id, { kind: "interrupt" });
   }
+  /** Whether a turn that just ended was only making way for a message (not stopped by anyone). */
+  makingWay(id: string) { return Boolean(this.live.get(id)?.makingWay); }
   state(id: string) { return this.sessions.state(id); }
   isOpen(id: string) { return this.live.has(id); }
   isIdle(id: string) {
@@ -350,6 +353,7 @@ export class ZooCore {
       if (["user.message", "turn.started", "turn.done", "permission.request", "permission.resolved", "exited", "view"].includes(e.kind)) this.changed(l, this.isSide(id));
     }
     this.hooks.event.forEach((h) => h(id, e));
+    if (l && ["turn.started", "turn.done", "exited", "view"].includes(e.kind)) l.makingWay = false;
     const next = e.kind === "tool.finished" && !l?.steps.size ? l?.makeWayFor : undefined;
     // Not when the message was taken back in the meantime.
     if (next) queueMicrotask(() => { if (this.queue.some((q) => q.id === next)) this.makeWay(id, next); });

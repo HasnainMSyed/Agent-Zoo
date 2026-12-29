@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import type { AgentEvent, AgentId, SessionCommand, SessionInfo } from "@shared/events";
+import { STOPPED, type AgentEvent, type AgentId, type SessionCommand, type SessionInfo } from "@shared/events";
 import { ClaudeSession, claudeZooArgs, type AgentSession } from "./adapters/claude";
 import { claudeHistory, claudeLastMode } from "./adapters/claude-mapper";
 import { ReplaySession } from "./adapters/replay";
@@ -48,6 +48,7 @@ interface Entry {
   hadTurn: boolean;
   usedTerminal: boolean;
   running: boolean;
+  stopping?: boolean; // Stop was pressed during this turn, so its end is not a failure
   exited: boolean; // the agent's process ended; the next message starts it again on the same conversation
   stopTimer?: NodeJS.Timeout;
   models?: ModelOption[]; // what the agent offers (Gemini: needed to name a model for its Terminal view)
@@ -119,9 +120,14 @@ export class SessionManager {
         entry.model = e.current ?? entry.model;
         entry.effort = e.effort ?? entry.effort;
       }
-      if (e.kind === "turn.started") entry.running = true;
+      if (e.kind === "turn.started") { entry.running = true; entry.stopping = false; }
       if (e.kind === "exited") { this.ended(entry, e.code); return; }
-      if (e.kind === "turn.done") { entry.running = false; clearTimeout(entry.stopTimer); entry.stopTimer = undefined; }
+      if (e.kind === "turn.done") {
+        entry.running = false; clearTimeout(entry.stopTimer); entry.stopTimer = undefined;
+        // Every agent words this differently ("interrupted", "error_during_execution"); the user only pressed Stop.
+        if (entry.stopping && !e.ok) e = { ...e, error: STOPPED };
+        entry.stopping = false;
+      }
       this.sink.event(entry.info.id, e);
     };
   }
@@ -130,8 +136,9 @@ export class SessionManager {
   private ended(entry: Entry, code: number | null) {
     clearTimeout(entry.stopTimer);
     entry.stopTimer = undefined;
-    if (entry.running) this.sink.event(entry.info.id, { kind: "turn.done", ok: false, error: code ? `${NAMES[entry.info.agent]} stopped unexpectedly` : "Stopped" });
+    if (entry.running) this.sink.event(entry.info.id, { kind: "turn.done", ok: false, error: code ? `${NAMES[entry.info.agent]} stopped unexpectedly` : STOPPED });
     entry.running = false;
+    entry.stopping = false;
     entry.exited = true;
     this.sink.event(entry.info.id, { kind: "exited", code });
   }
@@ -146,7 +153,9 @@ export class SessionManager {
   /** Stops the turn; an agent that doesn't react is closed, and reopens with the next message. */
   private interrupt(entry: Entry) {
     entry.agent?.interrupt();
-    if (!entry.running || entry.stopTimer) return;
+    if (!entry.running) return;
+    entry.stopping = true;
+    if (entry.stopTimer) return;
     const gen = entry.gen;
     entry.stopTimer = setTimeout(() => {
       entry.stopTimer = undefined;

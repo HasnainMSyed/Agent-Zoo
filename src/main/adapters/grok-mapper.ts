@@ -60,13 +60,13 @@ export class GrokMapper extends AcpMapperBase {
         }));
         return [...this.start(p.currentModelId), { kind: "models", models, current: p.currentModelId, effort: current?._meta?.reasoningEffort }];
       }
-      case "_x.ai/session_notification": return this.notification(p.update ?? {});
+      case "_x.ai/session_notification": return this.notification(p.update ?? {}, p.sessionId);
       case "_x.ai/session/prompt_complete": return this.endTurn(p.stopReason);
       default: return [];
     }
   }
 
-  private notification(u: Json): AgentEvent[] {
+  private notification(u: Json, from?: string): AgentEvent[] {
     switch (u.sessionUpdate) {
       case "model_changed": return this.start(u.model_id);
       case "hook_run_started": return [{ kind: "hook", name: u.event_name ?? "hook", phase: "started" }];
@@ -85,11 +85,13 @@ export class GrokMapper extends AcpMapperBase {
         this.totals.input += x.inputTokens ?? 0;
         this.totals.output += x.outputTokens ?? 0;
         if (typeof x.costUsdTicks === "number") this.totals.ticks += x.costUsdTicks;
-        return [{
+        const usage: AgentEvent = {
           kind: "usage", inputTokens: this.totals.input, outputTokens: this.totals.output,
           costUsd: this.totals.ticks ? this.totals.ticks / TICKS_PER_USD : undefined,
           contextWindow: this.contextWindow, contextUsed: this.contextUsed,
-        }];
+        };
+        // The only sign that work Grok carried on with by itself is over. A subagent's turn isn't ours.
+        return [usage, ...(from === this.sessionId ? this.endTurn(u.stop_reason ?? u.stopReason) : [])];
       }
       default: return [];
     }

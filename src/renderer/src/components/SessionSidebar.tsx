@@ -7,7 +7,10 @@ import { useEffect, useMemo, useState } from "react";
 import type React from "react";
 import type { AgentId } from "@shared/events";
 import type { PastSession } from "@shared/commands";
+import { crewOf } from "@shared/crews";
+import { crewStyle } from "../together/crewColor";
 import { usePeople } from "../together/ui";
+import { useCrews } from "../together/useMail";
 import type { Session } from "../state";
 import { AGENT_NAMES, timeAgo } from "./Usage";
 import { RenameInput } from "./RenameInput";
@@ -21,6 +24,11 @@ interface Folder { key: string; name: string; path: string; open: Session[]; pas
 
 const folderName = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() || cwd;
 const folderKey = (s: Session) => (s.info.cloud ? "cloud:claude" : s.info.project ?? s.info.cwd);
+
+/** The project a session is listed under in the sidebar. */
+export const projectOf = folderKey;
+/** "Show every project" in the sidebar's project picker. */
+export const ALL_PROJECTS = "*";
 
 /** Same conversation? Open sessions know their agent's own id once it's assigned. */
 const sameConversation = (s: Session, p: PastSession) => s.info.agent === p.agent && (s.nativeId ?? s.info.nativeId) === p.id;
@@ -115,10 +123,15 @@ function SavedRow({ p, kept, onResume, onRemove, onRename }: { p: PastSession; k
  * (asleep until you click one) until you remove them; folders you've pinned (by dragging them in
  * from the drawer) also list their saved conversations. Removing only takes a row off the sidebar:
  * the conversation stays in All sessions.
+ *
+ * It shows one project at a time (or all, if you pick that). An agent and its helpers are a crew:
+ * one block in the crew's colour. There's nothing to choose for that.
  */
-export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, setFolded, activeId, label, savedCount, browsing, named, onRenameOpen, onRenameSaved, onSelect, onClose, onRemove, onBrowse, onResume, onUnpin, onDrop }: {
+export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, setFolded, activeId, project, onProject, label, savedCount, browsing, named, onRenameOpen, onRenameSaved, onSelect, onClose, onRemove, onBrowse, onResume, onUnpin, onDrop }: {
   sessions: Session[]; dormant: PastSession[]; past: PastSession[]; hidden: string[]; pinned: string[]; folded: string[]; setFolded: (v: string[]) => void;
   activeId: string | null; label: (s: Session) => string; savedCount: number; browsing: boolean;
+  /** The project on show, or ALL_PROJECTS. */
+  project: string; onProject: (key: string) => void;
   /** The name you gave it, if any. */
   named: (s: Session) => string | undefined; onRenameOpen: (s: Session, name: string) => void; onRenameSaved: (p: PastSession, name: string) => void;
   onSelect: (id: string) => void; onClose: (id: string) => void; onRemove: (p: PastSession) => void; onBrowse: () => void;
@@ -127,6 +140,7 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
   const [showAll, setShowAll] = useState<string[]>([]);
   const drop = useDropTarget(onDrop);
   const people = usePeople();
+  const { moved } = useCrews();
   function nested(rows: Session[]) {
     const children = new Map<string | undefined, Session[]>();
     const byHandle = new Map(rows.map(r => [r.info.handle, r.info.id]));
@@ -158,7 +172,9 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
     const keyOf = (p: PastSession) => `${p.agent}:${p.id}`;
     for (const path of pinned) get(path, path, folderName(path)).pinned = true;
     for (const s of sessions) get(folderKey(s), s.info.project ?? s.info.cwd, s.info.cloud ? "Claude cloud" : folderName(s.info.project ?? s.info.cwd)).items.push(s);
-    for (const p of dormant) get(p.cwd, p.cwd, folderName(p.cwd)).kept.push(p);
+    // A helper that worked in a separate copy belongs to its project, not to the copy's folder.
+    const homes = new Map(people.map((x) => [x.key, x.project]));
+    for (const p of dormant) { const at = homes.get(keyOf(p)) ?? p.cwd; get(at, at, folderName(at)).kept.push(p); }
     const listed = new Set(dormant.map(keyOf));
     for (const p of past) {
       const g = !p.cloud ? map.get(p.cwd) : undefined;
@@ -166,7 +182,23 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
     }
     for (const g of map.values()) { g.kept.sort((a, b) => b.updatedAt - a.updatedAt); g.saved.sort((a, b) => b.updatedAt - a.updatedAt); }
     return [...map.entries()];
-  }, [sessions, dormant, past, hidden, pinned]);
+  }, [sessions, dormant, past, hidden, pinned, people]);
+  /** A project's rows with crews kept together: open sessions first, then those that are asleep. */
+  function blocks(items: Session[], kept: PastSession[]) {
+    const rows: { s?: Session; p?: PastSession; depth: number }[] = [...nested(items), ...kept.map((p) => ({ p, depth: 0 }))];
+    const out: { lead?: string; project?: string; rows: typeof rows }[] = [];
+    for (const r of rows) {
+      const who = people.find((x) => (r.s ? x.sessionId === r.s.info.id : x.key === `${r.p!.agent}:${r.p!.id}`));
+      const lead = who && crewOf(people, moved, who), same = lead ? out.find((b) => b.lead === lead && b.project === who.project) : undefined;
+      if (!same) out.push({ lead, project: who?.project, rows: [r] });
+      else if (who!.handle === lead) same.rows.unshift(r);
+      else same.rows.push(r);
+    }
+    return out;
+  }
+  const one = project !== ALL_PROJECTS && groups.length > 1 ? groups.find(([key]) => key === project) : undefined;
+  const others = one ? groups.filter((g) => g !== one) : [];
+  const busy = others.reduce((n, [, g]) => n + g.items.filter((s) => s.running).length, 0);
   const toggle = (key: string) => setFolded(folded.includes(key) ? folded.filter((k) => k !== key) : [...folded, key]);
   return (
     <>
@@ -174,24 +206,46 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
         <span aria-hidden="true">☰</span><span className="bb-label">All sessions</span>
         {savedCount > 0 && <span className="bb-count">{savedCount}</span>}
       </button>
+      {groups.length > 1 && (
+        <label className="project-pick" title={one?.[1].path ?? "Every project"}>
+          <svg className="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
+          <select aria-label="Project" value={one ? project : ALL_PROJECTS} onChange={(e) => onProject(e.target.value)}>
+            {groups.map(([key, g]) => <option key={key} value={key}>{g.name}{groups.some(([k, o]) => k !== key && o.name === g.name) ? ` (${g.path})` : ""}</option>)}
+            <option value={ALL_PROJECTS}>All projects</option>
+          </select>
+        </label>
+      )}
       <nav className={`session-list drop-zone ${drop.over ? "drop-over" : ""}`} aria-label="Open sessions" {...drop.props}>
-        {groups.map(([key, g]) => {
-          const isFolded = folded.includes(key) && !g.items.some((s) => s.info.id === activeId);
+        {(one ? [one] : groups).map(([key, g]) => {
+          const isFolded = !one && folded.includes(key) && !g.items.some((s) => s.info.id === activeId);
           const all = showAll.includes(key);
           const saved = all ? g.saved : g.saved.slice(0, Math.max(0, PER_FOLDER - g.items.length - g.kept.length));
           return (
             <div key={key} className={`folder-group nav-group ${g.pinned ? "pinned" : ""}`}>
-              <div className="folder-label-row">
+              {(!one || g.pinned) && <div className="folder-label-row">
                 <button className="folder-label" aria-expanded={!isFolded} title={g.path} onClick={() => toggle(key)}>
                   <span className={`chev-small ${isFolded ? "" : "open"}`} aria-hidden="true">›</span>
                   <span className="folder-label-name">{g.name}</span>
                   {isFolded && <span className="folder-label-count">{g.items.length + g.kept.length || g.saved.length}</span>}
                 </button>
                 {g.pinned && <button className="unpin" onClick={() => onUnpin(g.path)} aria-label={`Unpin ${g.name}`} title="Unpin this folder">×</button>}
-              </div>
+              </div>}
               <div className="fold" data-open={!isFolded}><div className="fold-inner">
-                {nested(g.items).map(({ s, depth }) => <div key={s.info.id} style={{ paddingInlineStart: Math.min(4, depth) * 12 }}><OpenRow s={s} active={s.info.id === activeId} label={depth ? named(s) ?? s.info.title : label(s)} own={named(s)} onRename={(name) => onRenameOpen(s, name)} onSelect={() => onSelect(s.info.id)} onClose={() => onClose(s.info.id)} /></div>)}
-                {g.kept.map((p) => <SavedRow key={`${p.agent}-${p.id}`} p={p} kept onRename={(name) => onRenameSaved(p, name)} onResume={() => onResume(p)} onRemove={() => onRemove(p)} />)}
+                {blocks(g.items, g.kept).map((b) => {
+                  const list = (rows: typeof b.rows) => rows.map(({ s, p, depth }) => s
+                    ? <div key={s.info.id} style={{ paddingInlineStart: Math.min(4, depth) * 12 }}><OpenRow s={s} active={s.info.id === activeId} label={depth ? named(s) ?? s.info.title : label(s)} own={named(s)} onRename={(name) => onRenameOpen(s, name)} onSelect={() => onSelect(s.info.id)} onClose={() => onClose(s.info.id)} /></div>
+                    : <SavedRow key={`${p!.agent}-${p!.id}`} p={p!} kept onRename={(name) => onRenameSaved(p!, name)} onResume={() => onResume(p!)} onRemove={() => onRemove(p!)} />);
+                  if (b.rows.length < 2) return list(b.rows);
+                  const id = `crew:${b.project}\n${b.lead}`, shut = folded.includes(id) && !b.rows.slice(1).some((r) => r.s?.info.id === activeId);
+                  return (
+                    <div key={id} className="crew-block" role="group" aria-label={`${b.lead}'s crew`} style={crewStyle(b.project!, b.lead!)}>
+                      <button className="crew-head" aria-expanded={!shut} onClick={() => toggle(id)} title="An agent and its helpers work together as a crew and can write to each other">
+                        <span className={`chev-small ${shut ? "" : "open"}`} aria-hidden="true">›</span>{b.lead}'s crew<span className="folder-label-count">{b.rows.length}</span>
+                      </button>
+                      {list(shut ? b.rows.slice(0, 1) : b.rows)}
+                    </div>
+                  );
+                })}
                 {saved.map((p) => <SavedRow key={`${p.agent}-${p.id}`} p={p} kept={false} onRename={(name) => onRenameSaved(p, name)} onResume={() => onResume(p)} onRemove={() => onRemove(p)} />)}
                 {saved.length < g.saved.length && <button className="show-all" onClick={() => setShowAll([...showAll, key])}>Show all ({g.saved.length})</button>}
                 {g.pinned && !g.items.length && !g.kept.length && !g.saved.length && <p className="muted tiny pad-l">No saved conversations here yet.</p>}
@@ -199,6 +253,11 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
             </div>
           );
         })}
+        {others.length > 0 && (
+          <button className="other-projects" onClick={() => onProject(ALL_PROJECTS)}>
+            {others.length === 1 ? "1 other project" : `${others.length} other projects`}{busy > 0 && <span> · {busy} working</span>}
+          </button>
+        )}
         {!groups.length && (
           <div className="nav-empty">
             <p className="muted small">No sessions here yet.</p>

@@ -27,7 +27,7 @@
 .mail-chip .mail-chip-x { color: var(--muted); padding: 2px 8px 2px 2px; margin-left: -6px; } .mail-chip .mail-chip-x:hover { color: var(--bad); }
 .mail-add { border: 1px dashed var(--line); border-radius: 99px; background: none; color: var(--muted); font-size: 12px; padding: 3px 8px; max-width: 170px; }
 .mail-crew { border-top: 1px solid var(--line); padding-top: 10px; margin-bottom: 14px; }
-.mail-crew > header { display: flex; align-items: baseline; gap: 8px; padding: 0 12px 8px; font-size: 13.5px; }
+.mail-crew > header { border-left: 3px solid var(--crew); display: flex; align-items: baseline; gap: 8px; padding: 0 12px 8px; font-size: 13.5px; }
 .mail-crew > header strong { flex: none; } .mail-crew > header small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
 .mail-crew li:not(:first-child) .mail-row:not(.mail-row-chat) { padding-left: 24px; }
 .mail-row-chat { background: var(--surface); }

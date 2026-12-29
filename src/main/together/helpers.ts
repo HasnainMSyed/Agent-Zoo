@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentId } from "@shared/events";
+import { STOPPED, type AgentId } from "@shared/events";
 import { WAITING_FOR_SPOT, agents, helperMode, rank, usageWarning, type Helper, type HelperState, type Request } from "@shared/helpers";
 import { matchModel } from "@shared/models";
 import { envelope, parseEnvelope, type Person } from "@shared/together";
@@ -399,12 +399,14 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     if (!h || !turn) return;
     if (e.kind === "message.done" && !e.parentToolId && e.text.trim()) turn.last = e.text;
     if (e.kind === "error") turn.last = e.message;
+    // It was only cut short so a message could go in, and carries on with that.
+    if (e.kind === "turn.done" && !e.ok && core.makingWay(id)) return;
     if (e.kind === "exited" || e.kind === "turn.done" && !e.ok) {
       limits.failed(h.project);
       const why = e.kind === "turn.done" && e.error || turn.last || "The helper exited unexpectedly.";
       // Often it simply ran into its plan limit: then the parent knows when to come back to it.
-      const note = why === "Stopped" ? undefined : budgetNote(core.usage(), h.agent, core.settings.value.limitWaits);
-      report(h, why === "Stopped" ? "stopped" : "failed", note ? `${why}\n\n${note} Its work so far is kept: give it a follow-up with zoo_message_helper to carry on.` : why);
+      const note = why === STOPPED ? undefined : budgetNote(core.usage(), h.agent, core.settings.value.limitWaits);
+      report(h, why === STOPPED ? "stopped" : "failed", note ? `${why}\n\n${note} Its work so far is kept: give it a follow-up with zoo_message_helper to carry on.` : why);
     } else if (e.kind === "turn.done") {
       limits.started(h.project);
       if (turn.reminded) report(h, "ended without a report", turn.last || "No answer was given.");

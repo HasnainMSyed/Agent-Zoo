@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { PermissionOption } from "@shared/events";
+import { STOPPED, type PermissionOption } from "@shared/events";
 import type { Item } from "../state";
 import { parseEnvelopes } from "@shared/together";
 import { EnvelopeCard } from "../together/EnvelopeCard";
@@ -31,7 +31,7 @@ export function Items({ items, onDecide }: { items: Item[]; onDecide: (id: strin
       case "thinking": return <Thinking key={it.id} text={it.text} streaming={it.streaming} />;
       case "tool": return <ToolCard key={it.id} item={it} renderChildren={render} />;
       case "permission": return <ApprovalCard key={it.id} item={it} onDecide={(d) => onDecide(it.id, d)} />;
-      case "turn": return <div key={it.id} className={`turn-end ${it.ok ? "" : "failed"}`}>{it.ok ? "Turn finished" : `Turn failed${it.error ? `: ${it.error}` : ""}`}{it.durationMs ? ` · ${fmtSecs(it.durationMs)}` : ""}</div>;
+      case "turn": return <div key={it.id} className={`turn-end ${it.ok || it.error === STOPPED ? "" : "failed"}`}>{it.ok ? "Turn finished" : it.error === STOPPED ? STOPPED : `Turn failed${it.error ? `: ${it.error}` : ""}`}{it.durationMs ? ` · ${fmtSecs(it.durationMs)}` : ""}</div>;
       case "error": return <div key={it.id} className="error-banner" role="alert">{it.message}</div>;
       case "notice": return <div key={it.id} className="notice">{it.text}</div>;
     }

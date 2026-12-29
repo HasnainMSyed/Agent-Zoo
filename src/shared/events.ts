@@ -75,3 +75,6 @@ export interface SessionInfo {
   sideChat?: boolean; // temporary side chat; stays out of the sidebar unless kept
   cloud?: string;    // a Claude cloud session, attached in the Terminal view only
 }
+
+/** What a turn's `error` says when it ended because someone pressed Stop. */
+export const STOPPED = "Stopped";

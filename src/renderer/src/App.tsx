@@ -4,8 +4,8 @@ import { FeedbackCard, shouldAskFeedback } from "./components/Feedback";
 import { InAppPages } from "./components/InAppPage";
 import { openReport, ReportDialog } from "./components/ReportDialog";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { AgentEvent, AgentId, PermissionOption, SessionCommand, SessionInfo } from "@shared/events";
-import { apply, newSession, type Session } from "./state";
+import { STOPPED, type AgentEvent, type AgentId, type PermissionOption, type SessionCommand, type SessionInfo } from "@shared/events";
+import { apply, newSession, wasStopped, type Session } from "./state";
 import type React from "react";
 import { allPacks, packFor, setChosenMascots, setUserPacks, type MascotPack } from "./mascots";
 import { makeMascotPrompt } from "./mascots/make-prompt";
@@ -17,7 +17,7 @@ import { UsageDetails, onPlan } from "./components/Usage";
 import { CommandPanel, modeLabel } from "./components/Panels";
 import { WholeChat } from "./components/WholeChat";
 import { SettingsPage, type SettingsTab } from "./components/SettingsPage";
-import { CloudTask, SessionBrowser, SessionNav, useDropTarget, type DragLoad } from "./components/SessionSidebar";
+import { ALL_PROJECTS, CloudTask, SessionBrowser, SessionNav, projectOf, useDropTarget, type DragLoad } from "./components/SessionSidebar";
 import { ShellPane, type ShellState } from "./components/ShellPane";
 import { FilesPane } from "./components/FilesPane";
 import { RenameInput } from "./components/RenameInput";
@@ -183,6 +183,8 @@ export function App() {
   const [expanded, setExpanded] = usePersisted<string[]>("zoo.expandedFolders", []);
   const [pinned, setPinned] = usePersisted<string[]>("zoo.pinnedFolders", []);
   const [navFolded, setNavFolded] = usePersisted<string[]>("zoo.navFolded", []);
+  /** The project the sidebar shows. */
+  const [navProject, setNavProject] = usePersisted<string>("zoo.navProject", "");
   // Sessions you've opened stay in the sidebar across restarts (asleep until clicked) until you
   // remove them; removed ones also drop out of pinned folders' lists. Keys are "agent:id".
   const [kept, setKept] = usePersisted<string[]>("zoo.keptSessions", []);
@@ -356,6 +358,9 @@ export function App() {
   useEffect(() => { if (autoStart && cwd) { const a = autoStart; setAutoStart(null); start(a); } }, [autoStart, cwd, start]);
 
   const active = activeId ? sessions[activeId] : undefined;
+  // The sidebar follows you to another project, unless it shows them all.
+  const activeProject = active && projectOf(active);
+  useEffect(() => { if (activeProject && navProject !== ALL_PROJECTS) setNavProject(activeProject); }, [activeId, activeProject]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (autoView.current && active && !autoPrompt.current && active.items.some((i) => i.type === "turn")) {
       autoView.current = null;
@@ -662,7 +667,7 @@ export function App() {
           </div>
           <button className={`new-session ${!active && !showSettings ? "on" : ""}`} title="Home: start a session or open a folder" onClick={() => { setActiveId(null); setShowSettings(false); }}><HomeIcon />Home</button>
           <NeedsYou />
-          <SessionNav sessions={list} dormant={dormant} past={past} hidden={hidden} pinned={pinned} folded={navFolded} setFolded={setNavFolded} activeId={activeId} label={sessionLabel} browsing={browsing}
+          <SessionNav sessions={list} dormant={dormant} past={past} hidden={hidden} pinned={pinned} folded={navFolded} setFolded={setNavFolded} activeId={activeId} project={navProject} onProject={setNavProject} label={sessionLabel} browsing={browsing}
             named={nameOf} onRenameOpen={renameOpen} onRenameSaved={(p, name) => setNames(withName(names, keyOf(p), name))}
             onResume={resumePast} onUnpin={(path) => setPinned(pinned.filter((p) => p !== path))} onDrop={onDropLoad}
             savedCount={past.filter((p) => !list.some((s) => s.info.agent === p.agent && (s.nativeId ?? s.info.nativeId) === p.id)).length}
@@ -806,7 +811,7 @@ export function App() {
               } catch (err) { showError(id, err); }
             }}
             mascot={<Mascot pack={pack} state={active.status} size={56} />}
-            status={active.exited ? "Stopped. Send a message to start again" : mascotLabel(active.status)} />
+            status={active.exited ? "Stopped. Send a message to start again" : wasStopped(active) ? STOPPED : mascotLabel(active.status)} />
           </div>
         )}
         </>}
@@ -865,7 +870,7 @@ export function App() {
       {browsing && (
         <SessionBrowser sessions={list} past={past} activeId={activeId} expanded={expanded} setExpanded={setExpanded} label={sessionLabel}
           onSelect={selectSession} onResume={resumePast} onOpenMany={openMany}
-          onPin={(path) => { setPinned([...new Set([...pinned, path])]); setNavFolded(navFolded.filter((k) => k !== path)); }} onOpenCloud={openCloud} onCloudTask={setCloudTask}
+          onPin={(path) => { setPinned([...new Set([...pinned, path])]); if (navProject !== ALL_PROJECTS) setNavProject(path); setNavFolded(navFolded.filter((k) => k !== path)); }} onOpenCloud={openCloud} onCloudTask={setCloudTask}
           onDismiss={() => setBrowsing(false)} />
       )}
       <MailCourier />

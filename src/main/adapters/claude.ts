@@ -46,6 +46,7 @@ export class ClaudeSession implements AgentSession {
   private proc: AgentProcess;
   private mapper = new ClaudeMapper();
   private ownTools: boolean;
+  private inTurn = false;
   private pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
 
   /** `sessionId` is chosen by the app so the Terminal view can always resume the same conversation. */
@@ -90,7 +91,19 @@ export class ClaudeSession implements AgentSession {
     for (const e of this.mapper.feed(msg)) {
       // In plan mode Claude asks even for allowed tools, so a read-only helper couldn't hand in its report.
       if (this.ownTools && e.kind === "permission.request" && e.name.startsWith("mcp__agent-zoo__")) this.write(this.mapper.permissionResponse(e.id, "allow"));
-      else this.emit(e);
+      else { this.selfStarted(e); this.emit(e); }
+    }
+  }
+
+  /**
+   * Claude carries on by itself when a background command finishes. That is a turn like any other: it can
+   * be stopped, and messages wait for it. Subagents working in the background don't count (parentToolId).
+   */
+  private selfStarted(e: AgentEvent) {
+    if (e.kind === "turn.done") this.inTurn = false;
+    else if (!this.inTurn && ["message.delta", "message.done", "thinking.delta", "tool.started"].includes(e.kind) && !("parentToolId" in e && e.parentToolId)) {
+      this.inTurn = true;
+      this.emit({ kind: "turn.started" });
     }
   }
 
@@ -109,6 +122,7 @@ export class ClaudeSession implements AgentSession {
 
   send(text: string) {
     this.emit({ kind: "user.message", id: randomUUID(), text });
+    this.inTurn = true;
     this.emit({ kind: "turn.started" });
     this.write(userMessage(text));
   }
