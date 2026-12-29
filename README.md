@@ -46,7 +46,9 @@ Agent Zoo is young and changes quickly. If something breaks, [tell us](https://g
 - **Approvals in place:** see the command or the change, then allow it once, always, or not at all.
 - **Chat or Terminal** for the same session. Switching doesn't stop the agent.
 - **Files, browser, terminal and Git history** beside the chat.
-- **Write as a document:** a full Markdown editor for long prompts that never sends by accident.
+- **Pictures:** paste or drop them into the message box, for any agent.
+- **Write as a document:** the message box grows into a Markdown editor for long prompts, and never sends by accident.
+- **Model and effort** in one place, with a slider for how hard the agent should think.
 - **One project at a time** in the sidebar, with plan usage at a glance.
 
 ### Agents that work together
@@ -54,6 +56,7 @@ Agent Zoo is young and changes quickly. If something breaks, [tell us](https://g
 ![The Mailroom, with two crews of agents and their letters](docs/images/mailroom.png)
 
 - **Helpers:** an agent can ask for a helper, and nothing starts until you allow it. Or type `@codex fix the tests` yourself. A helper never gets more permissions than the chat that sent it, and can work in its own copy of the code.
+- **The right helper for the job:** agents see who already knows the work and which models there are. Tell them your favourites under Settings → Together → **Who should do what?**
 - **Review:** go through a helper's changes file by file, or have another agent review them. Then add them to your project, or don't.
 - **Crews:** an agent and its helpers share a group chat. Read every letter in the **Mailroom** and write to anyone. A crew that writes a lot without you pauses and asks.
 - **Plan limits:** agents see how much is used and when it resets, and hold work for each other when a reset is close.
@@ -67,7 +70,7 @@ An agent can open web pages, click and type while you watch its pointer. It asks
 
 ### Voice typing
 
-Click the microphone and talk to any agent, in the language you speak. It runs on your computer after a one-time download (76 MB, [Whisper Base](https://huggingface.co/onnx-community/whisper-base)), and the sound is never saved or sent anywhere. The small model mishears a word now and then, so read before you send.
+Click the microphone and talk to any agent, in the language you speak. The words appear while you talk. It runs on your computer after a one-time download (76 MB, [Whisper Base](https://huggingface.co/onnx-community/whisper-base)), and the sound is never saved or sent anywhere. The small model mishears a word now and then, so read before you send.
 
 ### Mascots
 

@@ -137,7 +137,7 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 5. **Control** ✅: helpers can't outrank their parent, Stop stops everyone, loop guard, "Needs you" list, check plan limits first.
 6. **Beyond** ✅: terminal agents can join, scheduled work, workflows, phone and other computers.
 
-### 0.6.2 (in progress)
+### 0.6.2
 
 - [x] A new approval mode counts for the task that's running (Codex and Gemini; Claude already did this)
 - [x] A "+" beside the project starts a new session in it
