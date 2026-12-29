@@ -460,7 +460,8 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     input: schema({ outcome: { ...string, enum: outcomes }, summary: string, files: { type: "array", items: string } }, "outcome", "summary", "files"),
     run(a, { caller }) {
       const h = mine(caller);
-      if (!h || !turns.has(h.id)) throw new Error("There is no helper task to finish.");
+      // Stopped, then told to go on by the user in its own chat: its work still belongs to the parent.
+      if (!h || !turns.has(h.id) && !["stopped", "failed"].includes(h.outcome ?? "")) throw new Error("There is no helper task to finish.");
       if (!outcomes.includes(a.outcome) || !Array.isArray(a.files) || a.files.length > 500) throw new Error("Check the outcome and list of files.");
       const files = a.files.map(f => text(f, 1024));
       const summary = text(a.summary);

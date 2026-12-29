@@ -234,3 +234,17 @@ it("replaces each source's needs without clearing anyone else's", async () => {
   z.core.needs("a", []);
   expect(await z.core.onCall("zoo:needs", {})).toMatchObject([{ id: "b", title: "b" }]);
 });
+
+it("a stopped helper the user told to go on can still report, once", async () => {
+  const { z, id, mention, finish } = setup();
+  z.start(id);
+  await mention();
+  const child = z.core.find("/p", "codex-2")!.sessionId!;
+  z.core.onUser(child, { kind: "interrupt" }); z.finish(child, undefined, false);
+  expect((await state(z)).helpers[0]!.outcome).toBe("stopped");
+  z.turn(child, "Continue, sorry!");
+  expect((await finish(child)).isError).toBeFalsy();
+  expect((await state(z)).helpers[0]!.outcome).toBe("done");
+  expect((await finish(child)).isError).toBe(true);
+  expect(z.core.queued(id).map(q => parseEnvelope(q.text)?.attrs.outcome)).toEqual(["stopped", "done"]);
+});
