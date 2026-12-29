@@ -3,7 +3,7 @@
 import type { ModelOption } from "./commands";
 import type { AgentId } from "./events";
 
-export const EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
+export const EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
 const inOrder = (list: string[]) => [...list].sort((a, b) => EFFORTS.indexOf(a) - EFFORTS.indexOf(b));
 /** Claude also takes the full name of a model that its list shows under a short one. */
 const claudeName = (agent: AgentId, model: string) => agent === "claude" && /^claude-[a-z]+-\d[\w.-]*(\[1m\])?$/.test(model);

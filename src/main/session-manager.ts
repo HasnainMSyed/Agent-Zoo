@@ -262,12 +262,13 @@ export class SessionManager {
   }
 
   private setModel(entry: Entry, model?: string, effort?: string) {
-    if (model) entry.model = model;
-    if (effort) entry.effort = effort;
-    if (entry.exited) { this.restart(entry); return; } // starting again applies the new choice
+    // Kept only once it's accepted: a refused choice must not come back at the next start.
+    const keep = () => { if (model) entry.model = model; if (effort) entry.effort = effort; };
+    if (entry.exited) { keep(); this.restart(entry); return; } // starting again applies the new choice
     // Codex and Gemini change model in place; the others restart on the same conversation.
-    if (entry.agent?.setModel) { entry.agent.setModel(model, effort); return; }
+    if (entry.agent?.setModel) { entry.agent.setModel(model, effort); keep(); return; }
     if (entry.running) throw new Error("Wait for the agent to finish, or stop it, before changing the model.");
+    keep();
     entry.gen++;
     entry.agent?.close();
     const label = [model && `model ${model}`, effort && `${effort} effort`].filter(Boolean).join(" and ");

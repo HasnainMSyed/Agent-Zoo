@@ -7,9 +7,7 @@ import "./EffortSlider.css";
 
 const NAMES: Record<string, string> = { xhigh: "Extra high" };
 export const effortName = (id: string) => NAMES[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
-/** Codex also has "persistent", above ultra. */
-const ORDER = [...EFFORTS, "persistent"];
-const rank = (e: string) => ORDER.indexOf(e);
+const rank = (e: string) => EFFORTS.indexOf(e);
 /** Lowest first. Names we don't know stay where the agent put them, also when it lists from the top down. */
 export function orderEfforts(list: string[]) {
   const known = list.filter((e) => rank(e) >= 0), downward = known.length > 1 && rank(known[0]!) > rank(known[known.length - 1]!);

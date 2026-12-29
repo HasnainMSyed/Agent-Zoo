@@ -70,3 +70,15 @@ it("a turn the user stopped says so, whatever the agent calls it; a real failure
   expect(failed.status).toBe("error");
   expect(wasStopped(failed)).toBe(false);
 });
+
+it("a refused model change isn't kept for the next start", () => {
+  const m = new SessionManager({ event: () => {} } as never) as unknown as { setModel(e: object, model?: string, effort?: string): void };
+  const claude = { info: { id: "a", agent: "claude" }, running: true, agent: {}, model: "opus", effort: "low", gen: 0 };
+  expect(() => m.setModel(claude, "sonnet", "max")).toThrow(/Wait for the agent/);
+  expect(claude).toMatchObject({ model: "opus", effort: "low", gen: 0 });
+  const codex = { ...claude, agent: { setModel: (_: string, effort: string) => { if (effort === "max") throw new Error("no"); } } };
+  expect(() => m.setModel(codex, undefined, "max")).toThrow("no");
+  expect(codex.effort).toBe("low");
+  m.setModel(codex, undefined, "high");
+  expect(codex.effort).toBe("high");
+});

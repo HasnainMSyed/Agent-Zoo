@@ -149,6 +149,8 @@ Steps 2 to 6 were built together on 2026-12-27 (by Claude, GPT and Gemini, one p
 - [x] The effort level is a slider that changes colour
 - [ ] Agents weigh up doing it themselves, a new helper or one that already knows the work, and which model fits
 
+Known limits: a reopened Gemini chat shows the words of a message but not its pictures, because `agy` doesn't send them back. Queued pictures aren't kept when the app closes.
+
 ### 0.6.1
 
 - [x] Claude's model button shows the effort level and the model's proper name, and the picker marks the current ones
