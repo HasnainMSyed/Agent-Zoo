@@ -5,7 +5,8 @@ import { addRemote } from "../../src/main/together/remote";
 import { qrCode } from "../../src/main/together/phone/qr";
 import { fakeZoo } from "./fake";
 
-const ports = { join: 47931, phone: 47932 };
+// Below the range Linux lends to outgoing connections, or one of those can hold the port.
+const ports = { join: 27931, phone: 27932 };
 const open: ReturnType<typeof fakeZoo>[] = [];
 afterEach(() => open.splice(0).forEach((z) => z.end()));
 async function zoo(settings: object) {
