@@ -5,7 +5,7 @@
 import { desktopAlert, playSound } from "../alerts";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { AgentId } from "@shared/events";
-import { PERMISSION_MODES, type AccountInfo, type UsageLimits } from "@shared/commands";
+import { AGENT_MODES, type AccountInfo, type UsageLimits } from "@shared/commands";
 import { AGENT_COLOR_DEFAULTS, CUSTOM_DEFAULT, DEFAULT_SETTINGS, THEME_TOKENS, parseSettings, parseTheme, type CustomTheme, type Settings, type ThemeToken } from "../settings";
 import { packFor, type MascotPack } from "../mascots";
 import type { MascotState } from "../state";
@@ -373,10 +373,17 @@ export function SettingsPage({ update, onUpdate, settings, onChange, dark, user,
           <Row title="Agent picked first" hint="On a project's start card">
             <Choice label="Default agent" value={settings.defaultAgent} onChange={(v) => set("defaultAgent", v)} options={[["last", "Last used"], ["claude", "Claude"], ["codex", "Codex"], ["grok", "Grok"], ["gemini", "Gemini"]]} />
           </Row>
-          <Row title="Claude permission mode" hint="What new Claude sessions may do without asking">
-            <select className="text-input" value={settings.claudeMode} onChange={(e) => set("claudeMode", e.target.value)}>
-              {PERMISSION_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-            </select>
+          <Row title="What agents may do" hint="When you start a session. A helper starts with it too, as long as that's no more than the chat it works for may do, and you can change it before you allow the helper.">
+            <div className="mode-rows">
+              {([["claude", "claudeMode", "Ask before edits"], ["codex", "codexMode", "As set in Codex"], ["gemini", "geminiMode", "Ask before commands"]] as const).map(([agent, key, usual]) => (
+                <label key={agent}><span>{agent === "claude" ? "Claude" : agent === "codex" ? "Codex" : "Gemini"}</span>
+                  <select className="text-input" value={settings[key]} onChange={(e) => set(key, e.target.value)}>
+                    <option value="default">{usual}</option>
+                    {AGENT_MODES[agent].filter((m) => m.id !== "default").map((m) => <option key={m.id} value={m.id} title={m.description}>{m.label}</option>)}
+                  </select></label>
+              ))}
+              <small className="muted">Grok always asks before edits and commands in Chat.</small>
+            </div>
           </Row>
         </section>
 

@@ -41,9 +41,9 @@ import { HistoryPane } from "./together/GitTree";
 import { MailPane } from "./together/MailPane";
 import { WorkPane } from "./together/WorkPane";
 import { AutomationPane } from "./together/AutomationPane";
-import { MailReview } from "./together/MailReview";
-import { HelperRequests } from "./together/HelperRequests";
-import { BrowserAsk, useAgentBrowser } from "./together/AgentBrowser";
+import { Board } from "./together/Board";
+import { BackToLead } from "./together/HelperRequests";
+import { useAgentBrowser } from "./together/AgentBrowser";
 import { QueueStrip } from "./together/QueueStrip";
 import { TeamSection } from "./together/HelpersRail";
 import { NeedsYou } from "./together/NeedsYou";
@@ -52,7 +52,7 @@ import { SwitchAgent } from "./together/SwitchAgent";
 import { SideChat } from "./together/SideChat";
 import { PaneFrame } from "./components/ShellPane";
 import { subagentsOf } from "./components/Subagents";
-import { applySettings, loadSettings, saveSettings, type Settings } from "./settings";
+import { applySettings, loadSettings, saveSettings, startMode, type Settings } from "./settings";
 import { CODEX_PANELS, GEMINI_PANELS, type PanelKind, type PastSession, type UsageLimits } from "@shared/commands";
 import { TerminalView, clearTerminalBuffer } from "./components/TerminalView";
 import { VOICE } from "./voice";
@@ -348,7 +348,7 @@ export function App() {
   const start = useCallback(async (agent: AgentId, opts: { cwd?: string; prompt?: string; resumeId?: string; cloud?: string; fork?: boolean; background?: boolean } = {}): Promise<string | undefined> => {
     setStartError("");
     try {
-      const info = await window.agents.createSession(agent, opts.cwd ?? cwd, opts.resumeId, agent === "claude" ? settings.claudeMode : undefined, opts.cloud, opts.fork);
+      const info = await window.agents.createSession(agent, opts.cwd ?? cwd, opts.resumeId, startMode(settings, agent), opts.cloud, opts.fork);
       if (opts.cloud) setTimeout(() => window.agents.setView(info.id, "terminal").catch(() => {}), 50);
       adopt(info);
       if (!opts.background) {
@@ -362,7 +362,7 @@ export function App() {
       else if (autoView.current) { autoView.current = null; setTimeout(() => window.agents.setView(info.id, "terminal"), 1500); }
       return info.id;
     } catch (err) { setStartError(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(err)); return undefined; }
-  }, [cwd, adopt, setLastAgent, settings.claudeMode]);
+  }, [cwd, adopt, setLastAgent, settings.claudeMode, settings.codexMode, settings.geminiMode]);
 
   useEffect(() => { if (autoStart && cwd) { const a = autoStart; setAutoStart(null); start(a); } }, [autoStart, cwd, start]);
 
@@ -735,7 +735,7 @@ export function App() {
           <header className="topbar">
             <div className="title">{renamingTop
               ? <RenameInput value={nameOf(active) ?? ""} onDone={(name) => { setRenamingTop(false); if (name !== null) renameOpen(active, name); }} />
-              : <strong onDoubleClick={() => setRenamingTop(true)} title="Double-click to rename">{nameOf(active) ?? active.info.title}</strong>}<span className="muted">{active.info.cwd}</span></div>
+              : <strong onDoubleClick={() => setRenamingTop(true)} title="Double-click to rename">{nameOf(active) ?? active.info.title}</strong>}<BackToLead otherwise={<span className="muted">{active.info.cwd}</span>} /></div>
             <div className="chips">
               <div className="view-toggle" role="tablist" aria-label="View">
                 {(["gui", "terminal"] as const).map((v) => (
@@ -773,7 +773,7 @@ export function App() {
             <button className="btn-small" onClick={() => switchView(active.info.id, active.view)}>Cancel</button>
           </div></div>
         )}
-        {active?.view === "terminal" && <div className="zoo-above in-terminal"><HelperRequests /><BrowserAsk /><MailReview /></div>}
+        {active?.view === "terminal" && <div className="zoo-above in-terminal"><Board /></div>}
         {active?.view === "terminal" && voiceHint === active.info.id && voice && (
           <div className="voice-hint" role="status">
             <span className="voice-dot" aria-hidden="true" />
@@ -786,7 +786,7 @@ export function App() {
         {active ? <Transcript items={active.items} onDecide={decide} empty={empty} /> : <div className="home-scroll">{empty}</div>}
         {active && (
           <div className="composer-dock" ref={dockRef}>
-          <div className="zoo-above"><HelperRequests /><BrowserAsk /><MailReview /><QueueStrip /></div>
+          <div className="zoo-above"><Board /><QueueStrip /></div>
           <Composer key={`${active.info.id}:${draftSeq}`} running={active.running} disabled={active.exited && Boolean(active.info.cloud)} onSend={send}
             onQueue={active.info.cloud ? undefined : (text, images) => { window.agents.zoo.call("zoo:enqueue", { sessionId: active.info.id, text, images }).catch((err) => showError(active.info.id, err)); }}
             onStop={stop}

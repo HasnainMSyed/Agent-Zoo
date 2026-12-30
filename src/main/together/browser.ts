@@ -116,8 +116,8 @@ export function addBrowser(core: ZooCore, host: PageHost, times = { wait: WAIT_M
   const show = () => {
     core.tell("browser:state", state());
     const u = use;
-    const list = u?.question ? [{ id: u.question.id, sessionId: u.chat.id, title: `${u.who} wants to open a website`, detail: u.question.site }]
-      : u?.need && u.hands === "user" ? [{ id: `${u.chat.id}-browser`, sessionId: u.chat.id, title: `${u.who} needs you in the browser`, detail: `Please fill in ${WHAT[u.need]}` }] : [];
+    const list = u?.question ? [{ id: u.question.id, sessionId: u.chat.id, title: `${u.who} wants to open a website`, detail: u.question.site, level: 0 as const }]
+      : u?.need && u.hands === "user" ? [{ id: `${u.chat.id}-browser`, sessionId: u.chat.id, title: `${u.who} needs you in the browser`, detail: `Please fill in ${WHAT[u.need]}`, level: 0 as const }] : [];
     const now = JSON.stringify(list);
     if (now !== wanted) { wanted = now; core.needs("browser", list); }
   };

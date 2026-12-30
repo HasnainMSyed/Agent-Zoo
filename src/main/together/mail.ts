@@ -50,6 +50,7 @@ export function addMail(core: ZooCore) {
     core.needs("mail", letters().filter((l) => l.state === "review" || (l.unread && l.kind === "question")).map((l) => ({
       id: l.id, sessionId: person(l.from)?.sessionId, pane: "mail" as const,
       title: l.state === "review" ? `Letter from ${l.from.handle} to ${l.to.handle}` : `${l.from.handle} asks you`, detail: l.subject ?? l.body.slice(0, 80),
+      level: l.state !== "review" ? 0 as const : l.urgent ? 2 as const : 3 as const, at: l.at,
     })));
   };
   const party = (p: Person): Party => ({ handle: p.handle, agent: p.agent, key: p.key, sessionId: p.sessionId });

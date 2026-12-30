@@ -32,6 +32,7 @@ export interface Settings {
   mascots: Partial<Record<AgentId, string>>; // chosen pack id per agent (built-in or "user:<folder>")
   defaultAgent: "last" | AgentId;
   claudeMode: string;                  // permission mode new Claude sessions start in
+  codexMode: string; geminiMode: string; // the same for Codex and Gemini; "default": as in their own settings
   reopenLast: boolean;                 // at launch, reopen the session you were last in
   alerts: "background" | "always" | "off"; // desktop alerts when an agent finishes or needs you
   sound: "off" | "chime" | "pop" | "bell";  // played with an alert
@@ -64,7 +65,7 @@ export const AGENT_COLOR_DEFAULTS: Record<AgentId, string> = { claude: "#e07b55"
 
 export const DEFAULT_SETTINGS: Settings = {
   displayName: "", avatar: AVATAR_DEFAULT, theme: "system", skin: "agent", agentColors: AGENT_COLOR_DEFAULTS,
-  textSize: "default", reduceMotion: false, showMascots: true, mascotTint: true, mascots: {}, defaultAgent: "last", claudeMode: "default",
+  textSize: "default", reduceMotion: false, showMascots: true, mascotTint: true, mascots: {}, defaultAgent: "last", claudeMode: "default", codexMode: "default", geminiMode: "default",
   reopenLast: true,
   alerts: "background", sound: "off", askFeedback: true, askStar: true,
   customTheme: CUSTOM_DEFAULT,
@@ -90,6 +91,9 @@ export function parseSettings(text: string): Settings | null {
     return { ...s, avatar: cleanAvatar(s.avatar), agentColors: { ...AGENT_COLOR_DEFAULTS, ...s.agentColors }, customTheme: parseTheme(JSON.stringify(s.customTheme)) ?? CUSTOM_DEFAULT };
   } catch { return null; }
 }
+
+/** What the user lets an agent do when it starts. Grok has no choice of its own. */
+export const startMode = (s: Settings, agent: AgentId): string | undefined => agent === "claude" ? s.claudeMode : agent === "codex" ? s.codexMode : agent === "gemini" ? s.geminiMode : undefined;
 
 export function saveSettings(s: Settings) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage unavailable */ }

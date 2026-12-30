@@ -1,0 +1,8 @@
+.board { display: grid; gap: 8px; min-width: 0; }
+.board-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 12.5px; min-height: 26px; }
+.board-arrows { display: inline-flex; align-items: center; gap: 2px; margin-inline-start: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.board-arrows .icon-btn { font-size: 18px; } .board-arrows .icon-btn:hover { color: var(--text); background: var(--surface-2); }
+.board-urgent { color: var(--warn); margin-inline-end: 6px; }
+.board-ask { display: grid; gap: 8px; } .board-ask header { display: flex; align-items: center; gap: 8px; font-size: 13px; } .board-ask header .helper-link { margin-inline-start: auto; }
+.back-to-lead.helper-link { padding: 0; font-size: 12.5px; white-space: nowrap; }
+.helper-needs-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; } .helper-needs .board-arrows .icon-btn { display: inline-grid; padding: 0; text-align: center; max-width: none; } .helper-needs .board-arrows .icon-btn:hover { text-decoration: none; }

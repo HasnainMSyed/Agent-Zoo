@@ -2,6 +2,7 @@
 // Each feature adds its own calls and events by declaration merging, in its own file:
 //   declare module "./together" { interface ZooCalls { "mail:list": { in: { project: string }; out: Letter[] } } }
 
+import type { Level } from "./board";
 import type { AgentId, SessionInfo } from "./events";
 
 /** Requests the page makes of the main process. `window.agents.zoo.call(name, input)`. */
@@ -52,11 +53,15 @@ export interface Person {
 }
 
 /** Something waiting for the user, for the "Needs you" list. */
-export interface Need { id: string; sessionId?: string; title: string; detail?: string; pane?: "mail" | "work" | "automation" }
+export interface Need { id: string; sessionId?: string; title: string; detail?: string; pane?: "mail" | "work" | "automation";
+  /** How much it holds up, and since when (shared/board.ts). */
+  level?: Level; at?: number }
 
 export type QueueSource = "user" | "mail" | "helper" | "schedule" | "workflow" | "browser";
 /** Something waiting for the user, for the "Needs you" list. */
-export interface Need { id: string; sessionId?: string; title: string; detail?: string; pane?: "mail" | "work" | "automation" }
+export interface Need { id: string; sessionId?: string; title: string; detail?: string; pane?: "mail" | "work" | "automation";
+  /** How much it holds up, and since when (shared/board.ts). */
+  level?: Level; at?: number }
 /** A message waiting for a session to be free. User messages go before the others. */
 export interface QueueItem {
   id: string;

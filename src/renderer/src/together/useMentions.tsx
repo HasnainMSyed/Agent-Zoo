@@ -1,9 +1,10 @@
 import type { KeyboardEvent } from "react";
+import { startMode } from "../settings";
 import { agents, helperMode, rank } from "@shared/helpers";
 import { AGENT_LABEL, usePeople, useZoo } from "./ui";
 
 export function useMentions(text: string, choose: (value: string) => void, highlight: number, move: (i: number) => void, dismiss: () => void, dismissed: boolean) {
-  const { active, error } = useZoo();
+  const { active, error, prefs } = useZoo();
   const people = usePeople(active?.info.project);
   // A helper may never do more than the session that sends it.
   const limit = (a: typeof agents[number]) => {
@@ -22,7 +23,7 @@ export function useMentions(text: string, choose: (value: string) => void, highl
       if (!m || !active) return false;
       const handle = m[1]!.toLowerCase(), sessionId = active.info.id;
       if (!choices.some(c => c.name === handle) && !/^(codex|gemini|claude|grok)-\d+$/.test(handle)) return false;
-      window.agents.zoo.call("helpers:mention", { sessionId, handle, text: m[2]! }).catch(e => error(sessionId, e));
+      window.agents.zoo.call("helpers:mention", { sessionId, handle, text: m[2]!, preferred: agents.some(a => a === handle) ? startMode(prefs, handle as typeof agents[number]) : undefined }).catch(e => error(sessionId, e));
       return true;
     },
     key(e: KeyboardEvent) {

@@ -23,6 +23,15 @@ export function helperMode(agent: AgentId, ceiling: number) {
   if (agent === "gemini") return ceiling >= 2 ? "default" : "plan";
   return ceiling >= 2 ? "acceptEdits" : ceiling >= 1 ? "default" : "plan";
 }
+/**
+ * What a new helper may do unless the user picks something else: their own setting for that agent, or "auto" when
+ * the chat that asks works that way. Never more than that chat may do itself.
+ */
+export function helperStart(agent: AgentId, ceiling: number, preferred?: string) {
+  // "default" is what the setting says when nobody chose anything.
+  if (preferred && preferred !== "default" && Object.hasOwn(ranks[agent], preferred) && rank(agent, preferred) <= ceiling && agent !== "grok") return preferred;
+  return ceiling >= 4 && (agent === "claude" || agent === "gemini") ? "auto" : helperMode(agent, ceiling);
+}
 export function usageWarning(usage: Partial<Record<AgentId, UsageLimits>>, agent: AgentId) {
   const near = (a: AgentId) => usage[a]?.windows.find(w => w.usedPct >= 90 && (!w.resetsAt || w.resetsAt * 1000 > Date.now()));
   const window = near(agent);
@@ -37,6 +46,11 @@ export interface Request {
   name?: string;
   model?: string; effort?: string; separate: boolean; ceiling: number; review?: boolean; byUser?: boolean;
   phase: "approval" | "queued" | "starting"; warning?: string;
+  /** What the user allowed on the card. */
+  mode?: string;
+  /** The user's setting for this agent, for helpers they start themselves. */
+  preferred?: string;
+  at?: number;
   /** A review of another helper's work: that helper's id. It opens in that helper's copy. */
   reviews?: string;
 }
@@ -84,8 +98,8 @@ declare module "./together" {
   interface ZooCalls {
     "zoo:needs": { in: {}; out: Need[] };
     "helpers:state": { in: {}; out: HelperState };
-    "helpers:decide": { in: { id: string; allow: boolean; agent?: AgentId; model?: string; effort?: string; reason?: string }; out: void };
-    "helpers:mention": { in: { sessionId: string; handle: string; text: string }; out: void };
+    "helpers:decide": { in: { id: string; allow: boolean; agent?: AgentId; model?: string; effort?: string; mode?: string; reason?: string }; out: void };
+    "helpers:mention": { in: { sessionId: string; handle: string; text: string; preferred?: string }; out: void };
     "helpers:review": { in: { sessionId: string; agent: AgentId; question: string; answer: string }; out: void };
     "helpers:open": { in: { id: string; parent?: boolean }; out: string };
     "helpers:stop": { in: { id: string }; out: void };

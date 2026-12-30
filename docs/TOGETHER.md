@@ -36,6 +36,10 @@ Main: `core.handle("mail:list", fn)`, `core.tell("mail:changed", x)`. Page: `win
 
 **Taking helpers off the list.** `closed` puts a card away under "closed helpers"; `away` takes it off the list for good. The user does that with × or Clear, the agent it worked for with `zoo_clear_helpers`, which refuses while a helper works, didn't finish, or has changes that aren't in the project (unless `anyway`). Neither deletes a chat, copy or commit, and a new task clears both.
 
+**What a helper may do.** The approval card starts from `helperStart` in `shared/helpers.ts`: the user's setting for that agent, or "auto" when the asking chat works that way, never above that chat's own level. What the user picks on the card (`mode` in `helpers:decide`) counts as it is, also above that level. An agent can't ask for a level.
+
+**The board** (`Board.tsx`, order in `shared/board.ts`). Everything that waits for the user in a chat is one card at a time with arrows: stopped agents first, then new helpers, urgent letters, the rest, and the oldest first within each. A new arrival never replaces the card on screen. What a chat's own helpers ask can be answered there too. "Needs you" on the left uses the same order for all chats.
+
 **Cutting in.** Use `core.makeWay(sessionId, itemId)`, never a plain interrupt: it lets the running edits and commands finish first. Only the user's Stop is immediate.
 
 **Urgent letters** pass the user's review, a paused crew and plan limits, because they are worthless later. In return an agent gets three in ten minutes; further ones go as ordinary letters. They still count towards the pause, and the Mailroom shows them.

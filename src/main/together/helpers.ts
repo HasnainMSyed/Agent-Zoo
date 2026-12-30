@@ -1,7 +1,8 @@
 import { experience } from "@shared/choosing";
 import { randomUUID } from "node:crypto";
 import { STOPPED, type AgentId } from "@shared/events";
-import { WAITING_FOR_SPOT, agents, helperMode, helperName, rank, usageWarning, type Helper, type HelperState, type Request } from "@shared/helpers";
+import { WAITING_FOR_SPOT, agents, helperMode, helperName, helperStart, rank, usageWarning, type Helper, type HelperState, type Request } from "@shared/helpers";
+import { AGENT_MODES } from "@shared/commands";
 import { matchModel } from "@shared/models";
 import { envelope, parseEnvelope, type Person } from "@shared/together";
 import { budgetNote } from "@shared/budget";
@@ -69,7 +70,7 @@ export function addHelpers(core: ZooCore) {
     store.save();
     core.tell("helpers:state", store.value);
     core.needs("helpers", requests.filter(r => r.phase === "approval").map(r => ({
-      id: r.id, sessionId: parent(r)?.sessionId, title: `@${r.from} wants a helper`, detail: r.task.slice(0, 100),
+      id: r.id, sessionId: parent(r)?.sessionId, title: `@${r.from} wants a helper`, detail: r.task.slice(0, 100), level: 1 as const, at: r.at,
     })));
   }
   function wake(p?: Person) {
@@ -88,7 +89,7 @@ export function addHelpers(core: ZooCore) {
       pendingReports.save();
     }
     if (defer || closing) return;
-    try { core.enqueue(wake(p), message, "helper", { id }); }
+    try { core.enqueue(wake(p), message, "helper", { id, joins: true }); }
     catch { /* Retry when the user reopens the parent. */ }
   }
   const working = (h: Helper) => turns.has(h.id) || ["running", "waiting", "terminal"].includes(child(h)?.status ?? "") || core.queued().some(q => q.sessionId === child(h)?.sessionId);
@@ -123,14 +124,14 @@ export function addHelpers(core: ZooCore) {
     if (i >= 0) requests.splice(i, 1);
     changed();
   }
-  function request(id: string, agent: AgentId, task: string, approved: boolean, separate = false, model?: string, effort?: string, review = false, reviews?: string, name?: string) {
+  function request(id: string, agent: AgentId, task: string, approved: boolean, separate = false, model?: string, effort?: string, review = false, reviews?: string, name?: string, preferred?: string) {
     const p = core.isSide(id) ? core.me(id) : core.remember(id);
     if (!p || p.guest) throw new Error("Open a local session first.");
     if (core.isSide(id)) throw new Error("A side chat can't start helpers. Keep it as its own session first, or ask in the main chat.");
     const ceiling = review ? 0 : rank(p.agent, core.state(id)?.permissionMode);
     if (approved && !helperMode(agent, ceiling)) throw new Error("Grok can't start in read-only mode. Choose another agent.");
-    const r: Request = { id: randomUUID(), from: p.handle, parentKey: p.key, project: p.project, agent, task, name, model, effort, separate, review, reviews, byUser: approved,
-      ceiling, phase: approved ? "queued" : "approval", warning: usageWarning(core.usage(), agent) };
+    const r: Request = { id: randomUUID(), from: p.handle, parentKey: p.key, project: p.project, agent, task, name, model, effort, separate, review, reviews, byUser: approved, preferred,
+      ceiling, at: Date.now(), phase: approved ? "queued" : "approval", warning: usageWarning(core.usage(), agent) };
     parents.set(r.id, id);
     requests.push(r);
     changed();
@@ -166,7 +167,8 @@ export function addHelpers(core: ZooCore) {
     try {
       const id = wake(parent(r)), p = core.me(id)!;
       const copy = r.separate ? await createCopy(core.dir, p.cwd) : undefined;
-      const mode = helperMode(r.agent, Math.min(r.ceiling, rank(p.agent, core.state(id)?.permissionMode)));
+      // What the user picked on the card counts as it is. Otherwise the helper may never do more than the chat it's for.
+      const mode = r.mode ?? (r.review ? helperMode : helperStart)(r.agent, Math.min(r.ceiling, rank(p.agent, core.state(id)?.permissionMode)), r.preferred);
       if (!mode || !requests.includes(r) || !core.isOpen(id)) {
         if (copy) await copyAction(p.project, copy.cwd, copy.branch, "remove");
         if (!mode) throw new Error("Grok can't start with these permissions.");
@@ -209,7 +211,7 @@ export function addHelpers(core: ZooCore) {
   }
 
   core.handle("helpers:state", () => store.value);
-  core.handle("helpers:decide", async ({ id, allow, agent, model, effort, reason }) => {
+  core.handle("helpers:decide", async ({ id, allow, agent, model, effort, mode, reason }) => {
     const r = requests.find(x => x.id === id && x.phase === "approval");
     if (!r) throw new Error("That request was already answered.");
     if (!allow) {
@@ -219,19 +221,20 @@ export function addHelpers(core: ZooCore) {
       return;
     }
     const choice = agentId(agent ?? r.agent);
-    if (!helperMode(choice, r.ceiling)) throw new Error("Choose an agent that can work read only.");
+    if (mode !== undefined && !AGENT_MODES[choice].some(m => m.id === mode)) throw new Error("Choose what it may do.");
+    if (!mode && !helperMode(choice, r.ceiling)) throw new Error("Choose an agent that can work read only.");
     // What the card doesn't mention stays as asked for; another agent starts from its own defaults.
     const same = choice === r.agent;
     const selected = matchModel(choice, await core.models(choice), option(model ?? (same ? r.model : undefined)), option(effort ?? (same ? r.effort : undefined)));
     if (!requests.includes(r) || r.phase !== "approval") throw new Error("That request was already answered.");
-    Object.assign(r, { agent: choice, ...selected, phase: "queued" });
+    Object.assign(r, { agent: choice, ...selected, mode, phase: "queued" });
     changed();
     drain();
   });
-  core.handle("helpers:mention", ({ sessionId, handle, text: message }) => {
+  core.handle("helpers:mention", ({ sessionId, handle, text: message, preferred }) => {
     const p = core.me(sessionId)!;
     const task = text(message);
-    if (agents.includes(handle as AgentId)) { request(sessionId, agentId(handle), task, true); return; }
+    if (agents.includes(handle as AgentId)) { request(sessionId, agentId(handle), task, true, false, undefined, undefined, false, undefined, undefined, option(preferred)); return; }
     const target = core.find(p.project, handle);
     if (!target || target.guest || target.sessionId === sessionId) throw new Error("Choose another session in this project.");
     limits.reset(p);
@@ -435,7 +438,7 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     if (key) queueMicrotask(() => {
       if (closing || !core.isOpen(id)) return;
       for (const r of [...pendingReports.value]) {
-        if (r.key === key && !core.queued().some(q => q.id === r.id)) core.enqueue(id, r.message, "helper", { id: r.id });
+        if (r.key === key && !core.queued().some(q => q.id === r.id)) core.enqueue(id, r.message, "helper", { id: r.id, joins: true });
       }
     });
     if (requests.length) changed();
@@ -462,7 +465,7 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
       await Promise.race([core.freshUsage([agent]), new Promise(r => setTimeout(r, 8000).unref())]);
       const r = request(caller, agent, task, false, a.separate, model, effort, false, undefined, helperName(a.name));
       const mode = helperMode(agent, r.ceiling);
-      const limit = mode === "plan" || mode === "read-only" ? " With this session's current permissions it can only read, not change files. If the task needs edits, tell the user: they can decline, change this session's mode and have you ask again." : "";
+      const limit = mode === "plan" || mode === "read-only" ? " This session may only read, so the helper starts that way too. If the task needs edits, tell the user to choose more on the card." : "";
       return `Waiting for the user.${limit} Request ${r.id}. Do not ask again or wait for it: the report arrives here as a new message, and you are told if the user declines. zoo_helpers shows how it stands.${budget(agent)}`;
     },
   });

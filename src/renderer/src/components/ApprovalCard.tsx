@@ -7,9 +7,10 @@ type PermissionItem = Extract<Item, { type: "permission" }>;
 
 const RESOLVED: Record<string, string> = { allow: "Allowed once", allow_always: "Always allowed", deny: "Denied" };
 
-export function ApprovalCard({ item, onDecide }: { item: PermissionItem; onDecide: (d: PermissionOption["id"]) => void }) {
+/** `quiet`: another chat's question, which mustn't take the keyboard from what you're typing. */
+export function ApprovalCard({ item, onDecide, quiet }: { item: PermissionItem; quiet?: boolean; onDecide: (d: PermissionOption["id"]) => void }) {
   const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (!item.decision) first.current?.focus(); }, [item.decision]);
+  useEffect(() => { if (!item.decision && !quiet) first.current?.focus(); }, [item.decision, quiet]);
 
   if (item.decision) {
     return <div className={`approval-done ${item.decision === "deny" ? "denied" : ""}`}><Icon kind={item.tool} />{item.title}<span>{item.options.find((o) => o.id === item.decision && o.id.startsWith("choice:"))?.label ?? (item.question ? "Not answered" : RESOLVED[item.decision])}</span></div>;

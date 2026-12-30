@@ -16,7 +16,7 @@
 .helper-list, .review-steps, .review-files ul { list-style: none; margin: 0; padding: 0; }
 .helper-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .team-closed { background: none; border: 0; padding: 2px 0; font: inherit; font-size: 12px; color: var(--muted); } .team-closed:hover { color: var(--text); text-decoration: underline; } .team-put-away { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; } .team-put-away .helper-list { flex: 1 0 100%; }
-.helper-row { display: grid; gap: 5px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); font-size: 13px; overflow-wrap: anywhere; }
+.helper-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); font-size: 13px; overflow-wrap: anywhere; }
 .helper-top { display: flex; align-items: center; gap: 8px; } .helper-top .mascot { flex: none; } .helper-top .sa-text { flex: 1; } .helper-top .btn-small { flex: none; } .helper-top .helper-link { padding: 0; } .review-open { justify-self: start; }
 .review-work { overflow: auto; font-size: 13.5px; } .review-work h3 { margin: 0 0 6px; font-size: 13px; } .review-work summary > h3 { display: inline-block; } .review-work summary { cursor: pointer; } .review-work p { margin: 0; } .review-work .modal-head p { margin-top: 4px; }
 .review-steps li { padding: 2px 0 2px 14px; position: relative; } .review-steps li::before { content: "•"; position: absolute; left: 2px; color: var(--muted); }
@@ -32,3 +32,4 @@
 .helper-link, .helper-needs strong { color: var(--link); font-weight: 600; }
 .helper-link:hover, .helper-needs button:hover { text-decoration: underline; }
 .helper-needs small, .helper-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); font-size: 12px; }
+.helper-may label { display: inline-flex; align-items: center; gap: 6px; } .helper-may > span { flex: 1 1 220px; min-width: 0; font-size: 12.5px; }

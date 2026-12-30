@@ -290,8 +290,8 @@ export class ZooCore {
         const held = this.gates.map((g) => g(item)).find(Boolean);
         if (held !== item.held) { item.held = held; changed = true; }
         if (held) continue;
-        // Letters that piled up arrive together: one turn instead of one each.
-        const all = [item, ...(item.source === "mail" ? this.queue.filter((q) => q !== item && q.sessionId === id && q.source === "mail" && q.joins && !this.gates.some((g) => g(q))) : [])];
+        // Letters or helpers' reports that piled up arrive together: one turn instead of one each.
+        const all = [item, ...(item.source === "mail" || item.source === "helper" && item.joins ? this.queue.filter((q) => q !== item && q.sessionId === id && q.source === item.source && q.joins && !this.gates.some((g) => g(q))) : [])];
         this.queue = this.queue.filter((q) => !all.includes(q));
         changed = true;
         this.sessions.command(id, { kind: "send", text: all.map((q) => q.text).join("\n\n"), ...withImages(all.flatMap((q) => q.images ?? [])) });

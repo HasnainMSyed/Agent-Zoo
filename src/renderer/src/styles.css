@@ -1108,3 +1108,4 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .fav-arrow { color: var(--muted); }
 .fav-ideas { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; }
 .fav-row + .fav-ideas { border-top: 1px solid var(--line); }
+.mode-rows { display: grid; gap: 6px; justify-items: end; flex: none; } .mode-rows label { display: flex; align-items: center; gap: 10px; } .mode-rows small { font-size: 12px; }

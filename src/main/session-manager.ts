@@ -20,7 +20,7 @@ import { TerminalSession } from "./terminal";
 import { terminalBusy } from "./live-sessions";
 import { carryOnText, modeName, whenToSwitch } from "./mode-switch";
 import type { OpenOptions, ZooLink } from "./together/core";
-import { AGENT_QUERIES, type ModelOption } from "@shared/commands";
+import { AGENT_MODES, AGENT_QUERIES, type ModelOption } from "@shared/commands";
 import { checkImages } from "@shared/images";
 
 export type View = "gui" | "terminal";
@@ -86,9 +86,9 @@ export class SessionManager {
 
   /** Starts a session; `resumeId` reopens a conversation the agent saved earlier (or, with fork, a copy of it). */
   create(agent: AgentId, cwd: string, resumeId?: string, permissionMode?: string, cloud?: string, fork?: boolean): SessionInfo {
-    // Saved mode choices from Settings are Claude's; other agents start in their own default.
-    // "default" stays unsaid, so the mode from Claude's own settings applies.
-    return this.open({ agent, cwd, resumeId, permissionMode: agent === "claude" && permissionMode !== "default" ? permissionMode : undefined, cloud, fork });
+    // Settings → Sessions has a choice per agent. "default" stays unsaid, so what's in the agent's own settings applies.
+    const mode = permissionMode !== "default" && agent !== "grok" && AGENT_MODES[agent].some((m) => m.id === permissionMode) ? permissionMode : undefined;
+    return this.open({ agent, cwd, resumeId, permissionMode: mode, cloud, fork });
   }
 
   open(o: OpenOptions): SessionInfo {

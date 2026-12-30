@@ -65,6 +65,12 @@ export const PERMISSION_MODES: { id: string; label: string; description: string 
   { id: "bypassPermissions", label: "Bypass permissions", description: "Runs everything without asking. Only for sandboxes you trust" },
 ];
 
+/** What each agent can be allowed to do. Grok has only one way to work inside the app. */
+export const AGENT_MODES: Record<"claude" | "codex" | "grok" | "gemini", { id: string; label: string; description: string }[]> = {
+  claude: PERMISSION_MODES, codex: CODEX_MODES, gemini: GEMINI_MODES,
+  grok: [{ id: "default", label: "Ask before edits", description: "Asks before editing files or running commands" }],
+};
+
 export interface SlashCommand { name: string; description: string; hint?: string; run: CommandRun }
 
 /** Plan usage and billing for one agent, as last reported by that agent. */

@@ -81,9 +81,9 @@ it("says so when a helper could only read", async () => {
   const { z, id } = setup();
   z.state.get(id)!.permissionMode = "default";
   const ask = async (agent: string) => (await z.tool(id, "zoo_start_helper", { agent, task: "edit it" })).content[0]!.text;
-  expect(await ask("gemini")).toContain("can only read");
+  expect(await ask("gemini")).toContain("may only read");
   z.state.get(id)!.permissionMode = "acceptEdits";
-  expect(await ask("gemini")).not.toContain("can only read");
+  expect(await ask("gemini")).not.toContain("may only read");
 });
 
 it("lets the user choose model and effort from what the agent offers, and nothing else", async () => {
@@ -280,4 +280,35 @@ it("a helper whose turn only made way for a message isn't reported as stopped", 
   expect(z.core.queued(id)).toEqual([]);
   expect((await finish(child)).isError).toBeFalsy(); z.finish(child);
   expect(z.core.queued(id).map(q => parseEnvelope(q.text)?.attrs.outcome)).toEqual(["done"]);
+});
+
+it("gives a helper what the user picked on the card, even in a chat that may only read, and nothing made up", async () => {
+  const z = fakeZoo(undefined, addHelpers);
+  const id = z.core.open({ agent: "claude", cwd: "/p", permissionMode: "plan" }).id;
+  z.turn(id, "hello");
+  const ask = async (agent: string) => { await z.tool(id, "zoo_start_helper", { agent, name: "x", task: "Do it" }); return (await z.core.onCall("helpers:state", {}) as HelperState).requests.at(-1)!; };
+  const a = await ask("claude");
+  await expect(z.core.onCall("helpers:decide", { id: a.id, allow: true, mode: "everything" })).rejects.toThrow("what it may do");
+  await z.core.onCall("helpers:decide", { id: a.id, allow: true, mode: "auto" });
+  await expect.poll(() => z.opened.at(-1)?.permissionMode).toBe("auto");
+  const b = await ask("claude");
+  await z.core.onCall("helpers:decide", { id: b.id, allow: true });
+  await expect.poll(() => z.opened.length).toBe(3);
+  expect(z.opened.at(-1)?.permissionMode).toBe("plan");
+  // Typed by the user: their setting counts, up to what this chat may do.
+  z.state.get(id)!.permissionMode = "auto";
+  await z.core.onCall("helpers:mention", { sessionId: id, handle: "gemini", text: "hi", preferred: "full" });
+  await expect.poll(() => z.opened.length).toBe(4);
+  expect(z.opened.at(-1)?.permissionMode).toBe("auto");
+  await z.settle();
+
+  // Reports that arrive while the chat is busy come as one message.
+  const subs = [...z.state.values()].map(s => s.info.id).filter(x => x !== id), before = z.sent.filter(([to]) => to === id).length;
+  z.start(id);
+  for (const s of subs) { await z.tool(s, "zoo_finish", { outcome: "done", summary: `Report ${s}`, files: [] }); z.finish(s); }
+  z.finish(id); await z.settle();
+  const got = z.sent.filter(([to]) => to === id).slice(before);
+  expect(got).toHaveLength(1);
+  for (const s of subs) expect(got[0]![1]).toContain(`Report ${s}`);
+  z.end();
 });
