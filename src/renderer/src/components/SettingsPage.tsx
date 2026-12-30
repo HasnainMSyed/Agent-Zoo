@@ -52,6 +52,7 @@ const mod = navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl";
 const SHORTCUTS: [string[], string][] = [
   [[mod, "K"], "Command palette: sessions, folders and actions"],
   [[mod, "Shift", "P"], "Command palette (the editor habit)"],
+  [[mod, "1 – 9"], "Go to a project in the sidebar"],
   [["Enter"], "Send a message"],
   [["Shift", "Enter"], "New line in a message"],
   [["/"], "Commands, at the start of a message"],

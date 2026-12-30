@@ -17,7 +17,9 @@ import { UsageDetails, onPlan } from "./components/Usage";
 import { CommandPanel, modeLabel } from "./components/Panels";
 import { WholeChat } from "./components/WholeChat";
 import { SettingsPage, type SettingsTab } from "./components/SettingsPage";
-import { ALL_PROJECTS, CloudTask, SessionBrowser, SessionNav, projectOf, useDropTarget, type DragLoad } from "./components/SessionSidebar";
+import { ALL_PROJECTS, CloudTask, SessionBrowser, SessionNav, projectOf, sessionRef, useDropTarget, useProjects, type DragLoad } from "./components/SessionSidebar";
+import { MAC, shortcutLabel } from "./components/ProjectList";
+import { NO_PROJECTS, cleanProjects, keepChosen, returnTo, shortcutIndex, toggleChosen } from "./projects";
 import { ShellPane, type ShellState } from "./components/ShellPane";
 import { FilesPane } from "./components/FilesPane";
 import { RenameInput } from "./components/RenameInput";
@@ -186,6 +188,9 @@ export function App() {
   const [navFolded, setNavFolded] = usePersisted<string[]>("zoo.navFolded", []);
   /** The project the sidebar shows. */
   const [navProject, setNavProject] = usePersisted<string>("zoo.navProject", "");
+  /** The projects kept in the sidebar, and the session last used in each. */
+  const [storedProjects, setProjectState] = usePersisted("zoo.projects", NO_PROJECTS);
+  const projectState = useMemo(() => cleanProjects(storedProjects), [storedProjects]);
   // Sessions you've opened stay in the sidebar across restarts (asleep until clicked) until you
   // remove them; removed ones also drop out of pinned folders' lists. Keys are "agent:id".
   const [kept, setKept] = usePersisted<string[]>("zoo.keptSessions", []);
@@ -473,6 +478,49 @@ export function App() {
     if (lastOpen === key) setLastOpen(null);
   };
   const removeOpen = (id: string) => { const s = sessions[id]; const k = s && nativeKey(s); closeSession(id); if (k) forget(k); };
+  const projects = useProjects({ sessions: list, dormant, past, hidden, pinned, state: projectState, setState: setProjectState, current: navProject, activeId, pastLoading });
+  // Waking a session takes a moment: it only comes to the front if you haven't moved on meanwhile.
+  const whereRef = useRef({ activeId, navProject });
+  whereRef.current = { activeId, navProject };
+  const waking = useRef(new Map<string, Promise<string | undefined>>());
+  /** Shows a project, back at the session last used there. */
+  const goToProject = (key: string) => {
+    const project = projects.list.find((p) => p.key === key);
+    if (!project) return;
+    setShowSettings(false);
+    setNavProject(key);
+    if (active && projectOf(active) === key) return;
+    const to = returnTo(projectState.last[key],
+      project.items.map((x) => ({ id: x.info.id, ref: sessionRef(x), helper: Boolean(x.info.parentId) })),
+      project.kept.map((p) => ({ ref: keyOf(p), updatedAt: p.updatedAt, elsewhere: p.liveElsewhere || Boolean(bringing[keyOf(p)]) })));
+    if (!to) { setActiveId(null); return; } // nothing to go back to: Home, not another project's chat
+    if ("open" in to) { setActiveId(to.open); return; }
+    const p = project.kept.find((x) => keyOf(x) === to.resume)!, from = activeId;
+    let going = waking.current.get(to.resume);
+    if (!going) {
+      going = start(p.agent, { cwd: p.cwd, resumeId: p.id, background: true }).finally(() => waking.current.delete(to.resume));
+      waking.current.set(to.resume, going);
+    }
+    going.then((id) => { if (id && whereRef.current.activeId === from && whereRef.current.navProject === key) setActiveId(id); });
+  };
+  // Ctrl (⌘) + 1…9 goes to that row of the project list. It's caught before a terminal can take it.
+  const goRef = useRef<(i: number) => boolean>(() => false);
+  goRef.current = (i) => {
+    const row = projects.list.length > 1 ? projects.rows[i] : undefined;
+    if (!row || document.querySelector(".modal-backdrop, .browser-backdrop, dialog[open]")) return false;
+    goToProject(row.key);
+    return true;
+  };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const i = shortcutIndex(e, MAC);
+      if (i === null || !goRef.current(i)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, []);
 
   // Bringing a conversation here: wait for the other copy to finish its turn, close it, reopen it here.
   useEffect(() => window.agents.onTakeOverWaiting((id, status) => setBringing((prev) => {
@@ -549,6 +597,7 @@ export function App() {
   const onDropLoad = (load: DragLoad) => {
     if (load.folders.length) {
       setPinned([...new Set([...pinned, ...load.folders])]);
+      setProjectState(keepChosen(projectState, load.folders));
       setNavFolded(navFolded.filter((k) => !load.folders.includes(k)));
     }
     const todo = load.sessions.map((x) => past.find((p) => p.agent === x.agent && p.id === x.id)).filter((p): p is PastSession => Boolean(p));
@@ -617,6 +666,10 @@ export function App() {
     const items: PaletteItem[] = [];
     for (const x of list) items.push({ id: `s:${x.info.id}`, group: "Open sessions", label: sessionLabel(x), hint: `${AGENT_NAMES[x.info.agent]} · ${folderOf(x.info.cwd)}`, run: () => selectSession(x.info.id) });
     for (const p of dormant) items.push({ id: `k:${keyOf(p)}`, group: "Open sessions", label: p.title, hint: `${AGENT_NAMES[p.agent]} · ${folderOf(p.cwd)} · asleep`, run: () => resumePast(p) });
+    if (projects.list.length > 1) for (const p of projects.list) {
+      const at = projects.rows.findIndex((r) => r.key === p.key);
+      items.push({ id: `j:${p.key}`, group: "Projects", label: `Go to ${p.name}`, hint: (at >= 0 && shortcutLabel(at)) || p.path, keywords: `project switch ${p.path}`, run: () => goToProject(p.key) });
+    }
     const act = (id: string, label: string, run: () => void, hint?: string, keywords?: string) => items.push({ id: `a:${id}`, group: "Actions", label, run, hint, keywords });
     act("new", "Home", () => { setActiveId(null); setShowSettings(false); }, undefined, "new session start");
     act("folder", "Open a folder…", async () => { const f = await window.agents.pickFolder(); if (f) start(leadAgent, { cwd: f }); }, `with ${AGENT_NAMES[leadAgent]}`, "project new");
@@ -674,7 +727,8 @@ export function App() {
           </div>
           <button className={`new-session ${!active && !showSettings ? "on" : ""}`} title="Home: start a session or open a folder" onClick={() => { setActiveId(null); setShowSettings(false); }}><HomeIcon />Home</button>
           <NeedsYou />
-          <SessionNav sessions={list} dormant={dormant} past={past} hidden={hidden} pinned={pinned} folded={navFolded} setFolded={setNavFolded} activeId={activeId} project={navProject} onProject={setNavProject} label={sessionLabel} browsing={browsing}
+          <SessionNav projects={projects} chosen={projectState.chosen} onGoProject={goToProject} onToggleProject={(key) => setProjectState(toggleChosen(projectState, key))}
+            folded={navFolded} setFolded={setNavFolded} activeId={activeId} project={navProject} onProject={setNavProject} label={sessionLabel} browsing={browsing}
             named={nameOf} onRenameOpen={renameOpen} onRenameSaved={(p, name) => setNames(withName(names, keyOf(p), name))}
             onResume={resumePast} onUnpin={(path) => setPinned(pinned.filter((p) => p !== path))} onDrop={onDropLoad}
             savedCount={past.filter((p) => !list.some((s) => s.info.agent === p.agent && (s.nativeId ?? s.info.nativeId) === p.id)).length}
@@ -879,7 +933,7 @@ export function App() {
       {browsing && (
         <SessionBrowser sessions={list} past={past} activeId={activeId} expanded={expanded} setExpanded={setExpanded} label={sessionLabel}
           onSelect={selectSession} onResume={resumePast} onOpenMany={openMany}
-          onPin={(path) => { setPinned([...new Set([...pinned, path])]); if (navProject !== ALL_PROJECTS) setNavProject(path); setNavFolded(navFolded.filter((k) => k !== path)); }} onOpenCloud={openCloud} onCloudTask={setCloudTask}
+          onPin={(path) => { setPinned([...new Set([...pinned, path])]); setProjectState(keepChosen(projectState, [path])); if (navProject !== ALL_PROJECTS) setNavProject(path); setNavFolded(navFolded.filter((k) => k !== path)); }} onOpenCloud={openCloud} onCloudTask={setCloudTask}
           onDismiss={() => setBrowsing(false)} />
       )}
       <MailCourier />

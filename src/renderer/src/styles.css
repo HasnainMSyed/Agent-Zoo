@@ -163,6 +163,7 @@ code, pre { font-family: var(--font-mono); font-size: 12.5px; }
 .new-session { border: 1px solid var(--line); background: var(--canvas); border-radius: var(--r-md); padding: 8px 10px; text-align: left; font-weight: 500; }
 .new-session:hover { border-color: var(--accent); }
 .session-list { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; flex: 1; min-height: 0; }
+.sidebar:has(> .projects) > .session-list { min-height: clamp(40px, calc(100vh - 500px), 130px); }
 .session-row { display: flex; align-items: center; border-radius: var(--r-sm); }
 .session-row > button:first-child { flex: 1; min-width: 0; display: grid; grid-template-columns: 10px 1fr; column-gap: 8px; align-items: center; text-align: left; background: none; border: 0; padding: 7px 8px; border-radius: var(--r-sm); }
 .session-row:hover, .session-row.active { background: var(--surface-2); }
@@ -575,7 +576,9 @@ kbd { font: 11.5px var(--mono, ui-monospace, monospace); border: 1px solid var(-
 .app { grid-template-rows: minmax(0, 1fr); }
 .sidebar, .sidebar-slim, .main, .rail, .rail-slim { min-height: 0; overflow: hidden; }
 .rail { overflow-y: auto; }
-.sidebar > :not(.session-list) { flex-shrink: 0; }
+.sidebar > :not(.session-list, .projects, .helper-needs) { flex-shrink: 0; }
+/* In a short window the "Needs you" box, which scrolls, gives way too, so nothing is pushed off the bottom. */
+.sidebar > .helper-needs { flex: 0 100 auto; min-height: 90px; }
 
 /* The input box stays docked at the bottom; the chat scrolls underneath it. */
 .main { position: relative; }
@@ -910,8 +913,6 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .new-here-wrap { display: flex; flex: none; }
 .new-here { border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1; padding: 2px 7px; border-radius: var(--r-sm); }
 .new-here:hover, .new-here[aria-expanded="true"] { color: var(--text); background: var(--surface-2); }
-.project-row .new-here { width: 34px; border: 1px solid var(--line); border-radius: var(--r-md); }
-.project-row .new-here:hover { border-color: var(--accent); }
 .files-menu.new-here-menu { position: fixed; inset: auto; margin: 0; color: var(--text); max-width: min(300px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; }
 .new-here-menu button { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .new-here-menu button:disabled { opacity: .55; background: none; }
@@ -1063,13 +1064,48 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .transcript :is(code, pre), .md :is(code, pre), .conv-side-body :is(code, pre), .diff, .code-editor .cm-editor { font-size: calc(12.5px * var(--text-scale, 1)); }
 .pe-page .cm-scroller { font-size: calc(15px * var(--text-scale, 1)); }
 
-/* The sidebar's project picker, and crews: agents that work together share a background. */
-.project-row { display: flex; gap: 6px; margin: 2px 0 6px; }
-.project-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-md); }
-.project-pick:hover { border-color: var(--accent); } .project-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
-.project-pick .ui-icon { flex: none; color: var(--muted); }
-.project-pick select { flex: 1; min-width: 0; padding: 8px 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 13px; font-weight: 500; text-overflow: ellipsis; }
-.project-pick option { background: var(--canvas); color: var(--text); }
+/* The sidebar's project list: the projects you keep, one line each. In a short window it scrolls rather than
+   squeeze the sessions away. */
+.sidebar > .projects { flex: none; }
+.sidebar > .projects.several { flex: 0 1 auto; min-height: 96px; }
+.projects { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 4px; padding: 3px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.project-lines { display: flex; flex-direction: column; gap: 1px; overflow-y: auto; flex: 0 1 auto; min-height: 30px; max-height: 36vh; }
+.project-line { display: flex; flex: none; align-items: center; gap: 2px; border-radius: var(--r-sm); }
+.project-line:hover, .project-line.on { background: var(--surface-2); }
+.project-line.on { box-shadow: inset 3px 0 0 var(--accent); }
+.project-go { flex: 1; min-width: 0; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 10px; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; border-radius: var(--r-sm); }
+.project-go:focus-visible, .project-more:focus-visible { outline-offset: -2px; }
+.project-line.on .project-go { font-weight: 600; }
+.project-line.visiting .project-name { font-style: italic; }
+.project-line:not(.visiting) + .project-line.visiting { margin-top: 4px; position: relative; }
+.project-line:not(.visiting) + .project-line.visiting::before { content: ""; position: absolute; top: -3px; left: 8px; right: 8px; border-top: 1px solid var(--line); }
+.project-line .new-here { margin-right: 2px; }
+.project-line .new-here:hover, .project-line .new-here[aria-expanded="true"] { background: var(--canvas); }
+.project-name { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project-hint { flex: 0 100 auto; min-width: 3ch; max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11px; font-weight: 400; }
+.project-asks { flex: none; margin-left: auto; padding: 0 6px; border-radius: 99px; background: color-mix(in srgb, var(--warn) 22%, transparent); color: color-mix(in srgb, var(--warn) 55%, var(--text)); font-size: 10.5px; font-weight: 600; font-style: normal; }
+.project-busy { flex: none; width: 7px; height: 7px; margin: 0 3px 0 auto; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+.project-more { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; height: 26px; padding: 0 8px 0 10px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; text-align: left; border-radius: var(--r-sm); }
+.project-more:hover, .project-more[aria-expanded="true"] { background: var(--surface-2); color: var(--text); }
+.project-more.on { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); color: var(--text); font-weight: 600; }
+.project-more-busy { display: inline-flex; align-items: center; gap: 2px; }
+
+/* Every project, to tick or to go to. */
+.project-picker { position: fixed; inset: auto; margin: 0; width: min(300px, calc(100vw - 16px)); max-height: min(440px, calc(100vh - 16px)); flex-direction: column; gap: 2px; padding: 4px; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 10px 32px rgba(0, 0, 0, .28); }
+.project-picker:popover-open { display: flex; }
+.project-picker > * { flex: none; }
+.project-picker input { margin: 2px 4px; padding: 5px 8px; background: var(--canvas); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-sm); font: inherit; font-size: 12.5px; }
+.project-picker input:focus { outline: none; border-color: var(--accent); }
+.project-picker > .project-choices { flex: 0 1 auto; min-height: 60px; overflow-y: auto; }
+.project-choice { display: flex; align-items: center; gap: 4px; padding-left: 8px; border-radius: var(--r-sm); }
+.project-choice:hover, .project-choice:focus-within { background: var(--surface-2); }
+.project-choice.first-kept { border-top: 1px solid var(--line); border-radius: 0; }
+.project-choice.on .project-name { font-weight: 600; }
+.project-every { padding: 6px 8px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; }
+.project-every:hover, .project-every:focus-visible { background: var(--surface-2); outline-offset: -2px; }
+.project-keys { margin: 0; padding: 2px 8px 4px; color: var(--muted); font-size: 11px; }
+
+/* Crews: agents that work together share a background. */
 /* The row's buttons lie over its end and only take room once they show, so names aren't cut short for nothing. */
 .session-list .session-row { position: relative; }
 .session-list .session-row > :is(.rename, .close) { position: absolute; top: 50%; translate: 0 -50%; right: 2px; }
@@ -1080,8 +1116,6 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .crew-block .session-row:hover, .crew-block .session-row.active { background: color-mix(in srgb, var(--crew) 24%, transparent); }
 .crew-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 8px; border: 0; background: none; color: var(--muted); font-size: 11.5px; font-weight: 600; text-align: left; }
 .crew-head .folder-label-count { margin-left: auto; }
-.other-projects { width: 100%; margin-top: 8px; padding: 6px 8px; border: 0; background: none; color: var(--muted); font-size: 12px; text-align: left; border-radius: var(--r-sm); }
-.other-projects:hover { background: var(--surface-2); color: var(--text); }
 
 /* Pictures in a message, and waiting in the message box. */
 .pictures { display: flex; flex-wrap: wrap; gap: 8px; }
