@@ -1,6 +1,7 @@
 // The Files pane: the session's folder as a tree, and the picked file in an editor (CodeMirror).
 // Files the agent changes update on screen; your unsaved edits are never overwritten without asking.
 // Wide panes show the tree and the file side by side; narrow ones show one at a time.
+// Like a file explorer: rename (F2 or right-click), drag to move, drop or paste files in from the computer.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type React from "react";
@@ -19,6 +20,10 @@ interface Entry { name: string; dir: boolean }
 /** Per session: open folders, their listings, the open file, and the folder last clicked. */
 interface View { open: string[]; dirs: Record<string, Entry[]>; file: string | null; dir: string; showTree: boolean }
 interface Creating { seq: number; sessionId: string; dir: string; isDir: boolean; value: string; error: string; busy: boolean }
+interface Renaming { seq: number; sessionId: string; path: string; isDir: boolean; value: string; error: string; busy: boolean }
+/** The right-click menu: the row it's for (null on empty space) and the folder new things go in. */
+interface RowMenu { x: number; y: number; path: string | null; isDir: boolean; dir: string }
+const DRAG_ENTRY = "application/x-zoo-entry";
 const FRESH: View = { open: [""], dirs: {}, file: null, dir: "", showTree: true };
 
 const DIMMED = new Set([".git", "node_modules", "dist", "out", "build", ".next", "target", "__pycache__", ".venv", "venv"]);
@@ -27,6 +32,12 @@ const ancestors = (rel: string) => {
   const parts = rel ? rel.split("/") : [];
   return ["", ...parts.map((_, i) => parts.slice(0, i + 1).join("/"))];
 };
+const parentOf = (rel: string) => rel.slice(0, Math.max(0, rel.lastIndexOf("/")));
+const baseOf = (rel: string) => rel.slice(rel.lastIndexOf("/") + 1);
+const isGit = (rel: string) => rel.split("/").some((p) => p.toLowerCase() === ".git");
+/** Where a path ends up after `from` was renamed or moved to `to` (the same path when it wasn't affected). */
+const moved = (p: string, from: string, to: string) => (p === from ? to : p.startsWith(from + "/") ? to + p.slice(from.length) : p);
+const canMove = (from: string, isDir: boolean, dir: string) => dir !== parentOf(from) && !isGit(dir) && !(isDir && (dir === from || dir.startsWith(from + "/")));
 const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
 const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 const cleanError = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
@@ -56,7 +67,7 @@ function CodeEditor({ path, text, onChange, onSave }: { path: string; text: stri
     });
     view.current = v;
     return () => { v.destroy(); view.current = null; };
-  }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A newer copy from disk replaces the text (the pane only sends one when there are no unsaved edits).
   useEffect(() => {
@@ -67,7 +78,7 @@ function CodeEditor({ path, text, onChange, onSave }: { path: string; text: stri
   // The language loads on demand, from the file name.
   useEffect(() => {
     const desc = LanguageDescription.matchFilename(languages, path.split(/[\\/]/).pop() ?? path);
-    if (!desc) return;
+    if (!desc) { view.current?.dispatch({ effects: lang.current.reconfigure([]) }); return; }
     let live = true;
     desc.load().then((support) => { if (live) view.current?.dispatch({ effects: lang.current.reconfigure(support) }); }).catch(() => {});
     return () => { live = false; };
@@ -90,6 +101,20 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
   const [menuOpen, setMenuOpen] = useState(false);
   const [creating, setCreating] = useState<Creating | null>(null);
   const [dropDir, setDropDir] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<Renaming | null>(null);
+  const [rowMenu, setRowMenu] = useState<RowMenu | null>(null);
+  const [dropKind, setDropKind] = useState<"move" | "copy">("copy");
+  const [said, setSaid] = useState("");
+  const tree = useRef<HTMLDivElement>(null);
+  const rowMenuRef = useRef<HTMLDivElement>(null);
+  const renameInput = useRef<HTMLInputElement>(null);
+  const dragged = useRef<{ sessionId: string; path: string; isDir: boolean } | null>(null);
+  const hover = useRef<{ path: string; timer: number } | null>(null);
+  const focusRow = useRef<string | null>(null);
+  const opening = useRef<string | null>(null);
+  // Sessions in the same folder see the same files, so a rename or move reaches all of them.
+  const folders = useRef<Record<string, string>>({});
+  if (sessionId) folders.current[sessionId] = folder;
   const menuWrap = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const addBtn = useRef<HTMLButtonElement>(null);
@@ -107,7 +132,49 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
     } catch (err) { setError(cleanError(err)); }
   }, [sessionId]);
 
-  useEffect(() => { setMenuOpen(false); setDropDir(null); setCreating(null); }, [sessionId, visible]);
+  const stopHover = () => { if (hover.current) window.clearTimeout(hover.current.timer); hover.current = null; };
+  const endDrag = () => { stopHover(); setDropDir(null); };
+
+  useEffect(() => { setMenuOpen(false); endDrag(); setCreating(null); setRenaming(null); setRowMenu(null); }, [sessionId, visible]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!renaming) return;
+    const input = renameInput.current;
+    if (!input) return;
+    input.focus();
+    const dot = renaming.isDir ? -1 : renaming.value.lastIndexOf(".");
+    input.setSelectionRange(0, dot > 0 ? dot : renaming.value.length);
+    input.scrollIntoView({ block: "nearest" });
+  }, [renaming?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Puts keyboard focus back on a row once it's on screen (after renaming or closing its menu).
+  useEffect(() => {
+    if (focusRow.current === null) return;
+    const row = Array.from(tree.current?.querySelectorAll<HTMLElement>("[data-path]") ?? []).find((el) => el.dataset.path === focusRow.current);
+    if (row) { focusRow.current = null; row.focus(); }
+  });
+
+  // The right-click menu: kept on screen, closed by Escape, a click elsewhere or scrolling.
+  useEffect(() => {
+    const el = rowMenuRef.current;
+    if (!rowMenu || !el) return;
+    el.showPopover();
+    el.style.left = `${Math.max(8, Math.min(rowMenu.x, window.innerWidth - el.offsetWidth - 8))}px`;
+    el.style.top = `${Math.max(8, Math.min(rowMenu.y, window.innerHeight - el.offsetHeight - 8))}px`;
+    el.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    const close = () => setRowMenu(null);
+    const onDown = (e: Event) => { if (!el.contains(e.target as Node)) close(); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("scroll", onDown, true);
+    window.addEventListener("resize", close);
+    window.addEventListener("blur", close);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("scroll", onDown, true);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("blur", close);
+    };
+  }, [rowMenu]);
 
   // Close the "+" menu on Escape or a click outside, and focus its first item when it opens.
   useEffect(() => {
@@ -133,8 +200,11 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
   const openFile = useCallback(async (rel: string) => {
     if (!sessionId) return;
     setView(() => ({ file: rel, showTree: false }));
+    const key = `${sessionId}:${rel}`;
+    opening.current = key;
     try {
       const content = await window.agents.files.read(sessionId, rel);
+      if (opening.current !== key) return; // renamed, or another file was picked meanwhile
       setDoc({ key: `${sessionId}:${rel}`, content, text: content.kind === "text" ? content.text : "", dirty: false, changedOnDisk: false });
     } catch (err) { setError(cleanError(err)); }
   }, [sessionId, setView]);
@@ -184,10 +254,71 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
     for (const d of chain) await loadDir(d, sid);
   }, [sessionId, loadDir]);
 
-  const startCreate = (isDir: boolean) => {
+  /** After a rename or move: open folders, listings and the open file (with any unsaved text) follow it. */
+  const follow = async (sid: string, from: string, to: string) => {
+    const same = (id: string) => folders.current[id] === folders.current[sid];
+    setViews((prev) => Object.fromEntries(Object.entries(prev).map(([id, cur]) => [id, !same(id) ? cur : {
+      ...cur,
+      open: cur.open.map((d) => moved(d, from, to)),
+      dirs: Object.fromEntries(Object.entries(cur.dirs).map(([d, list]) => [moved(d, from, to), list])),
+      file: cur.file === null ? null : moved(cur.file, from, to),
+      dir: moved(cur.dir, from, to),
+    }])));
+    const newKey = (key: string) => {
+      const cut = key.indexOf(":"), id = key.slice(0, cut);
+      return same(id) ? `${id}:${moved(key.slice(cut + 1), from, to)}` : key;
+    };
+    if (opening.current) opening.current = newKey(opening.current);
+    setDoc((d) => (d ? { ...d, key: newKey(d.key) } : d));
+    await Promise.all([...new Set([parentOf(from), parentOf(to)])].map((d) => loadDir(d, sid)));
+  };
+
+  const startRename = (path: string, isDir: boolean) => {
+    if (!sessionId || isGit(path)) return;
+    setRowMenu(null);
+    setCreating(null);
+    setError("");
+    setRenaming({ seq: ++createSeq.current, sessionId, path, isDir, value: baseOf(path), error: "", busy: false });
+  };
+
+  const cancelRename = (refocus: boolean) => {
+    if (refocus && renaming) focusRow.current = renaming.path;
+    setRenaming(null);
+  };
+
+  const submitRename = async () => {
+    if (!renaming || renaming.busy) return;
+    const { sessionId: sid, path, value } = renaming;
+    if (value === baseOf(path) || !value.trim()) { cancelRename(true); return; }
+    setRenaming((r) => (r ? { ...r, busy: true, error: "" } : r));
+    try {
+      await window.agents.files.rename(sid, path, value);
+      const to = join(parentOf(path), value);
+      focusRow.current = to;
+      setRenaming(null);
+      setSaid(`Renamed ${baseOf(path)} to ${value}`);
+      await follow(sid, path, to);
+    } catch (err) {
+      setRenaming((r) => (r ? { ...r, busy: false, error: cleanError(err) } : r));
+      renameInput.current?.focus();
+    }
+  };
+
+  const move = async (sid: string, path: string, dir: string) => {
+    setError("");
+    try {
+      await window.agents.files.move(sid, path, dir);
+      setSaid(`Moved ${baseOf(path)} into ${baseOf(dir) || rootName}`);
+      await follow(sid, path, join(dir, baseOf(path)));
+      if (dir) await revealDir(dir, sid);
+    } catch (err) { setError(`Couldn't move ${baseOf(path)}: ${cleanError(err)}`); }
+  };
+
+  const startCreate = (isDir: boolean, dir = v.dir) => {
     if (!sessionId) return;
-    const dir = v.dir;
     setMenuOpen(false);
+    setRowMenu(null);
+    setRenaming(null);
     setError("");
     void revealDir(dir, sessionId);
     setCreating({ seq: ++createSeq.current, sessionId, dir, isDir, value: "", error: "", busy: false });
@@ -231,7 +362,7 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
   };
 
   const onMenuKey = (e: React.KeyboardEvent) => {
-    const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
     if (!items.length) return;
     const i = items.indexOf(document.activeElement as HTMLButtonElement);
     if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length]?.focus(); }
@@ -240,31 +371,110 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
     else if (e.key === "End") { e.preventDefault(); items[items.length - 1]?.focus(); }
   };
 
-  const onTreeDragOver = (e: React.DragEvent) => {
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "copy";
-    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-drop-dir]")?.dataset.dropDir ?? "";
-    if (dropDir !== target) setDropDir(target);
-  };
-
-  const onTreeDragLeave = (e: React.DragEvent) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropDir(null);
-  };
-
-  const onTreeDrop = async (e: React.DragEvent) => {
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-drop-dir]")?.dataset.dropDir ?? "";
-    setDropDir(null);
+  /** Files from the computer go into `target`, as copies. `run` returns null when there was nothing to add. */
+  const addFrom = async (target: string, run: (sid: string) => Promise<ImportRes | null>) => {
     if (!sessionId) return;
-    const paths = Array.from(e.dataTransfer.files).map((f) => window.agents.files.pathFor(f)).filter(Boolean);
-    if (!paths.length) return;
     const sid = sessionId;
     setError("");
-    try { await finishImport(sid, target, await window.agents.files.import(sid, target, paths)); }
-    catch (err) { setError(cleanError(err)); }
+    try {
+      const res = await run(sid);
+      if (res?.added.length) setSaid(`Added ${res.added.length === 1 ? baseOf(res.added[0]!.rel) : `${res.added.length} items`} to ${baseOf(target) || rootName}`);
+      await finishImport(sid, target, res);
+    } catch (err) { setError(cleanError(err)); }
+  };
+
+  const addPaths = (files: FileList, target: string) => {
+    const paths = Array.from(files).map((f) => window.agents.files.pathFor(f)).filter(Boolean);
+    if (paths.length) void addFrom(target, (sid) => window.agents.files.import(sid, target, paths));
+  };
+
+  /** The folder a drop or paste on this element means: a folder row is itself, a file row is its folder. */
+  const dirAt = (el: Element, fallback: string) =>
+    el.closest<HTMLElement>("[data-drop-dir]")?.dataset.dropDir ?? (el.closest(".file-view") && v.file ? parentOf(v.file) : fallback);
+
+  /** What a drag over the panel would do: move a row, copy files in, or nothing. */
+  const dragPlan = (e: React.DragEvent): { kind: "move" | "copy"; dir: string } | null => {
+    const el = e.target as Element;
+    const own = dragged.current;
+    if (own && own.sessionId === sessionId && e.dataTransfer.types.includes(DRAG_ENTRY)) {
+      if (!tree.current?.contains(el)) return null;
+      const dir = dirAt(el, "");
+      return canMove(own.path, own.isDir, dir) ? { kind: "move", dir } : null;
+    }
+    return sessionId && hasFiles(e) ? { kind: "copy", dir: dirAt(el, "") } : null;
+  };
+
+  // Capture phase, so the editor doesn't take a dropped file and type its contents in.
+  const onDragOver = (e: React.DragEvent) => {
+    const ours = e.dataTransfer.types.includes(DRAG_ENTRY);
+    if (!ours && !(sessionId && hasFiles(e))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const plan = dragPlan(e);
+    e.dataTransfer.dropEffect = plan?.kind ?? "none";
+    setDropDir(plan?.dir ?? null);
+    if (plan) setDropKind(plan.kind);
+    // Resting on a closed folder opens it.
+    const row = plan ? (e.target as Element).closest<HTMLElement>('[data-kind="dir"]') : null;
+    const path = row?.getAttribute("aria-expanded") === "false" ? row.dataset.path! : null;
+    if (hover.current?.path === path) return;
+    stopHover();
+    if (path) hover.current = { path, timer: window.setTimeout(() => {
+      setView((cur) => ({ open: cur.open.includes(path) ? cur.open : [...cur.open, path] }));
+      void loadDir(path);
+    }, 700) };
+  };
+
+  const onDragLeave = (e: React.DragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) endDrag();
+  };
+
+  const onDrop = (e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes(DRAG_ENTRY) && !(sessionId && hasFiles(e))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const plan = dragPlan(e), own = dragged.current;
+    dragged.current = null;
+    endDrag();
+    if (!plan || !sessionId) return;
+    if (plan.kind === "move") void move(sessionId, own!.path, plan.dir);
+    else addPaths(e.dataTransfer.files, plan.dir);
+  };
+
+  const onPaste = (e: React.ClipboardEvent) => {
+    if ((e.target as Element).tagName === "INPUT") return;
+    e.preventDefault();
+    const target = dirAt(e.target as Element, v.dir);
+    if (e.clipboardData.files.length) addPaths(e.clipboardData.files, target);
+    else void addFrom(target, (sid) => window.agents.files.paste(sid, target));
+  };
+
+  const onTreeKey = (e: React.KeyboardEvent) => {
+    if (e.key !== "F2") return;
+    const row = (e.target as Element).closest<HTMLElement>("[data-path]");
+    if (!row) return;
+    e.preventDefault();
+    startRename(row.dataset.path!, row.dataset.kind === "dir");
+  };
+
+  const onTreeMenu = (e: React.MouseEvent) => {
+    const el = e.target as HTMLElement;
+    if (el.tagName === "INPUT") return;
+    e.preventDefault();
+    const row = el.closest<HTMLElement>("[data-path]");
+    // From the keyboard there's no pointer, so the menu opens by the row.
+    const at = e.button === 2 ? { x: e.clientX, y: e.clientY } : (() => { const r = el.getBoundingClientRect(); return { x: r.left + 24, y: r.bottom }; })();
+    const path = row?.dataset.path ?? null;
+    setMenuOpen(false);
+    setRowMenu({ ...at, path, isDir: row?.dataset.kind === "dir", dir: path === null ? "" : row?.dataset.kind === "dir" ? path : parentOf(path) });
+  };
+
+  const onRowMenuKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape" || e.key === "Tab") {
+      e.preventDefault();
+      focusRow.current = rowMenu?.path ?? null;
+      setRowMenu(null);
+    } else onMenuKey(e);
   };
 
   const renderCreate = (depth: number) => {
@@ -289,6 +499,26 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
     );
   };
 
+  const renderRename = (depth: number) => (
+    <div className="ft-create ft-rename" style={{ paddingLeft: 10 + depth * 14 }}>
+      <div className="ft-create-row">
+        <span className="ft-icon" aria-hidden="true">{renaming!.isDir ? "›" : ""}</span>
+        <input ref={renameInput} className={`ft-input ${renaming!.error ? "bad" : ""}`}
+          value={renaming!.value} readOnly={renaming!.busy} spellCheck={false}
+          aria-label={`New name for ${baseOf(renaming!.path)}`}
+          aria-invalid={Boolean(renaming!.error)} aria-describedby={renaming!.error ? "ft-rename-err" : undefined}
+          onChange={(e) => setRenaming((r) => (r ? { ...r, value: e.target.value, error: "" } : r))}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Enter") { e.preventDefault(); void submitRename(); }
+            else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelRename(true); }
+          }}
+          onBlur={() => setRenaming((r) => (r && !r.busy && r.value === baseOf(r.path) ? null : r))} />
+      </div>
+      {renaming!.error && <div id="ft-rename-err" className="ft-create-err" role="alert">{renaming!.error}</div>}
+    </div>
+  );
+
   const renderDir = (rel: string, depth: number): React.ReactNode => {
     const list = v.dirs[rel];
     const pad = { paddingLeft: 10 + depth * 14 };
@@ -301,17 +531,28 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
         {list.map((e) => {
           const path = join(rel, e.name);
           const open = e.dir && v.open.includes(path);
+          const edit = renaming?.sessionId === sessionId && renaming?.path === path;
           return (
-            <div key={path} role="none">
-              <button role="treeitem"
-                className={`ft-row ${e.dir ? "dir" : "file"} ${path === v.file ? "on" : ""} ${e.dir && v.dir === path ? "target" : ""} ${e.dir && dropDir === path ? "drop-on" : ""} ${DIMMED.has(e.name) || e.name.startsWith(".") ? "dim" : ""}`}
-                style={pad} title={path} aria-expanded={e.dir ? open : undefined}
-                data-drop-dir={e.dir ? path : undefined}
-                onClick={() => (e.dir ? toggleDir(path) : openFile(path))}>
-                <span className={`ft-icon ${open ? "open" : ""}`} aria-hidden="true">{e.dir ? "›" : ""}</span>
-                <span className="ft-name">{e.name}</span>
-              </button>
-              {open && renderDir(path, depth + 1)}
+            <div key={path} role="none" data-drop-dir={e.dir ? path : rel}>
+              {edit ? renderRename(depth) : (
+                <button role="treeitem"
+                  className={`ft-row ${e.dir ? "dir" : "file"} ${path === v.file ? "on" : ""} ${e.dir && v.dir === path ? "target" : ""} ${e.dir && dropDir === path ? "drop-on" : ""} ${DIMMED.has(e.name) || e.name.startsWith(".") ? "dim" : ""}`}
+                  style={pad} title={path} aria-expanded={e.dir ? open : undefined}
+                  data-path={path} data-kind={e.dir ? "dir" : "file"}
+                  aria-keyshortcuts={isGit(path) ? undefined : "F2"} draggable={!isGit(path)}
+                  onDragStart={(ev) => {
+                    dragged.current = { sessionId: sessionId!, path, isDir: e.dir };
+                    ev.dataTransfer.setData(DRAG_ENTRY, path);
+                    ev.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragEnd={() => { dragged.current = null; endDrag(); }}
+                  // Clicking the open file again keeps what you've typed.
+                  onClick={() => (e.dir ? toggleDir(path) : path === v.file && current?.dirty ? setView(() => ({ showTree: false })) : openFile(path))}>
+                  <span className={`ft-icon ${open ? "open" : ""}`} aria-hidden="true">{e.dir ? "›" : ""}</span>
+                  <span className="ft-name">{e.name}</span>
+                </button>
+              )}
+              {open && <div role="group" className={dropDir === path ? "drop-in" : undefined}>{renderDir(path, depth + 1)}</div>}
             </div>
           );
         })}
@@ -323,7 +564,9 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
   const name = v.file?.split(/[\\/]/).pop();
   const rootName = folder.split(/[\\/]/).filter(Boolean).pop() ?? folder;
   const where = v.dir || rootName;
+  const menuDir = rowMenu ? baseOf(rowMenu.dir) || rootName : "";
   return (
+    <div style={{ display: "contents" }} onDragOverCapture={onDragOver} onDragLeave={onDragLeave} onDropCapture={onDrop}>
     <PaneFrame hidden={!visible} label="Files" width={width} setWidth={setWidth} head={<>
       <strong>Files</strong>
       <span className="pane-spacer" />
@@ -349,8 +592,9 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
     </>}>
       {!sessionId ? <p className="muted small pad">Open a session to see its files.</p> : (
         <div className={`files-split ${v.file ? "has-file" : ""} ${v.showTree ? "tree-on" : ""}`}>
-          <div className={`file-tree ${dropDir === "" ? "drop-root" : ""}`} role="tree" aria-label={`Files in ${folder}`}
-            onDragOver={onTreeDragOver} onDragLeave={onTreeDragLeave} onDrop={(e) => void onTreeDrop(e)}>
+          <div ref={tree} className={`file-tree ${dropDir === "" ? "drop-root" : ""}`} role="tree" aria-label={`Files in ${folder}`} tabIndex={-1}
+            data-drop-dir="" onKeyDown={onTreeKey} onContextMenu={onTreeMenu} onPaste={onPaste}
+            onClick={(e) => { if (e.target === e.currentTarget) { e.currentTarget.focus(); setView(() => ({ dir: "" })); } }}>
             <button className={`ft-root ${v.dir === "" ? "target" : ""} ${dropDir === "" ? "drop-on" : ""}`}
               title={folder} data-drop-dir="" onClick={() => setView(() => ({ dir: "" }))}>{rootName}</button>
             {renderDir("", 0)}
@@ -358,7 +602,7 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
           {v.file && (
             <div className="file-view">
               <div className="file-bar">
-                <button className="icon-btn tree-toggle" onClick={() => setView((cur) => ({ showTree: !cur.showTree }))} aria-label="Show the file list" title="Show the file list">☰</button>
+                <button className="icon-btn tree-toggle" onClick={() => { focusRow.current = v.file; setView((cur) => ({ showTree: !cur.showTree })); }} aria-label="Show the file list" title="Show the file list">☰</button>
                 <span className="file-path" title={v.file}>{v.file}{current?.dirty ? " •" : ""}</span>
                 {current && <span className="muted tiny">{fmtSize(current.content.size)}</span>}
                 <button className="icon-btn" onClick={() => window.agents.files.reveal(sessionId, v.file!)} aria-label="Show in the file manager" title="Show in the file manager">⤴</button>
@@ -384,6 +628,21 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
         </div>
       )}
       {error && <div className="file-banner error" role="alert"><span>{error}</span><button className="icon-btn" onClick={() => setError("")} aria-label="Dismiss">×</button></div>}
+      {dropDir !== null && <div className="files-drop-hint" aria-hidden="true">{dropKind === "move" ? "Move" : "Copy"} into <strong>{baseOf(dropDir) || rootName}</strong></div>}
+      <div className="files-said" role="status">{said}</div>
+      {rowMenu && sessionId && (
+        <div ref={rowMenuRef} popover="manual" className="files-menu new-here-menu" role="menu" aria-label={rowMenu.path ? `Actions for ${baseOf(rowMenu.path)}` : `Actions for ${rootName}`} onKeyDown={onRowMenuKey}>
+          {rowMenu.path !== null && <>
+            <button role="menuitem" disabled={isGit(rowMenu.path)} onClick={() => startRename(rowMenu.path!, rowMenu.isDir)}>Rename<kbd>F2</kbd></button>
+            <div className="files-menu-sep" role="separator" />
+          </>}
+          <button role="menuitem" onClick={() => startCreate(false, rowMenu.dir)}>New file in {menuDir}</button>
+          <button role="menuitem" onClick={() => startCreate(true, rowMenu.dir)}>New folder in {menuDir}</button>
+          <div className="files-menu-sep" role="separator" />
+          <button role="menuitem" onClick={() => { setRowMenu(null); void window.agents.files.reveal(sessionId, rowMenu.path ?? ""); }}>Show in the file manager</button>
+        </div>
+      )}
     </PaneFrame>
+    </div>
   );
 }
