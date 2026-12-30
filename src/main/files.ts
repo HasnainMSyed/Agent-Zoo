@@ -2,8 +2,9 @@
 // that folder and is refused if it points outside it (including through a symlink).
 
 import { constants } from "node:fs";
-import { copyFile, cp, lstat, mkdir, readdir, readFile, readlink, realpath, stat, symlink, writeFile } from "node:fs/promises";
+import { copyFile, cp, link, lstat, mkdir, readdir, readFile, readlink, realpath, rename, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export interface FileEntry { name: string; dir: boolean }
 export interface ImportResult {
@@ -179,4 +180,87 @@ export async function importInto(root: string, dirRel: string, sources: unknown)
     }
   }
   return { added, failed };
+}
+
+const isGit = (part: string) => part.toLowerCase() === ".git";
+
+/** The entry itself for a rename or move: its folder is resolved and checked, but the last part is not,
+ *  so a symbolic link is handled as a link and what it points to is left alone. */
+async function entryAt(root: string, rel: string) {
+  if (typeof rel !== "string" || rel.includes("\0")) throw new Error("Bad path.");
+  const realRoot = await realpath(root);
+  const full = resolve(realRoot, rel || ".");
+  if (full === realRoot) throw new Error("The project's top folder can't be renamed or moved.");
+  const parent = await inside(root, relative(realRoot, dirname(full)) || "");
+  const path = join(parent, basename(full));
+  if (relative(realRoot, path).split(sep).some(isGit)) throw new Error("The .git folder can't be renamed or moved.");
+  const st = await lstat(path, { bigint: true }).catch(() => { throw new Error("That file couldn't be found."); });
+  return { realRoot, parent, path, st, name: basename(full) };
+}
+
+/** Renames without ever replacing something else; a change in upper/lower case only is allowed. */
+async function relocate(from: Awaited<ReturnType<typeof entryAt>>, dir: string, name: string): Promise<void> {
+  const dest = join(dir, name);
+  const taken = () => new Error(`Something named "${name}" already exists there.`);
+  const there = await lstat(dest, { bigint: true }).catch((e: NodeJS.ErrnoException) => { if (e.code === "ENOENT") return null; throw e; });
+  try {
+    if (there) {
+      // On a disk that ignores case, "a" and "A" are one entry: it's listed under its old spelling only.
+      const itself = dir === from.parent && name.toLowerCase() === from.name.toLowerCase()
+        && there.ino === from.st.ino && there.dev === from.st.dev && !(await readdir(dir)).includes(name);
+      if (!itself) throw taken();
+      const temp = join(dir, `.zoo-rename-${process.pid}-${Date.now()}`);
+      await rename(from.path, temp);
+      try { await rename(temp, dest); }
+      catch (err) { await rename(temp, from.path); throw err; }
+      return;
+    }
+    // A hard link fails if the name appeared in the meantime, where rename would replace the file.
+    if (from.st.isFile()) {
+      try {
+        await link(from.path, dest);
+        await unlink(from.path).catch(async (err) => { await unlink(dest); throw err; });
+        return;
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === "EEXIST") throw taken();
+        if (code === "EACCES") throw err; // otherwise: this disk has no hard links
+      }
+    }
+    await rename(from.path, dest);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "EEXIST" || code === "ENOTEMPTY") throw taken();
+    if (code === "EINVAL") throw new Error("A folder can't be moved into itself.");
+    if (code === "EXDEV") throw new Error("That folder is on another disk, so it can't be moved there.");
+    if (code === "EBUSY") throw new Error("It's being used by another program.");
+    throw new Error(friendlyError(err));
+  }
+}
+
+/** Gives a file or folder a new name in the same folder. */
+export async function renameEntry(root: string, rel: string, name: string): Promise<void> {
+  checkName(name);
+  if (isGit(name)) throw new Error("The name .git is kept for Git.");
+  const from = await entryAt(root, rel);
+  if (name !== from.name) await relocate(from, from.parent, name);
+}
+
+/** Moves a file or folder into another folder of the project, keeping its name. */
+export async function moveEntry(root: string, rel: string, dirRel: string): Promise<void> {
+  const from = await entryAt(root, rel);
+  const dir = await inside(root, dirRel);
+  if (!(await stat(dir).catch(() => null))?.isDirectory()) throw new Error("That's not a folder.");
+  if (relative(from.realRoot, dir).split(sep).some(isGit)) throw new Error("Things can't be moved into the .git folder.");
+  if (dir === from.parent) return;
+  if (from.st.isDirectory() && sameOrUnder(dir, from.path)) throw new Error("A folder can't be moved into itself.");
+  await relocate(from, dir, from.name);
+}
+
+/** The paths in a Linux file manager's "copied files" clipboard text: "copy" or "cut", then one file URL a line.
+ *  A cut is pasted as a copy too: the originals are never removed. */
+export function copiedFiles(text: string): string[] {
+  return text.split(/[\r\n\0]+/).flatMap((line) => {
+    try { return line.startsWith("file://") ? [fileURLToPath(line)] : []; } catch { return []; }
+  });
 }

@@ -1,9 +1,9 @@
 // The Files pane only reaches inside a session's folder, and never saves over a file that changed on disk.
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkName, createEntry, importInto, listDir, readFileFor, writeFileFor } from "../src/main/files";
+import { checkName, copiedFiles, createEntry, importInto, listDir, moveEntry, readFileFor, renameEntry, writeFileFor } from "../src/main/files";
 
 let base = "", root = "", outsideDir = "";
 beforeAll(() => {
@@ -127,4 +127,94 @@ test("refuses copying a folder into itself or a subfolder, and keeps going on pa
   expect(partial.added).toEqual([{ rel: "src/good.txt", dir: false }]);
   expect(partial.failed.map((f) => f.name)).toEqual(["does-not-exist.txt", "src"]);
   expect(readFileSync(join(root, "src", "good.txt"), "utf8")).toBe("ok");
+});
+
+const project = () => {
+  const p = mkdtempSync(join(base, "moves-"));
+  mkdirSync(join(p, "a", "sub"), { recursive: true });
+  mkdirSync(join(p, "b"));
+  mkdirSync(join(p, ".git"));
+  writeFileSync(join(p, "a", "one.txt"), "one");
+  writeFileSync(join(p, "b", "one.txt"), "other");
+  writeFileSync(join(p, ".git", "HEAD"), "ref");
+  return p;
+};
+const names = (dir: string) => readdirSync(dir).sort();
+
+test("renames files and folders, also just the case", async () => {
+  const p = project();
+  await renameEntry(p, "a/one.txt", "two.txt");
+  expect(names(join(p, "a"))).toEqual(["sub", "two.txt"]);
+  await renameEntry(p, "a/two.txt", "Two.txt");
+  expect(names(join(p, "a"))).toEqual(["Two.txt", "sub"]);
+  await renameEntry(p, "a", "A");
+  expect(readFileSync(join(p, "A", "Two.txt"), "utf8")).toBe("one");
+  await renameEntry(p, "A", "A"); // unchanged: nothing happens
+  expect(existsSync(join(p, "A"))).toBe(true);
+});
+
+test("never overwrites on rename or move", async () => {
+  const p = project();
+  writeFileSync(join(p, "a", "two.txt"), "two");
+  mkdirSync(join(p, "empty"));
+  await expect(renameEntry(p, "a/one.txt", "two.txt")).rejects.toThrow("already exists");
+  await expect(renameEntry(p, "a/one.txt", "sub")).rejects.toThrow("already exists");
+  await expect(renameEntry(p, "a", "empty")).rejects.toThrow("already exists"); // rename() alone would replace it
+  await expect(moveEntry(p, "a/one.txt", "b")).rejects.toThrow("already exists");
+  symlinkSync(join(p, "nowhere"), join(p, "dangling"));
+  await expect(renameEntry(p, "a/one.txt", "../dangling")).rejects.toThrow("slashes");
+  await expect(renameEntry(p, "b", "dangling")).rejects.toThrow("already exists");
+  expect(readFileSync(join(p, "a", "one.txt"), "utf8")).toBe("one");
+  expect(readFileSync(join(p, "b", "one.txt"), "utf8")).toBe("other");
+});
+
+test("moves files and folders, including to the top folder", async () => {
+  const p = project();
+  await moveEntry(p, "a/one.txt", "");
+  await moveEntry(p, "a", "b");
+  expect(names(p)).toEqual([".git", "b", "one.txt"]);
+  expect(existsSync(join(p, "b", "a", "sub"))).toBe(true);
+  await moveEntry(p, "one.txt", ""); // already there
+  expect(readFileSync(join(p, "one.txt"), "utf8")).toBe("one");
+});
+
+test("refuses moving a folder into itself, the top folder, .git and anything outside", async () => {
+  const p = project();
+  await expect(moveEntry(p, "a", "a")).rejects.toThrow("into itself");
+  await expect(moveEntry(p, "a", "a/sub")).rejects.toThrow("into itself");
+  for (const top of ["", ".", "a/.."]) {
+    await expect(renameEntry(p, top, "x")).rejects.toThrow("top folder");
+    await expect(moveEntry(p, top, "b")).rejects.toThrow("top folder");
+  }
+  for (const git of [".git", ".git/HEAD"]) {
+    await expect(renameEntry(p, git, "x")).rejects.toThrow(".git");
+    await expect(moveEntry(p, git, "b")).rejects.toThrow(".git");
+  }
+  await expect(renameEntry(p, "a", ".GIT")).rejects.toThrow(".git");
+  await expect(moveEntry(p, "a", ".git")).rejects.toThrow(".git");
+  await expect(renameEntry(p, "../secret.txt", "x")).rejects.toThrow("outside");
+  await expect(moveEntry(p, "a", "..")).rejects.toThrow("outside");
+  await expect(renameEntry(p, "a/gone", "x")).rejects.toThrow("couldn't be found");
+  await expect(moveEntry(p, "a", "b/one.txt")).rejects.toThrow("not a folder");
+  symlinkSync(outsideDir, join(p, "out"));
+  await expect(moveEntry(p, "a", "out")).rejects.toThrow("outside");
+});
+
+test("renaming or moving a link leaves what it points to alone", async () => {
+  const p = project();
+  symlinkSync(join(base, "secret.txt"), join(p, "file-link"));
+  symlinkSync(join(p, "b"), join(p, "dir-link"));
+  await renameEntry(p, "file-link", "renamed-link");
+  await moveEntry(p, "renamed-link", "a");
+  await moveEntry(p, "dir-link", "a");
+  expect(readlinkSync(join(p, "a", "renamed-link"))).toBe(join(base, "secret.txt"));
+  expect(readlinkSync(join(p, "a", "dir-link"))).toBe(join(p, "b"));
+  expect(readFileSync(join(base, "secret.txt"), "utf8")).toBe("outside");
+  expect(names(join(p, "b"))).toEqual(["one.txt"]);
+});
+
+test.skipIf(process.platform === "win32")("reads the files a Linux file manager copied", () => {
+  expect(copiedFiles("copy\nfile:///tmp/a%20b.txt\nfile:///tmp/g%23.txt\0")).toEqual(["/tmp/a b.txt", "/tmp/g#.txt"]);
+  expect(copiedFiles("cut\r\nfile:///tmp/x")).toEqual(["/tmp/x"]);
+  expect(copiedFiles("copy\nhttps://example.com/a\nplain text\nfile://otherhost/a")).toEqual([]);
 });

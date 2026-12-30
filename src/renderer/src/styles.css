@@ -883,7 +883,7 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .files-split.has-file:not(.tree-on) .file-tree { display: none; }
 .files-split.has-file.tree-on .file-view { display: none; }
 @container (min-width: 640px) {
-  .files-split.has-file .file-tree, .files-split.has-file.tree-on .file-tree { display: block; flex: 0 0 220px; border-right: 1px solid var(--line); }
+  .files-split.has-file:not(.tree-on) .file-tree, .files-split.has-file.tree-on .file-tree { display: block; flex: 0 0 220px; border-right: 1px solid var(--line); }
   .files-split.has-file .file-view, .files-split.has-file.tree-on .file-view { display: flex; }
   .tree-toggle { display: none; }
 }
@@ -895,6 +895,12 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .ft-row.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .file-tree.drop-root { outline: 2px dashed color-mix(in srgb, var(--accent) 65%, transparent); outline-offset: -4px; background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .ft-row.drop-on, .ft-root.drop-on { background: color-mix(in srgb, var(--accent) 18%, transparent); outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
+.file-tree [role="group"].drop-in { background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: var(--r-sm); }
+.ft-row[draggable="true"] { -webkit-user-drag: element; }
+.ft-rename { padding-top: 0; padding-bottom: 1px; }
+.files-drop-hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 15; max-width: calc(100% - 24px); padding: 5px 12px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); background: var(--surface); border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius: var(--r-md); box-shadow: 0 6px 18px rgba(0, 0, 0, .22); pointer-events: none; }
+.files-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.new-here-menu button kbd { margin-left: auto; padding: 0 0 0 16px; border: 0; background: none; box-shadow: none; font: inherit; font-size: 11px; color: var(--muted); }
 .ft-row.dim .ft-name { color: var(--muted); }
 .ft-row.muted { color: var(--muted); font-size: 12px; }
 .ft-icon { flex: none; width: 12px; color: var(--muted); transition: transform .12s var(--ease); display: inline-block; text-align: center; }

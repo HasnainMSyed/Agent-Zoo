@@ -1,5 +1,5 @@
 /// <reference types="electron-vite/node" />
-import { app, BrowserWindow, dialog, ipcMain, session, systemPreferences } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, session, systemPreferences } from "electron";
 import { problemLog } from "./problem-log";
 import { join } from "node:path";
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
@@ -22,7 +22,7 @@ import { takeOverClaude } from "./live-sessions";
 import { githubReport, githubStar, githubUser } from "./github";
 import { removalInfo, removeApp } from "./removal";
 import { installUpdate, startUpdates, updateState, checkForUpdates } from "./updater";
-import { createEntry, fileStat, importInto, inside, listDir, readFileFor, writeFileFor } from "./files";
+import { copiedFiles, createEntry, fileStat, importInto, inside, listDir, moveEntry, readFileFor, renameEntry, writeFileFor } from "./files";
 import { localServers } from "./local-servers";
 import { guardBrowserPage, PARTITION as BROWSER_PARTITION, setUpBrowserSession } from "./browser-pane";
 import { AgentPages } from "./agent-page";
@@ -183,7 +183,19 @@ ipcMain.handle("files:read", (_e, sessionId: string, rel: string) => readFileFor
 ipcMain.handle("files:stat", (_e, sessionId: string, rel: string) => fileStat(folderFor(sessionId), rel));
 ipcMain.handle("files:write", (_e, sessionId: string, rel: string, text: string, expectMtime?: number) => writeFileFor(folderFor(sessionId), rel, text, expectMtime));
 ipcMain.handle("files:create", (_e, sessionId: string, dirRel: string, name: string, isDir: boolean) => createEntry(folderFor(sessionId), dirRel, name, isDir));
+ipcMain.handle("files:rename", (_e, sessionId: string, rel: string, name: string) => renameEntry(folderFor(sessionId), rel, name));
+ipcMain.handle("files:move", (_e, sessionId: string, rel: string, dirRel: string) => moveEntry(folderFor(sessionId), rel, dirRel));
 ipcMain.handle("files:import", (_e, sessionId: string, dirRel: string, sources: unknown) => importInto(folderFor(sessionId), dirRel, sources));
+// Ctrl+V of files from a Linux file manager that offers only its own format, which the page can't see.
+ipcMain.handle("files:paste", async (_e, sessionId: string, dirRel: string) => {
+  const root = folderFor(sessionId);
+  if (process.platform !== "linux") return null;
+  const type = 'electron application/osclipboard;format="x-special/gnome-copied-files"';
+  const item = (await clipboard.read()).find((i) => i.types.includes(type));
+  if (!item) return null;
+  const paths = copiedFiles(await ((await item.getType(type)) as Blob).text());
+  return paths.length ? importInto(root, dirRel, paths) : null;
+});
 ipcMain.handle("files:pick", async (_e, sessionId: string, dirRel: string, kind: "files" | "folder") => {
   if (kind !== "files" && kind !== "folder") throw new Error("Unknown picker kind.");
   const root = folderFor(sessionId);
