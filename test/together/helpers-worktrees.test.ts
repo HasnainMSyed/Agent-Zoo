@@ -1,10 +1,10 @@
 // Real git in temporary folders.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { copyAction, copyChanges, copyDiff, createCopy, diffSummary, dropCopy, headOf, isDirty, undoMerge } from "../../src/main/together/worktrees";
+import { copyAction, copyChanges, copyDiff, copyRecord, createCopy, isSpent, tidyCopy, diffSummary, dropCopy, headOf, isDirty, undoMerge } from "../../src/main/together/worktrees";
 
 let base: string, repo: string, data: string;
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -251,5 +251,38 @@ describe("reviewing a copy", () => {
     expect(existsSync(c.cwd)).toBe(false);
     expect(git(repo, "show", `${c.branch}:a.txt`)).toBe("theirs");
     expect(read(repo, "a.txt")).toBe("one\n");
+  });
+});
+
+describe("tidying up", () => {
+  it("only takes a copy with nothing to lose, leaves linked libraries alone, and can still say what was done", async () => {
+    write(repo, ".gitignore", "node_modules/\n.env\ndist/\n"); git(repo, "commit", "-am", "ignore");
+    const c = await createCopy(data, repo);
+    commit(c.cwd, "a.txt", "two\n"); commit(c.cwd, "b.txt", "b\n");
+    expect(await isSpent(repo, c.cwd, c.branch)).toBe(false); // not in the project yet
+    commit(repo, "mine.txt", "m\n");
+    git(c.cwd, "merge", "--no-edit", "main"); // the user's own work, brought in
+    await copyAction(repo, c.cwd, c.branch, "merge");
+    expect(await isSpent(repo, c.cwd, c.branch)).toBe(true);
+    const record = await copyRecord(repo, c.cwd, c.branch);
+    expect(record.steps).toEqual(["change a.txt", "change b.txt"]);
+    expect(record.files.map((f) => f.path)).toEqual(["a.txt", "b.txt"]);
+
+    const libraries = join(base, "libraries"); mkdirSync(libraries); write(libraries, "x.js", "x");
+    symlinkSync(libraries, join(c.cwd, "node_modules"));
+    mkdirSync(join(c.cwd, "dist")); write(c.cwd, "dist/app.js", "built");
+    write(c.cwd, ".env", "KEY=1");
+    expect(await isSpent(repo, c.cwd, c.branch)).toBe(false);
+    await expect(tidyCopy(repo, c.cwd, c.branch)).rejects.toThrow(/exist nowhere else/);
+    expect(existsSync(join(c.cwd, "dist/app.js"))).toBe(true);
+    rmSync(join(c.cwd, ".env"));
+    write(c.cwd, "notes.md", "loose");
+    await expect(tidyCopy(repo, c.cwd, c.branch)).rejects.toThrow(/exist nowhere else/);
+    rmSync(join(c.cwd, "notes.md"));
+    expect(await isSpent(repo, c.cwd, c.branch)).toBe(true);
+    await tidyCopy(repo, c.cwd, c.branch);
+    expect(existsSync(c.cwd)).toBe(false);
+    expect(read(libraries, "x.js")).toBe("x");
+    expect(read(repo, "a.txt")).toBe("two\n");
   });
 });

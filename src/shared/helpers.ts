@@ -77,6 +77,11 @@ export interface Helper {
   kept?: boolean;
   /** Off the list for good, by the user or the agent it worked for. Its chat, copy and commits stay; a new task brings it back. */
   away?: boolean;
+  /** When its work was seen to be in the project. */
+  addedAt?: number;
+  /** Its last report, for the list of past helpers. */
+  said?: string;
+  record?: HelperRecord;
   removed?: boolean; mode: string; model?: string; effort?: string;
 }
 /** A helper's work in its separate copy, and whether it can go into the project. */
@@ -90,10 +95,20 @@ export interface CopyChanges {
   /** The files in the way, for conflict, unsaved and project-busy. */
   blocking: string[];
 }
+/** What stays when a helper's copy is deleted: who it was, what it was asked, what it said and what it changed. */
+export interface HelperRecord { steps: string[]; files: CopyChanges["files"]; branch?: string; at: number }
+/** A helper in the list of past helpers. */
+export interface PastHelper { id: string; handle: string; agent: AgentId; model?: string; project: string; task: string; outcome?: string; report?: string; record?: HelperRecord;
+  /** Its copy is still there. `ready`: the clean-up may delete it, now or within a day. */
+  copy: boolean; ready?: boolean }
+/** Folders any project can make again, so they don't keep a finished copy alive. */
+export const REBUILDABLE = ["node_modules", "dist", "out", "build", ".next", "target", "coverage", "__pycache__", ".pytest_cache", ".venv", "venv", ".turbo", ".cache"];
+export const TIDY_AFTER = 24 * 3_600_000;
+
 export interface HelperState { requests: Request[]; helpers: Helper[] }
 
 declare module "./together" {
-  interface TogetherSettings { helperLimit: number; /** A crew pauses after this many letters without the user. */ crewLimit: number }
+  interface TogetherSettings { helperLimit: number; /** Delete a helper's copy a day after its work reached the project. */ tidyCopies: boolean; /** A crew pauses after this many letters without the user. */ crewLimit: number }
   interface ZooEvents { "helpers:state": HelperState }
   interface ZooCalls {
     "zoo:needs": { in: {}; out: Need[] };
@@ -116,6 +131,8 @@ declare module "./together" {
     "helpers:close": { in: { id: string; closed: boolean }; out: void };
     /** Takes put-away helpers off the list. Deletes nothing. */
     "helpers:clear": { in: { ids: string[] }; out: void };
+    /** Everyone who isn't on a list any more, or whose copy the clean-up would delete. */
+    "helpers:past": { in: {}; out: PastHelper[] };
     "helpers:drop": { in: { id: string }; out: void };
     "helpers:copy": { in: { id: string; action: "show" | "merge" | "remove" }; out: string };
   }

@@ -4,10 +4,10 @@
 
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, mkdirSync, realpathSync, statSync, unlinkSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { DiffHunk } from "@shared/events";
-import type { CopyChanges } from "@shared/helpers";
+import { REBUILDABLE, type CopyChanges } from "@shared/helpers";
 import { agentEnv } from "../env";
 
 export type CopyAction = "show" | "merge" | "remove";
@@ -150,15 +150,22 @@ async function merge(root: string, copy: string, branch: string): Promise<string
   return `Merged ${branch} into ${into}.`;
 }
 
-async function remove(root: string, copy: string, branch: string, keepBranch = false): Promise<string> {
+/** A link to another copy's libraries, which Git calls a new file when the project only ignores the folder. */
+const isLink = (copy: string, line: string) => { const name = /^\?\? (.+)$/.exec(line)?.[1]; try { return Boolean(name && REBUILDABLE.includes(name) && lstatSync(join(copy, name)).isSymbolicLink()); } catch { return false; } };
+const work = async (copy: string) => (await status(copy)).filter((l) => !isLink(copy, l));
+/** Ignored, and made by a build or an install: "!! node_modules/", "!! app/dist/". */
+const rebuildable = (line: string) => line.startsWith("!! ") && REBUILDABLE.some((n) => line.slice(3).replace(/^"/, "").split("/").includes(n));
+
+async function remove(root: string, copy: string, branch: string, keepBranch = false, rebuilt = false): Promise<string> {
   const kept = "The copy was kept";
-  const changes = await status(copy, "--ignored");
+  const changes = (await status(copy, "--ignored")).filter((l) => !rebuilt || !rebuildable(l) && !isLink(copy, l));
   if (changes.length) throw new Error(`${kept}: it has files that exist nowhere else (uncommitted or ignored; "!!" means ignored):\n${list(changes)}`);
   // Files marked "assume unchanged" or "skip worktree" can differ without status saying so.
   const hidden = (await git(copy, "ls-files", "-v")).split("\n").filter((l) => /^(S|[a-z]) /.test(l));
   if (hidden.length) throw new Error(`${kept}: git is told not to watch some of its files, so their changes can't be checked:\n${list(hidden)}`);
   const merged = (await run(root, ["merge-base", "--is-ancestor", `refs/heads/${branch}`, "HEAD"])).code === 0;
   if (!merged && !keepBranch) throw new Error(`${kept}: ${branch} has commits that aren't merged into the project.`);
+  if (rebuilt) for (const l of await status(copy)) if (isLink(copy, l)) unlinkSync(join(copy, l.slice(3))); // only the link
   await git(root, "worktree", "remove", copy);
   if (!merged) return `Removed the copy. Its commits are still on the branch ${branch}.`;
   const deleted = await run(root, ["branch", "-d", branch]);
@@ -198,7 +205,7 @@ export async function copyChanges(project: string, cwd: string, branch: string):
   const current = await run(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   const into = current.out.trim();
   const answer = (state: CopyChanges["state"], blocking: string[] = []): CopyChanges => ({ steps, files, into, state, blocking });
-  const unsaved = await status(copy);
+  const unsaved = await work(copy);
   if (unsaved.length) return answer("unsaved", names(unsaved));
   if ((await run(root, ["merge-base", "--is-ancestor", ref, "HEAD"])).code === 0) return answer("none");
   if (current.code !== 0) return answer("no-branch");
@@ -228,11 +235,38 @@ export async function copyPatch(project: string, cwd: string, branch: string, ma
 export async function isAdded(project: string, cwd: string, branch: string): Promise<boolean> {
   const { root, copy } = await findCopy(project, cwd, branch);
   const ref = `refs/heads/${branch}`;
-  if ((await status(copy)).length) return false;
+  if ((await work(copy)).length) return false;
   // The branch's own log has one entry when it was made, and more once something was committed.
   if (new Set((await git(root, "reflog", "show", "--format=%H", ref, "--")).split("\n").filter(Boolean)).size < 2) return false;
   for (const into of ["HEAD", "@{upstream}"]) if ((await run(root, ["merge-base", "--is-ancestor", ref, into])).code === 0) return true;
   return false;
+}
+
+/** What a helper committed itself, also after it was merged. Work it only brought in from the project isn't counted. */
+export async function copyRecord(project: string, cwd: string, branch: string): Promise<{ steps: string[]; files: CopyChanges["files"] }> {
+  const { root } = await findCopy(project, cwd, branch), ref = `refs/heads/${branch}`;
+  const start = (await git(root, "reflog", "show", "--format=%H", ref, "--")).trim().split("\n").at(-1);
+  if (!start) return { steps: [], files: [] };
+  const own = ["--first-parent", "--no-merges", "--reverse", `${start}..${ref}`, "--"];
+  const steps = (await git(root, "log", "--format=%s", ...own)).split("\n").filter(Boolean).slice(0, 50);
+  const files = new Map<string, CopyChanges["files"][number]>();
+  for (const f of parseNumstat((await git(root, "log", "--format=", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", ...own)))) {
+    const old = files.get(f.path);
+    files.set(f.path, old ? { ...f, added: old.added + f.added, removed: old.removed + f.removed } : f);
+  }
+  return { steps, files: [...files.values()].slice(0, 300) };
+}
+/** Whether the clean-up would find nothing to lose in it. */
+export async function isSpent(project: string, cwd: string, branch: string): Promise<boolean> {
+  const { root, copy } = await findCopy(project, cwd, branch);
+  let inProject = false;
+  for (const into of ["HEAD", "@{upstream}"]) inProject ||= (await run(root, ["merge-base", "--is-ancestor", `refs/heads/${branch}`, into])).code === 0;
+  return inProject && (await status(copy, "--ignored")).every((l) => rebuildable(l) || isLink(copy, l));
+}
+/** Deletes a finished copy, with what an install or build put there. Anything else in it stops this. */
+export async function tidyCopy(project: string, cwd: string, branch: string): Promise<string> {
+  const { root, copy } = await findCopy(project, cwd, branch);
+  return remove(root, copy, branch, true, true);
 }
 
 export const headOf = async (project: string) => (await git(await top(project), "rev-parse", "HEAD")).trim();

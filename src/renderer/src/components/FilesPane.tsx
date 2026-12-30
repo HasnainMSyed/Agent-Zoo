@@ -127,6 +127,7 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
   const [drafts, setDrafts] = useState<Record<string, Doc>>({});
   const draftsNow = useRef(drafts); draftsNow.current = drafts;
   const docNow = useRef(doc); docNow.current = doc;
+  const show = (d: Doc) => { docNow.current = d; setDoc(d); };
   const putAway = () => { const d = docNow.current; if (d?.dirty) setDrafts((all) => ({ ...all, [d.key]: d })); };
   const docKey = sessionId && v.file ? `${sessionId}:${v.file}` : null;
 
@@ -213,10 +214,12 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
     try {
       const content = await window.agents.files.read(sessionId, rel);
       if (opening.current !== key) return; // renamed, or another file was picked meanwhile
+      // Opening can be asked for twice in a row: what the first one brought back stays.
+      if (!fresh && docNow.current?.key === key && docNow.current.dirty) return;
       const draft = fresh ? undefined : draftsNow.current[key];
       setDrafts(({ [key]: _, ...rest }) => rest);
-      if (draft && content.kind === "text" && draft.text !== content.text) setDoc({ ...draft, changedOnDisk: Math.abs(content.mtime - draft.content.mtime) > 1 });
-      else setDoc({ key, content, text: content.kind === "text" ? content.text : "", dirty: false, changedOnDisk: false });
+      if (draft && content.kind === "text" && draft.text !== content.text) show({ ...draft, changedOnDisk: Math.abs(content.mtime - draft.content.mtime) > 1 });
+      else show({ key, content, text: content.kind === "text" ? content.text : "", dirty: false, changedOnDisk: false });
     } catch (err) { setError(cleanError(err)); }
   }, [sessionId, setView]);
 
@@ -561,7 +564,7 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
                   // Clicking the open file again keeps what you've typed.
                   onClick={() => (e.dir ? toggleDir(path) : path === v.file && current?.dirty ? setView(() => ({ showTree: false })) : openFile(path))}>
                   <span className={`ft-icon ${open ? "open" : ""}`} aria-hidden="true">{e.dir ? "›" : ""}</span>
-                  <span className="ft-name">{e.name}</span>{(path === v.file ? current?.dirty : drafts[`${sessionId}:${path}`]) && <span className="ft-unsaved" title="Not saved yet">•<span className="sr-only"> not saved</span></span>}
+                  <span className="ft-name">{e.name}</span>{(path === v.file ? current?.dirty : drafts[`${sessionId}:${path}`]) && <span className="ft-unsaved" title="Not saved yet">•<span> not saved</span></span>}
                 </button>
               )}
               {open && <div role="group" className={dropDir === path ? "drop-in" : undefined}>{renderDir(path, depth + 1)}</div>}

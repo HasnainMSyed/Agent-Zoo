@@ -122,3 +122,36 @@ it("puts a helper away once its work is in the project, or when the user closes 
   z.finish(id); await z.settle();
   expect(await card(1)).not.toHaveProperty("away");
 }, 20_000);
+
+it("deletes copies by itself only when that's switched on, a day after, and keeps the record", async () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "zoo-tidy-"))), repo = join(base, "p");
+  const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=Zoo", "-c", "user.email=zoo@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd });
+  mkdirSync(repo); git(repo, "init", "-qb", "main"); writeFileSync(join(repo, "a.txt"), "one\n"); git(repo, "add", "."); git(repo, "commit", "-qm", "Start");
+  const z = fakeZoo(undefined, addHelpers);
+  end = () => { z.end(); rmSync(base, { recursive: true, force: true }); };
+  const helpers = async () => (await z.core.onCall("helpers:state", {}) as HelperState).helpers;
+  const id = z.core.open({ agent: "claude", cwd: repo, permissionMode: "acceptEdits" }).id;
+  z.turn(id, "hello");
+  await z.tool(id, "zoo_start_helper", { agent: "codex", name: "adder", task: "Add b", separate: true });
+  await z.core.onCall("helpers:decide", { id: (await z.core.onCall("helpers:state", {}) as HelperState).requests[0]!.id, allow: true });
+  await expect.poll(async () => (await helpers()).length).toBe(1); await z.settle();
+  const h = (await helpers())[0]!, session = [...z.state.values()].find(s => s.info.cwd === h.cwd)!.info.id;
+  writeFileSync(join(h.cwd, "b.txt"), "b\n"); git(h.cwd, "add", "."); git(h.cwd, "commit", "-qm", "Add b");
+  await z.tool(session, "zoo_finish", { outcome: "done", summary: "Added b, nothing else.", files: ["b.txt"] }); z.finish(session);
+  await z.core.onCall("helpers:copy", { id: h.id, action: "merge" });
+  await expect.poll(async () => (await helpers())[0]!.closed, { timeout: 4000 }).toBe("added");
+  const pause = () => new Promise(r => setTimeout(r, 900));
+  h.addedAt = Date.now() - 25 * 3_600_000;
+  z.turn(id, "x"); await pause();
+  expect(existsSync(h.cwd)).toBe(true); // it's off
+  h.addedAt = Date.now() - 60_000;
+  await z.core.onCall("zoo:settings", { tidyCopies: true }); await pause();
+  expect(existsSync(h.cwd)).toBe(true); // too early
+  expect(await z.core.onCall("helpers:past", {})).toMatchObject([{ handle: "adder", copy: true, ready: true }]);
+  h.addedAt = Date.now() - 25 * 3_600_000;
+  z.turn(id, "y");
+  await expect.poll(() => existsSync(h.cwd), { timeout: 6000 }).toBe(false);
+  await expect.poll(async () => (await helpers())[0]!.removed).toBe(true);
+  expect(await z.core.onCall("helpers:past", {})).toMatchObject([{ handle: "adder", copy: false, task: "Add b", report: expect.stringContaining("nothing else"), record: { steps: ["Add b"], files: [{ path: "b.txt", added: 1 }] } }]);
+  expect(existsSync(join(repo, "b.txt"))).toBe(true);
+}, 25_000);

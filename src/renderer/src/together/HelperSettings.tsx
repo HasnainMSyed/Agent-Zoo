@@ -1,8 +1,10 @@
 import { Row, Toggle } from "../components/SettingsPage";
+import { useState } from "react";
+import { PastHelpers } from "./PastHelpers";
 import { useZooSettings } from "./ui";
 
 export function HelperSettings() {
-  const [s, set] = useZooSettings();
+  const [s, set] = useZooSettings(), [past, setPast] = useState<"look" | "ask" | null>(null);
   if (!s) return null;
   const number = (label: string, value: number, max: number, change: (n: number) => void) => (
     <input type="number" aria-label={label} min={1} max={max} value={value}
@@ -16,6 +18,13 @@ export function HelperSettings() {
       <Row title="Wait when a plan limit is nearly used up" hint="Work from other agents waits until the limit resets, if that's within about 5 hours. Your own messages never wait.">
         <Toggle label="Wait when a plan limit is nearly used up" on={s.limitWaits} onChange={(limitWaits) => set({ limitWaits })} />
       </Row>
+      <Row title="Delete helpers' copies when they're done" hint="A day after a helper's work reached your project, its own folder goes. That frees space, but it can't be undone. What it did stays listed below.">
+        <Toggle label="Delete helpers' copies when they're done" on={s.tidyCopies} onChange={(on) => (on ? setPast("ask") : set({ tidyCopies: false }))} />
+      </Row>
+      <Row title="Past helpers" hint="What each one was asked, what it reported and what it changed">
+        <button className="btn-small" onClick={() => setPast("look")}>Show</button>
+      </Row>
+      {past && <PastHelpers asking={past === "ask"} onClose={() => setPast(null)} onAgree={() => { set({ tidyCopies: true }); setPast(null); }} />}
     </section>
   );
 }

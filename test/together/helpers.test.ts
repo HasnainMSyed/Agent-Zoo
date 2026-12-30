@@ -312,3 +312,38 @@ it("gives a helper what the user picked on the card, even in a chat that may onl
   for (const s of subs) expect(got[0]![1]).toContain(`Report ${s}`);
   z.end();
 });
+
+it("lets the lead answer a helper's question, never a permission, and takes the question back once it's answered", async () => {
+  const z = fakeZoo(undefined, addHelpers);
+  const id = z.core.open({ agent: "claude", cwd: "/p", permissionMode: "auto" }).id;
+  z.turn(id, "hello");
+  await z.tool(id, "zoo_start_helper", { agent: "gemini", name: "colours", task: "Pick colours" });
+  await z.core.onCall("helpers:decide", { id: (await z.core.onCall("helpers:state", {}) as HelperState).requests[0]!.id, allow: true });
+  await z.settle(); z.finish(id); await z.settle();
+  const sub = [...z.state.keys()].find(x => x !== id)!;
+  const ask = (n: string, question: boolean) => z.emit(sub, { kind: "permission.request", id: n, tool: "other", name: "Gemini", title: `Which blue? ${n}`, input: {}, question,
+    options: question ? [{ id: "choice:a", label: "Light" }, { id: "choice:b", label: "Dark" }] : [{ id: "allow", label: "Allow once" }, { id: "deny", label: "Deny" }] });
+  const answer = (a: string) => z.tool(id, "zoo_answer_helper", { handle: "colours", answer: a });
+  const last = () => z.commands.filter(([to, c]) => to === sub && c.kind === "permission").at(-1)?.[1];
+
+  ask("p1", false); await z.settle();
+  expect(z.sent.filter(([to]) => to === id).at(-1)![1]).not.toContain("p1");
+  expect((await answer("allow")).isError).toBe(true);
+  expect(last()).toBeUndefined();
+  z.emit(sub, { kind: "permission.resolved", id: "p1", decision: "allow" });
+
+  ask("q1", true); await z.settle();
+  expect(z.sent.filter(([to]) => to === id).at(-1)![1]).toMatch(/kind="helper-question"[\s\S]*Which blue\? q1[\s\S]*1\. Light\n2\. Dark/);
+  expect((await answer("Pink")).content[0]!.text).toContain("Light; Dark");
+  expect((await answer("dark")).isError).toBeFalsy();
+  expect(last()).toMatchObject({ id: "q1", decision: "choice:b" });
+  z.emit(sub, { kind: "permission.resolved", id: "q1", decision: "choice:b" });
+  expect((await answer("1")).isError).toBe(true);
+
+  // The user was quicker while the lead was busy: it never hears of it. (It's still in the turn the first question started.)
+  ask("q2", true);
+  expect(z.core.queued(id).some(q => q.text.includes("q2"))).toBe(true);
+  z.emit(sub, { kind: "permission.resolved", id: "q2", decision: "choice:a" });
+  expect(z.core.queued(id).some(q => q.text.includes("q2"))).toBe(false);
+  z.end();
+});

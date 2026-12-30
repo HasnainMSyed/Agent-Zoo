@@ -228,6 +228,10 @@ export class ClaudeMapper {
     if (req.subtype !== "can_use_tool") return [];
     const input = req.input ?? {};
     const suggestions = Array.isArray(req.permission_suggestions) ? req.permission_suggestions : [];
+    if (req.tool_name === "AskUserQuestion" && Array.isArray(input.questions) && input.questions.length) {
+      this.questions.set(msg.request_id, { input, toolId: req.tool_use_id, answers: {}, at: 0 });
+      return [this.ask(msg.request_id)];
+    }
     this.permissions.set(msg.request_id, { input, suggestions });
     const options: PermissionOption[] = [{ id: "allow", label: "Allow once" }];
     if (suggestions.length) options.push({ id: "allow_always", label: "Always allow" });
@@ -236,6 +240,26 @@ export class ClaudeMapper {
       kind: "permission.request", id: msg.request_id, toolId: req.tool_use_id, tool: toolKind(req.tool_name),
       name: req.tool_name, title: toolTitle(req.tool_name, input), reason: req.decision_reason, input, options,
     }];
+  }
+
+  /** Claude can ask up to four things at once. They're put to the user one after the other, and answered together. */
+  private questions = new Map<string, { input: Json; toolId?: string; answers: Record<string, string>; at: number }>();
+  private ask(requestId: string): AgentEvent {
+    const { input, toolId, at } = this.questions.get(requestId)!, q: Json = input.questions[at] ?? {}, many = input.questions.length;
+    const options = (Array.isArray(q.options) ? q.options : []).map((o: Json) => ({ id: `choice:=${String(o.label)}` as const, label: String(o.label), about: o.description ? String(o.description) : undefined }));
+    return { kind: "permission.request", id: `${requestId}#${at}`, toolId, tool: "other", name: "Claude", title: String(q.question ?? "Question"),
+      reason: many > 1 ? `Question ${at + 1} of ${many}` : undefined, input: {}, options: [...options, { id: "deny", label: "Skip" }], question: true, open: q.multiSelect ? "several" : "words" };
+  }
+  /** What to do with an answer to one of Claude's questions; undefined when it isn't one. */
+  answer(permissionId: string, decision: PermissionOption["id"]): { reply?: Json; events: AgentEvent[] } | undefined {
+    const [, requestId, at] = /^(.*)#(\d+)$/.exec(permissionId) ?? [], q = requestId === undefined ? undefined : this.questions.get(requestId);
+    if (!q || requestId === undefined || q.at !== Number(at)) return undefined;
+    const reply = (response: Json) => { this.questions.delete(requestId); return { type: "control_response", response: { subtype: "success", request_id: requestId, response } }; };
+    const events: AgentEvent[] = [{ kind: "permission.resolved", id: permissionId, decision }];
+    if (!decision.startsWith("choice:=")) return { events, reply: reply({ behavior: "deny", message: "The user skipped the question. Go on with your best judgement, or ask in the chat if you can't." }) };
+    q.answers[String(q.input.questions[q.at].question)] = decision.slice("choice:=".length);
+    if (++q.at < q.input.questions.length) return { events: [...events, this.ask(requestId)] };
+    return { events, reply: reply({ behavior: "allow", updatedInput: { ...q.input, answers: q.answers } }) };
   }
 
   /** Build the stdin message that answers a permission request. */

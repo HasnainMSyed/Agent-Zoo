@@ -18,9 +18,11 @@ export type ToolResult =
   | { kind: "text"; text: string };
 
 export interface PermissionOption {
-  /** "choice:…" is one of several answers the agent offers to its own question. */
+  /** "choice:…" is one of several answers the agent offers to its own question. "choice:=words" is an answer in words. */
   id: "allow" | "allow_always" | "deny" | `choice:${string}`;
   label: string;
+  /** What picking it means, for answers to a question. */
+  about?: string;
 }
 
 export type AgentEvent =
@@ -33,7 +35,9 @@ export type AgentEvent =
   | { kind: "tool.started"; id: string; tool: ToolKind; name: string; title: string; input: Record<string, unknown>; parentToolId?: string }
   | { kind: "tool.output"; id: string; chunk: string }
   | { kind: "tool.finished"; id: string; ok: boolean; result: ToolResult }
-  | { kind: "permission.request"; id: string; toolId?: string; tool: ToolKind; name: string; title: string; reason?: string; input: Record<string, unknown>; options: PermissionOption[]; diff?: DiffHunk[]; question?: boolean }
+  | { kind: "permission.request"; id: string; toolId?: string; tool: ToolKind; name: string; title: string; reason?: string; input: Record<string, unknown>; options: PermissionOption[]; diff?: DiffHunk[]; question?: boolean;
+    /** The answer may also be in your own words, or be several of the options ("choice:=A, B"). */
+    open?: "words" | "several" }
   | { kind: "permission.resolved"; id: string; decision: PermissionOption["id"] }
   | { kind: "plan.updated"; items: { text: string; status: "pending" | "active" | "done" }[] }
   | { kind: "hook"; name: string; phase: "started" | "finished"; ok?: boolean }

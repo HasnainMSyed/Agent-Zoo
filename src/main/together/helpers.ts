@@ -1,7 +1,7 @@
 import { experience } from "@shared/choosing";
 import { randomUUID } from "node:crypto";
-import { STOPPED, type AgentId } from "@shared/events";
-import { WAITING_FOR_SPOT, agents, helperMode, helperName, helperStart, rank, usageWarning, type Helper, type HelperState, type Request } from "@shared/helpers";
+import { STOPPED, type AgentId, type PermissionOption } from "@shared/events";
+import { TIDY_AFTER, WAITING_FOR_SPOT, agents, helperMode, helperName, helperStart, rank, usageWarning, type Helper, type HelperState, type Request } from "@shared/helpers";
 import { AGENT_MODES } from "@shared/commands";
 import { matchModel } from "@shared/models";
 import { envelope, parseEnvelope, type Person } from "@shared/together";
@@ -10,7 +10,7 @@ import type { ZooCore } from "./core";
 import { commitDiff, commitFiles, gitLog } from "./history";
 import { addLimits } from "./limits";
 import { addTasks } from "./tasks";
-import { copyAction, copyChanges, copyDiff, copyPatch, createCopy, diffSummary, dropCopy, headOf, isAdded, undoMerge } from "./worktrees";
+import { copyAction, copyChanges, copyDiff, copyPatch, createCopy, diffSummary, copyRecord, dropCopy, headOf, isAdded, isSpent, tidyCopy, undoMerge } from "./worktrees";
 
 function text(v: unknown, max = 50_000): string {
   if (typeof v !== "string" || !v.trim() || v.length > max || v.includes("\0")) throw new Error(`Expected text up to ${max} characters.`);
@@ -108,13 +108,45 @@ export function addHelpers(core: ZooCore) {
     const ready = (h: Helper) => !h.removed && !h.closed && !h.kept && h.outcome === "done" && !working(h);
     for (const h of helpers.filter(h => h.branch && ready(h))) {
       const added = await isAdded(h.project, h.cwd, h.branch!).catch(() => false);
-      if (added && !closing && ready(h)) { close(h, "added"); changed(); }
+      if (added && !closing && ready(h)) { h.addedAt = Date.now(); close(h, "added"); changed(); }
     }
+    await cleanUp();
   }
+  /** Whoever finished and has a copy whose work is in the project. The user may still want to undo that for a day. */
+  const finished = (h: Helper) => Boolean(h.branch && !h.removed && !h.kept && h.outcome === "done" && (h.closed || h.away) && !working(h));
+  /** Its own chat may be open; anyone else's in that folder, or one being used in the terminal, may not. */
+  const inUse = (h: Helper) => core.people().some(p => p.sessionId && p.cwd === h.cwd && (p.status !== "idle" || p.sessionId !== child(h)?.sessionId && !reviewsOf(h.id).some(r => child(r)?.sessionId === p.sessionId)));
+  async function remember(h: Helper) {
+    h.record = { ...await copyRecord(h.project, h.cwd, h.branch!).catch(() => ({ steps: [], files: [] })), branch: h.branch, at: Date.now() };
+    store.save();
+  }
+  let cleaning = false;
+  async function cleanUp() {
+    if (cleaning) return;
+    cleaning = true;
+    try {
+      for (const h of helpers.filter(finished)) {
+        const may = () => core.settings.value.tidyCopies && !closing && finished(h) && !inUse(h);
+        if (!may()) continue;
+        if (!h.addedAt) { if (await isSpent(h.project, h.cwd, h.branch!).catch(() => false)) { h.addedAt = Date.now(); store.save(); } continue; }
+        if (Date.now() - h.addedAt < TIDY_AFTER || !await isSpent(h.project, h.cwd, h.branch!).catch(() => false)) continue;
+        await remember(h);
+        if (!may()) continue;
+        for (const p of core.people().filter(p => p.sessionId && p.cwd === h.cwd)) core.close(p.sessionId!);
+        const gone = await tidyCopy(h.project, h.cwd, h.branch!).then(() => true, () => false);
+        if (gone) { for (const r of [h, ...reviewsOf(h.id)]) r.removed = true; changed(); }
+      }
+    } finally { cleaning = false; }
+  }
+  core.on("settings", tidySoon);
+  const hourly = setInterval(tidySoon, 3_600_000);
+  hourly.unref();
+  core.on("shutdown", () => clearInterval(hourly));
   function report(h: Helper, outcome: string, body: string, silent = false) {
     turns.delete(h.id);
     h.outcome = outcome;
     if (h.reviews) h.report = body.slice(0, 20_000);
+    h.said = body.slice(0, 6000);
     changed();
     // The parent didn't see what the user typed after "@codex".
     if (!silent) notify(h, h.byUser && !h.review ? `The user gave @${child(h)?.handle ?? h.handle} this task from your chat:\n${h.task}\n\nReport:\n${body}` : body, outcome);
@@ -306,7 +338,7 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     if (!h.merged) throw new Error("This helper's work isn't in the project.");
     await undoMerge(h.project, h.cwd, h.branch, h.merged.from, h.merged.to);
     delete h.merged;
-    delete h.closed;
+    delete h.closed; delete h.away; delete h.addedAt;
     changed();
   });
   core.handle("helpers:close", ({ id, closed }) => {
@@ -328,6 +360,11 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     for (const h of ids.map(find)) if (h.closed && !working(h)) clear(h);
     changed();
   });
+  core.handle("helpers:past", async () => Promise.all(helpers.filter(h => !h.review && !h.reviews && (h.removed || h.away || h.closed)).slice(-200).reverse().map(async h => {
+    const copy = Boolean(h.branch && !h.removed), ready = copy && finished(h) && await isSpent(h.project, h.cwd, h.branch!).catch(() => false);
+    const record = h.record ?? (copy ? { ...await copyRecord(h.project, h.cwd, h.branch!).catch(() => ({ steps: [], files: [] })), branch: h.branch, at: h.addedAt ?? 0 } : undefined);
+    return { id: h.id, handle: child(h)?.handle ?? h.handle, agent: h.agent, model: h.model, project: h.project, task: h.task.slice(0, 6000), outcome: h.outcome, report: h.said ?? h.report, record, copy, ready };
+  })));
   core.handle("helpers:drop", async ({ id }) => {
     const h = withCopy(id, true);
     const inside = () => core.people().filter(p => p.sessionId && p.cwd === h.cwd);
@@ -335,6 +372,7 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     // Look first: a copy that can't go shouldn't cost the helper its chat.
     const c = await copyChanges(h.project, h.cwd, h.branch);
     if (c.state === "unsaved") throw new Error(`The copy has files that aren't committed, and deleting it would lose them:\n${c.blocking.slice(0, 20).join("\n")}`);
+    await remember(h);
     for (const p of inside()) core.close(p.sessionId!);
     await dropCopy(h.project, h.cwd, h.branch);
     for (const r of reviewsOf(id)) r.removed = true; // they were opened in the copy
@@ -345,6 +383,7 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     const h = withCopy(id, action !== "show");
     if (action === "remove" && core.people().some(p => p.sessionId && p.cwd === h.cwd)) throw new Error("Close the sessions in this copy first.");
     const from = action === "merge" ? await headOf(h.project) : "";
+    if (action === "remove") await remember(h);
     const result = await copyAction(h.project, h.cwd, h.branch, action);
     if (action === "merge") { const to = await headOf(h.project); if (to !== from) { h.merged = { from, to }; changed(); tidySoon(); } }
     if (action === "remove") { h.removed = true; changed(); }
@@ -390,7 +429,7 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     if (h && parseEnvelope(q.text)?.kind === "helper-task") {
       turns.set(h.id, { last: "", reminded: false });
       h.outcome = undefined;
-      delete h.closed; delete h.kept; delete h.away; // a new task brings it back
+      delete h.closed; delete h.kept; delete h.away; delete h.addedAt; // a new task brings it back
       changed();
     }
   });
@@ -428,6 +467,23 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
           if (core.isOpen(id) && turns.get(h.id) === turn) core.enqueue(id, envelope("helper-reminder", {}, instructions), "helper", { front: true });
         });
       }
+    }
+  });
+  // A question a helper asks its user goes to the agent it works for as well. Whoever answers first, answers.
+  // Only questions: what a helper may do is never in here, so no agent can allow it.
+  const asked = new Map<string, { h: Helper; id: string; options: PermissionOption[]; open?: string; letter: string }>();
+  core.on("event", (id, e) => {
+    if (e.kind === "permission.request" && e.question) {
+      const h = mine(id), p = h && parent(h);
+      if (!h || h.byUser || !p?.sessionId || closing) return;
+      const letter = randomUUID();
+      asked.set(id, { h, id: e.id, options: e.options.filter(o => o.id.startsWith("choice:")), open: e.open, letter });
+      core.enqueue(p.sessionId, envelope("helper-question", { from: child(h)?.handle ?? h.handle }, `${e.title}${e.reason ? `\n${e.reason}` : ""}\n\n${asked.get(id)!.options.map((o, i) => `${i + 1}. ${o.label}${o.about ? `: ${o.about}` : ""}`).join("\n")}\n\nYour user sees this question too. If the task or what they told you already settles it, answer with zoo_answer_helper. If not, don't guess: leave it to them and say in one line what it's about.`), "helper", { id: letter, joins: true });
+    } else if (e.kind === "permission.resolved" || e.kind === "turn.done" || e.kind === "exited") {
+      const q = asked.get(id);
+      if (!q || e.kind === "permission.resolved" && e.id !== q.id) return;
+      asked.delete(id);
+      if (core.queued().some(x => x.id === q.letter)) core.unqueue(q.letter);
     }
   });
   core.on("opened", (id) => {
@@ -500,6 +556,16 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
   core.tool({ name: "zoo_message_helper", description: "Give a follow-up task to one of your helpers in the same conversation.",
     input: schema({ handle: string, message: string }, "handle", "message"),
     run(a, { caller }) { assign(lookup(caller, a.handle), text(a.message)); return `Queued. The report will arrive here.${budget(lookup(caller, a.handle).agent)}`; } });
+  core.tool({ name: "zoo_answer_helper", description: "Answer a question one of your helpers asked, when the task or your user's own words already settle it. Give the number or the words of an answer. Permissions stay with your user.",
+    input: schema({ handle: string, answer: string }, "handle", "answer"),
+    run(a, { caller }) {
+      const h = lookup(caller, a.handle), sub = child(h)?.sessionId, q = sub && asked.get(sub), answer = text(a.answer, 2000).replace(/\s+/g, " ");
+      if (!sub || !q) throw new Error("It isn't waiting for an answer any more.");
+      const o = q.options[Number(answer) - 1] ?? q.options.find(x => x.label.toLowerCase() === answer.toLowerCase());
+      if (!o && !q.open) throw new Error(`Choose one of: ${q.options.map(x => x.label).join("; ")}.`);
+      core.command(sub, { kind: "permission", id: q.id, decision: o?.id ?? `choice:=${answer}` });
+      return "Answered.";
+    } });
   core.tool({ name: "zoo_stop_helper", description: "Stop one of your helpers and its helpers.", input: schema({ handle: string }, "handle"),
     run(a, { caller }) { stopJob(lookup(caller, a.handle).id); return "Stopped."; } });
   core.tool({ name: "zoo_clear_helpers",

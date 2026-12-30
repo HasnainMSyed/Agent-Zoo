@@ -110,6 +110,26 @@ describe("claudeHistory (rebuilding a saved conversation)", () => {
   });
 });
 
+describe("Claude's own questions", () => {
+  const ask = (m: ClaudeMapper, questions: object[]) => m.feed({ type: "control_request", request_id: "q", request: { subtype: "can_use_tool", tool_name: "AskUserQuestion", tool_use_id: "t", input: { questions } } });
+  const drink = { question: "Tea or coffee?", header: "Drink", options: [{ label: "Tea", description: "Warm" }, { label: "Coffee" }] };
+  it("are answers to pick, one question at a time, sent back together", () => {
+    const m = new ClaudeMapper();
+    expect(ask(m, [drink, { question: "With what?", multiSelect: true, options: [{ label: "Milk" }, { label: "Sugar" }] }])).toMatchObject([{ kind: "permission.request", id: "q#0", title: "Tea or coffee?", reason: "Question 1 of 2", question: true, open: "words", options: [{ label: "Tea", about: "Warm" }, { label: "Coffee" }, { id: "deny", label: "Skip" }] }]);
+    const one = m.answer("q#0", "choice:=Coffee")!;
+    expect(one.reply).toBeUndefined();
+    expect(one.events).toMatchObject([{ kind: "permission.resolved", id: "q#0" }, { kind: "permission.request", id: "q#1", open: "several" }]);
+    expect(m.answer("q#0", "choice:=Tea")).toBeUndefined(); // answered already
+    expect(m.answer("q#1", "choice:=Milk, Sugar")!.reply!.response).toMatchObject({ request_id: "q", response: { behavior: "allow", updatedInput: { answers: { "Tea or coffee?": "Coffee", "With what?": "Milk, Sugar" } } } });
+  });
+  it("can be skipped, and don't get in the way of permissions", () => {
+    const m = new ClaudeMapper();
+    ask(m, [drink]);
+    expect(m.answer("r1", "allow")).toBeUndefined();
+    expect(m.answer("q#0", "deny")!.reply!.response.response.behavior).toBe("deny");
+  });
+});
+
 describe("permission responses", () => {
   it("echoes input on allow and adds rules on always", () => {
     const m = new ClaudeMapper();

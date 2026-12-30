@@ -1115,3 +1115,7 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .fav-ideas { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; }
 .fav-row + .fav-ideas { border-top: 1px solid var(--line); }
 .mode-rows { display: grid; gap: 6px; justify-items: end; flex: none; } .mode-rows label { display: flex; align-items: center; gap: 10px; } .mode-rows small { font-size: 12px; }
+.answers { display: grid; gap: 6px; } .answers .text-input { flex: 1 1 180px; min-width: 0; }
+.answer { display: grid; gap: 1px; text-align: start; padding: 8px 11px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; overflow-wrap: anywhere; }
+.answer span { color: var(--muted); font-size: 12.5px; } .answer:hover { border-color: var(--accent); } .answer[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.ft-unsaved { color: var(--accent); margin-inline-start: 4px; } .ft-unsaved > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

@@ -38,6 +38,10 @@ Main: `core.handle("mail:list", fn)`, `core.tell("mail:changed", x)`. Page: `win
 
 **What a helper may do.** The approval card starts from `helperStart` in `shared/helpers.ts`: the user's setting for that agent, or "auto" when the asking chat works that way, never above that chat's own level. What the user picks on the card (`mode` in `helpers:decide`) counts as it is, also above that level. An agent can't ask for a level.
 
+**Questions.** What a helper asks its user (`permission.request` with `question`) also goes to its lead as `helper-question`, which may answer with `zoo_answer_helper`. Only questions are kept there, so no agent can ever allow an action. Once answered by anyone, a letter still waiting is taken back. Claude's AskUserQuestion is turned into such questions in `claude-mapper.ts`.
+
+**Cleaning up** (`cleanUp` in `helpers.ts`, `tidyCopies`, off by default). A copy goes a day after its work was seen in the project, if `isSpent`: nothing uncommitted, no ignored files except what an install or build makes again (`REBUILDABLE`). `record` and `said` are saved first, for Settings → Together → Past helpers.
+
 **The board** (`Board.tsx`, order in `shared/board.ts`). Everything that waits for the user in a chat is one card at a time with arrows: stopped agents first, then new helpers, urgent letters, the rest, and the oldest first within each. A new arrival never replaces the card on screen. What a chat's own helpers ask can be answered there too. "Needs you" on the left uses the same order for all chats.
 
 **Cutting in.** Use `core.makeWay(sessionId, itemId)`, never a plain interrupt: it lets the running edits and commands finish first. Only the user's Stop is immediate.

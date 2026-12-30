@@ -10,7 +10,7 @@ import type { ZooCore } from "./core";
 export function addLimits(core: ZooCore) {
   // Until 0.5.3 this was one count for the whole project, 12 by default. A number the user chose stays.
   const before = (core.settings.value as { exchangeLimit?: number }).exchangeLimit;
-  core.defaults({ helperLimit: 4, crewLimit: before && before !== 12 ? before : 30, limitWaits: true });
+  core.defaults({ helperLimit: 4, crewLimit: before && before !== 12 ? before : 30, limitWaits: true, tidyCopies: false });
   /** Crew → the letters since the user last had a say. Copies of one letter to a group count once. */
   const letters = new Map<string, Set<string>>(), failures = new Map<string, number>();
   const allowed = new Set<string>(), prompt = new Set<string>();

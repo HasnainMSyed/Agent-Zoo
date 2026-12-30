@@ -11,7 +11,7 @@ export type Item =
   | { type: "assistant"; id: string; text: string; streaming: boolean }
   | { type: "thinking"; id: string; text: string; streaming: boolean }
   | { type: "tool"; id: string; tool: ToolKind; name: string; title: string; input: Record<string, unknown>; result?: ToolResult; ok?: boolean; children: Item[]; approval?: PermissionOption["id"]; live?: string }
-  | { type: "permission"; id: string; toolId?: string; tool: ToolKind; name: string; title: string; reason?: string; input: Record<string, unknown>; options: PermissionOption[]; decision?: PermissionOption["id"]; diff?: DiffHunk[]; question?: boolean }
+  | { type: "permission"; id: string; toolId?: string; tool: ToolKind; name: string; title: string; reason?: string; input: Record<string, unknown>; options: PermissionOption[]; decision?: PermissionOption["id"]; diff?: DiffHunk[]; question?: boolean; open?: "words" | "several" }
   | { type: "turn"; id: string; ok: boolean; durationMs?: number; error?: string }
   | { type: "error"; id: string; message: string }
   | { type: "notice"; id: string; text: string };
@@ -120,7 +120,7 @@ export function apply(s: Session, e: AgentEvent): Session {
       return { ...s, items };
     }
     case "permission.request":
-      items.push({ type: "permission", id: e.id, toolId: e.toolId, tool: e.tool, name: e.name, title: e.title, reason: e.reason, input: e.input, options: e.options, diff: e.diff, question: e.question });
+      items.push({ type: "permission", id: e.id, toolId: e.toolId, tool: e.tool, name: e.name, title: e.title, reason: e.reason, input: e.input, options: e.options, diff: e.diff, question: e.question, open: e.open });
       return { ...s, items, status: "waiting" };
     case "permission.resolved": {
       const p = find(items, e.id);

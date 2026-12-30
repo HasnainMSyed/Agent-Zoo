@@ -139,6 +139,8 @@ export class ClaudeSession implements AgentSession {
   slash(name: string, args: string) { this.send(`/${name}${args ? " " + args : ""}`); }
 
   respond(permissionId: string, decision: PermissionOption["id"]) {
+    const own = this.mapper.answer(permissionId, decision);
+    if (own) { if (own.reply) this.write(own.reply); own.events.forEach((e) => this.emit(e)); return; }
     this.write(this.mapper.permissionResponse(permissionId, decision));
     this.emit({ kind: "permission.resolved", id: permissionId, decision });
   }

@@ -98,7 +98,7 @@ export function ReviewWork({ h, handle, busy, onClose }: { h: Helper; handle: st
           : <p><strong>{h.merged ? "This is in your project." : "There's nothing to add."}</strong>{h.merged ? " If something broke, you can undo it." : ""}</p>}
         </div>
         {dropping ? <div className="review-fit">
-          <p><strong>Delete @{handle}'s copy?</strong> This deletes its separate folder and closes its chat. {h.merged && c.state === "none" ? "What you added to your project stays." : `Your project doesn't change, and the committed work stays in Git on the branch ${h.branch}, in case you want it back.`}</p>
+          <p><strong>Delete @{handle}'s copy?</strong> This can't be undone: its separate folder goes, and its chat can't be continued. What it did stays listed under Settings → Together → Past helpers. {h.merged && c.state === "none" ? "What you added to your project stays." : `Your project doesn't change, and the committed work stays in Git on the branch ${h.branch}, in case you want it back.`}</p>
           <div className="modal-actions"><button className="btn-secondary" disabled={off} onClick={() => act(() => call("helpers:drop", { id: h.id }), undefined, true)}>Delete the copy</button><button className="btn-ghost" onClick={() => setDropping(false)}>Keep it</button></div>
         </div> : <div className="modal-actions">
           {c.state === "clean" && <button className="btn-primary" disabled={off} onClick={() => act(() => call("helpers:copy", { id: h.id, action: "merge" }), "Added to your project.")}>Add to my project</button>}
