@@ -24,6 +24,7 @@ interface Renaming { seq: number; sessionId: string; path: string; isDir: boolea
 /** The right-click menu: the row it's for (null on empty space) and the folder new things go in. */
 interface RowMenu { x: number; y: number; path: string | null; isDir: boolean; dir: string }
 const DRAG_ENTRY = "application/x-zoo-entry";
+interface Doc { key: string; content: Content; text: string; dirty: boolean; changedOnDisk: boolean }
 const FRESH: View = { open: [""], dirs: {}, file: null, dir: "", showTree: true };
 
 const DIMMED = new Set([".git", "node_modules", "dist", "out", "build", ".next", "target", "__pycache__", ".venv", "venv"]);
@@ -121,7 +122,12 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
   const createInput = useRef<HTMLInputElement>(null);
   const createSeq = useRef(0);
   // The open file: what's on disk (content), what's in the editor (text), and whether the disk copy moved on.
-  const [doc, setDoc] = useState<{ key: string; content: Content; text: string; dirty: boolean; changedOnDisk: boolean } | null>(null);
+  const [doc, setDoc] = useState<Doc | null>(null);
+  // Unsaved text of files that aren't on screen now. It waits here until you open them again.
+  const [drafts, setDrafts] = useState<Record<string, Doc>>({});
+  const draftsNow = useRef(drafts); draftsNow.current = drafts;
+  const docNow = useRef(doc); docNow.current = doc;
+  const putAway = () => { const d = docNow.current; if (d?.dirty) setDrafts((all) => ({ ...all, [d.key]: d })); };
   const docKey = sessionId && v.file ? `${sessionId}:${v.file}` : null;
 
   const loadDir = useCallback(async (rel: string, sid = sessionId) => {
@@ -197,20 +203,25 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
   const refreshAll = useCallback(() => { setError(""); v.open.forEach((d) => loadDir(d)); }, [v.open, loadDir]);
   useEffect(() => { if (visible && sessionId) refreshAll(); }, [visible, sessionId, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openFile = useCallback(async (rel: string) => {
+  /** `fresh`: what's on disk, without the unsaved text. */
+  const openFile = useCallback(async (rel: string, fresh = false) => {
     if (!sessionId) return;
     setView(() => ({ file: rel, showTree: false }));
     const key = `${sessionId}:${rel}`;
+    if (docNow.current?.key !== key) putAway();
     opening.current = key;
     try {
       const content = await window.agents.files.read(sessionId, rel);
       if (opening.current !== key) return; // renamed, or another file was picked meanwhile
-      setDoc({ key: `${sessionId}:${rel}`, content, text: content.kind === "text" ? content.text : "", dirty: false, changedOnDisk: false });
+      const draft = fresh ? undefined : draftsNow.current[key];
+      setDrafts(({ [key]: _, ...rest }) => rest);
+      if (draft && content.kind === "text" && draft.text !== content.text) setDoc({ ...draft, changedOnDisk: Math.abs(content.mtime - draft.content.mtime) > 1 });
+      else setDoc({ key, content, text: content.kind === "text" ? content.text : "", dirty: false, changedOnDisk: false });
     } catch (err) { setError(cleanError(err)); }
   }, [sessionId, setView]);
 
   // Switching sessions shows that session's file again.
-  useEffect(() => { if (!docKey) setDoc(null); else if (doc?.key !== docKey && v.file) openFile(v.file); }, [docKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!docKey) { putAway(); setDoc(null); } else if (doc?.key !== docKey && v.file) openFile(v.file); }, [docKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // While showing, look for changes on disk every couple of seconds (agents edit files as they work).
   useEffect(() => {
@@ -270,6 +281,7 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
     };
     if (opening.current) opening.current = newKey(opening.current);
     setDoc((d) => (d ? { ...d, key: newKey(d.key) } : d));
+    setDrafts((all) => Object.fromEntries(Object.values(all).map((d) => { const key = newKey(d.key); return [key, { ...d, key }]; })));
     await Promise.all([...new Set([parentOf(from), parentOf(to)])].map((d) => loadDir(d, sid)));
   };
 
@@ -549,7 +561,7 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
                   // Clicking the open file again keeps what you've typed.
                   onClick={() => (e.dir ? toggleDir(path) : path === v.file && current?.dirty ? setView(() => ({ showTree: false })) : openFile(path))}>
                   <span className={`ft-icon ${open ? "open" : ""}`} aria-hidden="true">{e.dir ? "›" : ""}</span>
-                  <span className="ft-name">{e.name}</span>
+                  <span className="ft-name">{e.name}</span>{(path === v.file ? current?.dirty : drafts[`${sessionId}:${path}`]) && <span className="ft-unsaved" title="Not saved yet">•<span className="sr-only"> not saved</span></span>}
                 </button>
               )}
               {open && <div role="group" className={dropDir === path ? "drop-in" : undefined}>{renderDir(path, depth + 1)}</div>}
@@ -606,12 +618,12 @@ export function FilesPane({ visible, sessionId, folder, refreshKey, width, setWi
                 <span className="file-path" title={v.file}>{v.file}{current?.dirty ? " •" : ""}</span>
                 {current && <span className="muted tiny">{fmtSize(current.content.size)}</span>}
                 <button className="icon-btn" onClick={() => window.agents.files.reveal(sessionId, v.file!)} aria-label="Show in the file manager" title="Show in the file manager">⤴</button>
-                <button className="icon-btn" onClick={() => { setView(() => ({ file: null, showTree: true })); setDoc(null); }} aria-label="Close the file" title="Close the file">×</button>
+                <button className="icon-btn" onClick={() => { putAway(); setView(() => ({ file: null, showTree: true })); setDoc(null); }} aria-label="Close the file" title="Close the file">×</button>
               </div>
               {current?.changedOnDisk && (
                 <div className="file-banner" role="alert">
                   <span>This file changed on disk while you were editing it.</span>
-                  <button className="btn-small" onClick={() => openFile(v.file!)}>Load theirs</button>
+                  <button className="btn-small" onClick={() => openFile(v.file!, true)}>Load theirs</button>
                   <button className="btn-small" onClick={() => save(true)}>Keep mine</button>
                 </div>
               )}
