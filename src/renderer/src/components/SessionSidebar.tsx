@@ -1,5 +1,6 @@
 // Sessions, in two places:
 //  - SessionNav (the sidebar): only the sessions open in Agent Zoo, grouped by folder — quick navigation.
+//    Each folder with sessions there is a "project"; the ones you keep are listed above (ProjectList).
 //  - SessionBrowser (a drawer that slides out from the sidebar): every conversation the agents have
 //    saved, grouped by folder, with search and agent tabs. Picking one opens it and closes the drawer.
 
@@ -12,6 +13,9 @@ import { crewStyle } from "../together/crewColor";
 import { usePeople } from "../together/ui";
 import { useCrews } from "../together/useMail";
 import type { Session } from "../state";
+import { panelRows, parentHints, rememberSession, settleChosen, type Activity, type ProjectState } from "../projects";
+import { ProjectList, type ProjectLine } from "./ProjectList";
+import type { Need } from "@shared/together";
 import { AGENT_NAMES, timeAgo } from "./Usage";
 import { RenameInput } from "./RenameInput";
 import { TerminalView, clearTerminalBuffer } from "./TerminalView";
@@ -29,8 +33,85 @@ const folderKey = (s: Session) => (s.info.cloud ? CLAUDE_CLOUD : s.info.project 
 
 /** The project a session is listed under in the sidebar. */
 export const projectOf = folderKey;
-/** "Show every project" in the sidebar's project picker. */
+/** The sidebar shows every project at once. */
 export const ALL_PROJECTS = "*";
+
+/** What a session is remembered by: its conversation, or the app's own id before the agent gives one. */
+export const sessionRef = (s: Session) => { const id = s.nativeId ?? s.info.nativeId; return id && !s.info.cloud ? `${s.info.agent}:${id}` : s.info.id; };
+
+/** A project as the sidebar knows it: its open sessions, those asleep, and a pinned folder's saved ones. */
+export interface Project extends ProjectLine { pinned: boolean; items: Session[]; kept: PastSession[]; saved: PastSession[] }
+export interface Projects { list: Project[]; rows: (Project & { visiting: boolean })[] }
+
+/**
+ * Every project the sidebar has something for (or that you keep there), and the rows of the project
+ * list. It also remembers the session last used in each, and picks what's kept until you choose.
+ */
+export function useProjects({ sessions, dormant, past, hidden, pinned, state, setState, current, activeId, pastLoading }: {
+  sessions: Session[]; dormant: PastSession[]; past: PastSession[]; hidden: string[]; pinned: string[];
+  state: ProjectState; setState: (next: ProjectState) => void;
+  /** The project on show, or ALL_PROJECTS. */
+  current: string; activeId: string | null; pastLoading: boolean;
+}): Projects {
+  const people = usePeople();
+  const [needs, setNeeds] = useState<Need[]>([]);
+  useEffect(() => {
+    window.agents.zoo.call("zoo:needs", {}).then(setNeeds).catch(() => {});
+    return window.agents.zoo.on("zoo:needs", setNeeds);
+  }, []);
+  // Choosing by itself waits until both the saved conversations and the helpers are known, so a
+  // helper's separate copy is never taken for a project.
+  const [peopleIn, setPeopleIn] = useState(false);
+  useEffect(() => { window.agents.zoo.call("zoo:people", {}).catch(() => {}).finally(() => setPeopleIn(true)); }, []);
+  const loaded = useRef(false);
+  if (!pastLoading) loaded.current = true;
+
+  const groups = useMemo(() => {
+    const map = new Map<string, { name: string; path: string; pinned: boolean; items: Session[]; kept: PastSession[]; saved: PastSession[] }>();
+    const get = (key: string, path: string, name = key === CLAUDE_CLOUD ? "Claude cloud" : folderName(path)) => {
+      let g = map.get(key);
+      if (!g) { g = { name, path, pinned: false, items: [], kept: [], saved: [] }; map.set(key, g); }
+      return g;
+    };
+    const keyOf = (p: PastSession) => `${p.agent}:${p.id}`;
+    for (const path of pinned) get(path, path).pinned = true;
+    for (const s of sessions) get(folderKey(s), s.info.project ?? s.info.cwd, s.info.cloud ? "Claude cloud" : undefined).items.push(s);
+    // A helper that worked in a separate copy belongs to its project, not to the copy's folder.
+    const homes = new Map(people.map((x) => [x.key, x.project]));
+    for (const p of dormant) { const at = homes.get(keyOf(p)) ?? p.cwd; get(at, at).kept.push(p); }
+    const listed = new Set(dormant.map(keyOf));
+    for (const p of past) {
+      const g = !p.cloud ? map.get(p.cwd) : undefined;
+      if (g?.pinned && !listed.has(keyOf(p)) && !hidden.includes(keyOf(p)) && !sessions.some((s) => sameConversation(s, p))) g.saved.push(p);
+    }
+    // A project you keep stays, even with nothing in it right now.
+    for (const key of state.chosen) get(key, key);
+    for (const g of map.values()) { g.kept.sort((a, b) => b.updatedAt - a.updatedAt); g.saved.sort((a, b) => b.updatedAt - a.updatedAt); }
+    return [...map.entries()];
+  }, [sessions, dormant, past, hidden, pinned, people, state.chosen]);
+
+  const hints = parentHints(groups.map(([key, g]) => ({ key, name: g.name, path: g.path })));
+  const usedAt = new Map(past.map((p) => [`${p.agent}:${p.id}`, p.updatedAt]));
+  const list: Project[] = groups.map(([key, g]) => {
+    const activity: Activity | undefined = g.items.some((s) => s.status === "waiting" || needs.some((n) => n.sessionId === s.info.id)) ? "waiting"
+      : g.items.some((s) => s.running) ? "working" : undefined;
+    // An open session the history doesn't know yet was only just started.
+    const latest = Math.max(0, ...g.items.map((s) => usedAt.get(sessionRef(s)) ?? Number.MAX_SAFE_INTEGER), ...g.kept.map((p) => p.updatedAt), ...g.saved.map((p) => p.updatedAt));
+    return { ...g, key, hint: hints.get(key), activity, latest };
+  });
+  const rows = panelRows(state.chosen, list.map((p) => p.key), current, new Map(list.flatMap((p) => (p.activity ? [[p.key, p.activity] as const] : []))))
+    .map((r) => ({ ...list.find((p) => p.key === r.key)!, visiting: r.visiting }));
+
+  useEffect(() => {
+    let next = state;
+    if (loaded.current && peopleIn) next = settleChosen(next, list, current);
+    const active = sessions.find((s) => s.info.id === activeId);
+    if (active) next = rememberSession(next, folderKey(active), sessionRef(active));
+    if (next !== state) setState(next);
+  });
+
+  return { list, rows };
+}
 
 /** Same conversation? Open sessions know their agent's own id once it's assigned. */
 const sameConversation = (s: Session, p: PastSession) => s.info.agent === p.agent && (s.nativeId ?? s.info.nativeId) === p.id;
@@ -192,11 +273,16 @@ function SavedRow({ p, kept, onResume, onRemove, onRename }: { p: PastSession; k
  * from the drawer) also list their saved conversations. Removing only takes a row off the sidebar:
  * the conversation stays in All sessions.
  *
- * It shows one project at a time (or all, if you pick that). An agent and its helpers are a crew:
- * one block in the crew's colour. There's nothing to choose for that.
+ * It shows one project at a time (or all, if you pick that), with the projects you keep listed above.
+ * An agent and its helpers are a crew: one block in the crew's colour. There's nothing to choose for that.
  */
-export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, setFolded, activeId, project, onProject, label, savedCount, browsing, named, onRenameOpen, onRenameSaved, onSelect, onClose, onRemove, onBrowse, onResume, onUnpin, onDrop, onNew }: {
-  sessions: Session[]; dormant: PastSession[]; past: PastSession[]; hidden: string[]; pinned: string[]; folded: string[]; setFolded: (v: string[]) => void;
+export function SessionNav({ projects, chosen, onGoProject, onToggleProject, folded, setFolded, activeId, project, onProject, label, savedCount, browsing, named, onRenameOpen, onRenameSaved, onSelect, onClose, onRemove, onBrowse, onResume, onUnpin, onDrop, onNew }: {
+  projects: Projects; chosen: string[];
+  /** Goes to a project, back to the session last used there. */
+  onGoProject: (key: string) => void;
+  /** Keeps a project in the panel, or takes it off. */
+  onToggleProject: (key: string) => void;
+  folded: string[]; setFolded: (v: string[]) => void;
   activeId: string | null; label: (s: Session) => string; savedCount: number; browsing: boolean;
   /** The project on show, or ALL_PROJECTS. */
   project: string; onProject: (key: string) => void;
@@ -232,27 +318,6 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
     for (const s of rows) if (!seen.has(s)) visit(s, 0);
     return result;
   }
-  const groups = useMemo(() => {
-    const map = new Map<string, { name: string; path: string; pinned: boolean; items: Session[]; kept: PastSession[]; saved: PastSession[] }>();
-    const get = (key: string, path: string, name: string) => {
-      let g = map.get(key);
-      if (!g) { g = { name, path, pinned: false, items: [], kept: [], saved: [] }; map.set(key, g); }
-      return g;
-    };
-    const keyOf = (p: PastSession) => `${p.agent}:${p.id}`;
-    for (const path of pinned) get(path, path, folderName(path)).pinned = true;
-    for (const s of sessions) get(folderKey(s), s.info.project ?? s.info.cwd, s.info.cloud ? "Claude cloud" : folderName(s.info.project ?? s.info.cwd)).items.push(s);
-    // A helper that worked in a separate copy belongs to its project, not to the copy's folder.
-    const homes = new Map(people.map((x) => [x.key, x.project]));
-    for (const p of dormant) { const at = homes.get(keyOf(p)) ?? p.cwd; get(at, at, folderName(at)).kept.push(p); }
-    const listed = new Set(dormant.map(keyOf));
-    for (const p of past) {
-      const g = !p.cloud ? map.get(p.cwd) : undefined;
-      if (g?.pinned && !listed.has(keyOf(p)) && !hidden.includes(keyOf(p)) && !sessions.some((s) => sameConversation(s, p))) g.saved.push(p);
-    }
-    for (const g of map.values()) { g.kept.sort((a, b) => b.updatedAt - a.updatedAt); g.saved.sort((a, b) => b.updatedAt - a.updatedAt); }
-    return [...map.entries()];
-  }, [sessions, dormant, past, hidden, pinned, people]);
   /** A project's rows with crews kept together: open sessions first, then those that are asleep. */
   function blocks(items: Session[], kept: PastSession[]) {
     const rows: { s?: Session; p?: PastSession; depth: number }[] = [...nested(items), ...kept.map((p) => ({ p, depth: 0 }))];
@@ -266,9 +331,8 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
     }
     return out;
   }
-  const one = project !== ALL_PROJECTS && groups.length > 1 ? groups.find(([key]) => key === project) : undefined;
-  const others = one ? groups.filter((g) => g !== one) : [];
-  const busy = others.reduce((n, [, g]) => n + g.items.filter((s) => s.running).length, 0);
+  const several = projects.list.length > 1;
+  const one = several && project !== ALL_PROJECTS ? projects.list.find((p) => p.key === project) : undefined;
   const toggle = (key: string) => setFolded(folded.includes(key) ? folded.filter((k) => k !== key) : [...folded, key]);
   return (
     <>
@@ -276,31 +340,26 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
         <span aria-hidden="true">☰</span><span className="bb-label">All sessions</span>
         {savedCount > 0 && <span className="bb-count">{savedCount}</span>}
       </button>
-      {groups.length > 1 && (
-        <div className="project-row">
-          <label className="project-pick" title={one?.[1].path ?? "Every project"}>
-            <svg className="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
-            <select aria-label="Project" value={one ? project : ALL_PROJECTS} onChange={(e) => onProject(e.target.value)}>
-              {groups.map(([key, g]) => <option key={key} value={key}>{g.name}{groups.some(([k, o]) => k !== key && o.name === g.name) ? ` (${g.path})` : ""}</option>)}
-              <option value={ALL_PROJECTS}>All projects</option>
-            </select>
-          </label>
-          {one && one[0] !== CLAUDE_CLOUD && <NewHere key={one[0]} name={one[1].name} path={one[1].path} onNew={onNew} />}
-        </div>
+      {several && (
+        <ProjectList rows={projects.rows} all={projects.list} current={one?.key} chosen={chosen} onGo={onGoProject} onAll={() => onProject(ALL_PROJECTS)} onToggle={onToggleProject}
+          plus={one && one.key !== CLAUDE_CLOUD ? <NewHere key={one.key} name={one.name} path={one.path} onNew={onNew} /> : undefined} />
       )}
       <nav className={`session-list drop-zone ${drop.over ? "drop-over" : ""}`} aria-label="Open sessions" {...drop.props}>
-        {(one ? [one] : groups).map(([key, g]) => {
+        {(one ? [one] : projects.list).map((g) => {
+          const key = g.key;
           const isFolded = !one && folded.includes(key) && !g.items.some((s) => s.info.id === activeId);
           const all = showAll.includes(key);
           const saved = all ? g.saved : g.saved.slice(0, Math.max(0, PER_FOLDER - g.items.length - g.kept.length));
           return (
             <div key={key} className={`folder-group nav-group ${g.pinned ? "pinned" : ""}`}>
               {(!one || g.pinned) && <div className="folder-label-row">
-                <button className="folder-label" aria-expanded={!isFolded} title={g.path} onClick={() => toggle(key)}>
-                  <span className={`chev-small ${isFolded ? "" : "open"}`} aria-hidden="true">›</span>
-                  <span className="folder-label-name">{g.name}</span>
-                  {isFolded && <span className="folder-label-count">{g.items.length + g.kept.length || g.saved.length}</span>}
-                </button>
+                {one ? <span className="folder-label" title={g.path}><span className="folder-label-name">Pinned folder</span></span>
+                  : <button className="folder-label" aria-expanded={!isFolded} title={g.path} onClick={() => toggle(key)}>
+                    <span className={`chev-small ${isFolded ? "" : "open"}`} aria-hidden="true">›</span>
+                    <span className="folder-label-name">{g.name}</span>
+                    {g.hint && <span className="project-hint">{g.hint}</span>}
+                    {isFolded && <span className="folder-label-count">{g.items.length + g.kept.length || g.saved.length}</span>}
+                  </button>}
                 {g.pinned && <button className="unpin" onClick={() => onUnpin(g.path)} aria-label={`Unpin ${g.name}`} title="Unpin this folder">×</button>}
                 {!one && key !== CLAUDE_CLOUD && <NewHere name={g.name} path={g.path} onNew={onNew} />}
               </div>}
@@ -327,12 +386,8 @@ export function SessionNav({ sessions, dormant, past, hidden, pinned, folded, se
             </div>
           );
         })}
-        {others.length > 0 && (
-          <button className="other-projects" onClick={() => onProject(ALL_PROJECTS)}>
-            {others.length === 1 ? "1 other project" : `${others.length} other projects`}{busy > 0 && <span> · {busy} working</span>}
-          </button>
-        )}
-        {!groups.length && (
+        {one && !one.pinned && !one.items.length && !one.kept.length && <p className="muted tiny pad-l">No sessions here right now. Start one with the + above.</p>}
+        {!projects.list.length && (
           <div className="nav-empty">
             <p className="muted small">No sessions here yet.</p>
             <p className="muted tiny">Drag sessions or whole folders here from All sessions.</p>
