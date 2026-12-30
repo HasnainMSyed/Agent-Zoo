@@ -32,6 +32,10 @@ Main: `core.handle("mail:list", fn)`, `core.tell("mail:changed", x)`. Page: `win
 
 **Limits** (`limits.ts`, `shared/budget.ts`). A crew pauses after `crewLimit` letters without the user; copies of one letter share a `tally` and count once. When a provider's limit is at 95% or more and resets within about 5 hours, work from other agents is held until then; what the user sends or starts, urgent letters and report reminders are not. A longer wait only adds a sentence for the sender. `core.freshUsage()` reads old numbers again.
 
+**Who to use now** (`useOrder` in `shared/budget.ts`). `zoo_people` ranks the providers by what is left of their week against the time left to use it. At least 15% left within 48 hours of the reset goes first ("use it first and a lot"), 80% or more of the 5-hour limit used goes to the back until that resets, and 95% or more goes last. It only ranks: which agent suits a task still comes first.
+
+**Taking helpers off the list.** `closed` puts a card away under "closed helpers"; `away` takes it off the list for good. The user does that with × or Clear, the agent it worked for with `zoo_clear_helpers`, which refuses while a helper works, didn't finish, or has changes that aren't in the project (unless `anyway`). Neither deletes a chat, copy or commit, and a new task clears both.
+
 **Cutting in.** Use `core.makeWay(sessionId, itemId)`, never a plain interrupt: it lets the running edits and commands finish first. Only the user's Stop is immediate.
 
 **Urgent letters** pass the user's review, a paused crew and plan limits, because they are worthless later. In return an agent gets three in ten minutes; further ones go as ordinary letters. They still count towards the pause, and the Mailroom shows them.

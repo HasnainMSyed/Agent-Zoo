@@ -27,6 +27,7 @@ function Row({ h, p, queued, review, setReview }: { h: Helper; p?: Person; queue
         <span>{AGENT_LABEL[h.agent]} · {queued ? "Waiting for its turn" : STATUS[now] ?? "Closed"}{h.merged || h.closed === "added" ? " · added" : ""}</span>
       </div>
       {busy && <button className="btn-small" onClick={() => window.agents.zoo.call("helpers:stop", { id }).catch(fail)}>Stop</button>}
+      {!busy && h.closed && <button className="icon-btn" aria-label={`Take @${handle} off the list`} title="Take it off the list. Its chat and its copy of the code stay." onClick={() => window.agents.zoo.call("helpers:clear", { ids: [id] }).catch(fail)}>×</button>}
       {!busy && !h.closed && <button className="icon-btn" aria-label={`Close @${handle}`} title="Close this card. Its chat and its copy of the code stay." onClick={() => window.agents.zoo.call("helpers:close", { id, closed: true }).catch(fail)}>×</button>}
     </div>
     <div className="helper-excerpt" title={h.task}>{h.reviews ? `Reviewing @${others.find(x => x.id === h.reviews)?.handle ?? "a helper"}'s changes` : h.review ? "Second opinion" : h.task}</div>
@@ -47,17 +48,18 @@ export function TeamSection({ subs, pack, section }: { subs: SubagentView[]; pac
   });
   // A card stays while its review window is open, so "Undo" is still there right after adding the work.
   const [reviewing, setReviewing] = useState(""), [showClosed, setShowClosed] = useState(false);
-  const open = here.filter(x => !x.h.closed || x.h.id === reviewing || x.queued || x.p?.status === "running" || x.p?.status === "waiting"), closed = here.filter(x => !open.includes(x));
+  const open = here.filter(x => !x.h.closed || x.h.id === reviewing || x.queued || x.p?.status === "running" || x.p?.status === "waiting"), closed = here.filter(x => !open.includes(x) && !x.h.away);
   const row = (x: typeof here[number]) => <Row key={x.h.id} {...x} review={reviewing === x.h.id} setReview={on => setReviewing(on ? x.h.id : "")} />;
-  if (!active || (!here.length && !subs.length)) return null;
+  if (!active || (!open.length && !closed.length && !subs.length)) return null;
   const working = here.filter(x => x.queued || x.p?.status === "running" || x.p?.status === "waiting").length + subs.filter(s => s.state !== "done" && s.state !== "error").length;
   return section(working ? `${working} working` : open.length + subs.length ? `${open.length + subs.length}` : "", <div className="team">
     {open.length > 0 && <div><p className="team-label"><strong>Helpers</strong> Other agents, each with its own chat</p>
       <ul className="helper-list">{open.map(row)}</ul></div>}
     {subs.length > 0 && <div><p className="team-label"><strong>Subagents</strong> {AGENT_LABEL[active.info.agent]}'s own assistants, inside this chat</p>
       <Subagents list={subs} pack={pack} /></div>}
-    {closed.length > 0 && <div>
+    {closed.length > 0 && <div className="team-put-away">
       <button className="team-closed" aria-expanded={showClosed} onClick={() => setShowClosed(!showClosed)}>{showClosed ? "Hide" : "Show"} {closed.length} closed {closed.length === 1 ? "helper" : "helpers"}</button>
+      <button className="team-closed" title="Take them all off the list. Their chats and copies of the code stay." onClick={() => void window.agents.zoo.call("helpers:clear", { ids: closed.map(x => x.h.id) }).catch(() => {})}>Clear</button>
       {showClosed && <ul className="helper-list">{closed.map(row)}</ul>}</div>}
   </div>);
 }

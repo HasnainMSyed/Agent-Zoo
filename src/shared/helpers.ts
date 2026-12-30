@@ -61,6 +61,8 @@ export interface Helper {
   closed?: "added" | "user";
   /** Brought back by the user, so it isn't put away by itself again until it gets a new task. */
   kept?: boolean;
+  /** Off the list for good, by the user or the agent it worked for. Its chat, copy and commits stay; a new task brings it back. */
+  away?: boolean;
   removed?: boolean; mode: string; model?: string; effort?: string;
 }
 /** A helper's work in its separate copy, and whether it can go into the project. */
@@ -98,6 +100,8 @@ declare module "./together" {
     "helpers:undo": { in: { id: string }; out: void };
     /** Puts a helper's card away, or brings it back. Deletes nothing. */
     "helpers:close": { in: { id: string; closed: boolean }; out: void };
+    /** Takes put-away helpers off the list. Deletes nothing. */
+    "helpers:clear": { in: { ids: string[] }; out: void };
     "helpers:drop": { in: { id: string }; out: void };
     "helpers:copy": { in: { id: string; action: "show" | "merge" | "remove" }; out: string };
   }

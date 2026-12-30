@@ -1,5 +1,5 @@
-// Updates: installed copies look for a new release on GitHub at launch and every few hours, and
-// download it in the background. The page then offers it; installing waits until no agent is in
+// Updates: installed copies look for a new release on GitHub at launch, every quarter of an hour
+// and when you come back to the window, and download it in the background. The page then offers it; installing waits until no agent is in
 // the middle of a turn (the page decides that), restarts the app, and the sessions that were open
 // start again. The .deb asks for the computer's password to install; the AppImage doesn't.
 // macOS only lets apps signed with a paid certificate replace themselves, so there the page offers
@@ -12,13 +12,28 @@ import { app, type BrowserWindow } from "electron";
 import electronUpdater from "electron-updater";
 
 const { autoUpdater } = electronUpdater;
-const EVERY = 4 * 60 * 60_000;
+const MINUTE = 60_000, EVERY = 15 * MINUTE;
+/** After a failed look (offline, or GitHub is slow), and the shortest wait when the window is opened. */
+const AGAIN = 2 * MINUTE;
 
 export interface UpdateState { status: "idle" | "downloading" | "ready" | "manual" | "error"; version?: string; percent?: number; error?: string }
 
 let state: UpdateState = { status: "idle" };
 let enabled = false;
 const manual = process.platform === "darwin";
+
+/**
+ * Decides when to look. It's asked every minute and goes by the clock on the wall, because a long timer
+ * stands still while the computer sleeps.
+ */
+export function lookout(look: () => Promise<unknown>, now = Date.now) {
+  let last = -Infinity, wait = 0, busy = false;
+  return async (cameBack = false) => {
+    if (busy || now() - last < (cameBack ? Math.min(wait, AGAIN) : wait)) return;
+    busy = true;
+    try { await look(); wait = EVERY; } catch { wait = AGAIN; } finally { last = now(); busy = false; }
+  };
+}
 
 export function startUpdates(win: () => BrowserWindow | null) {
   // Only installed copies update themselves (AGENTS_GUI_UPDATE_URL points a test build at a local server).
@@ -30,7 +45,7 @@ export function startUpdates(win: () => BrowserWindow | null) {
   if (!app.isPackaged && !testFeed) return;
   enabled = true;
   if (testFeed) autoUpdater.setFeedURL({ provider: "generic", url: testFeed });
-  autoUpdater.autoDownload = !manual;
+  autoUpdater.autoDownload = false; // started below, so looking again doesn't fetch a version that's already here
   autoUpdater.autoInstallOnAppQuit = false; // only when you choose to update
   askOnce(autoUpdater);
   if (process.platform === "linux") {
@@ -39,14 +54,21 @@ export function startUpdates(win: () => BrowserWindow | null) {
   }
   autoUpdater.logger = { info: log, warn: log, error: log };
   const send = (next: UpdateState) => { state = next; win()?.webContents.send("update:state", state); };
-  autoUpdater.on("update-available", (i) => send(manual ? { status: "manual", version: i.version } : { status: "downloading", version: i.version, percent: 0 }));
+  autoUpdater.on("update-available", (i) => {
+    if (i.version === state.version && state.status !== "error") return;
+    send(manual ? { status: "manual", version: i.version } : { status: "downloading", version: i.version, percent: 0 });
+    if (!manual) autoUpdater.downloadUpdate().catch(() => {}); // "error" below tells the page
+  });
   autoUpdater.on("download-progress", (p) => send({ ...state, status: "downloading", percent: Math.round(p.percent) }));
   autoUpdater.on("update-downloaded", (i) => send({ status: "ready", version: i.version }));
   // Being offline, or no release yet, isn't worth a message: just try again later.
   autoUpdater.on("error", (e) => { if (state.status === "downloading") send({ status: "error", version: state.version, error: e.message }); });
-  const check = () => autoUpdater.checkForUpdates().catch(() => {});
-  setTimeout(check, 15_000);
-  setInterval(check, EVERY).unref();
+  const look = lookout(async () => { if (state.status !== "downloading") await autoUpdater.checkForUpdates(); });
+  setTimeout(() => {
+    void look();
+    setInterval(() => void look(), MINUTE).unref();
+    app.on("browser-window-focus", () => void look(true));
+  }, 15_000);
 }
 
 export const updateState = () => state;

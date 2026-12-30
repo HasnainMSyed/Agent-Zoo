@@ -2,7 +2,7 @@ import { rmSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { budgetLines, budgetNote, holdReason, waitUntil, type Usage } from "../../src/shared/budget";
+import { budgetLines, budgetNote, holdReason, useOrder, waitUntil, type Usage } from "../../src/shared/budget";
 import { CREW_PAUSED, crewOf, type CrewState } from "../../src/shared/crews";
 import type { Letter } from "../../src/shared/mail";
 import { envelope, parseEnvelope, parseEnvelopes, type Person } from "../../src/shared/together";
@@ -204,6 +204,24 @@ describe("plan limits", () => {
     expect(budgetNote(use(["Weekly", 20, 60]), "codex", true, now)).toBeUndefined();
     expect(budgetLines(use(["5-hour", 80, 0.3], ["Weekly", 13, 163]), now)).toContain("codex: 5-hour 80% used (resets in 18 minutes), Weekly 13% used (resets in 6 days 19 hours)");
     expect(budgetLines({}, now)).toContain("grok: not known");
+  });
+
+  it("puts whoever would lose the most first, and whoever is running out last", () => {
+    const all = (o: Record<string, [string, number, number?][]>) => Object.fromEntries(Object.entries(o).map(([a, w]) => [a, { ...use(...w).codex!, agent: a }])) as Usage;
+    const week = all({ claude: [["5-hour", 11, 4.4], ["Weekly", 32, 14.9]], codex: [["5-hour", 0, 5], ["Weekly", 0, 167]], grok: [["Weekly", 63, 73]], gemini: [["5-hour", 0, 4.9], ["Weekly", 28, 91]] });
+    expect(useOrder(week, now)).toEqual([
+      "claude: use it first and a lot, 68% of its week expires in 14 hours 54 minutes",
+      "gemini: more left than its week needs, use it freely", "codex: on pace", "grok: ahead of its week, keep it for what it does best"]);
+    // The 5-hour limit comes before the week.
+    week.claude!.windows[0]!.usedPct = 90;
+    expect(useOrder(week, now).at(-1)).toBe("claude: only 10% of its 5 hours left for 4 hours 24 minutes, so short tasks until then, and after that a lot: 68% of its week expires in 14 hours 54 minutes");
+    week.claude!.windows[0]!.usedPct = 97;
+    expect(useOrder(week, now).at(-1)).toBe("claude: nearly used up, free again in 4 hours 24 minutes");
+    // Hardly anything left isn't worth a hurry, and an old reading of a week that's over counts as a new week.
+    expect(useOrder(use(["Weekly", 90, 2]), now)).toEqual(["codex: on pace"]);
+    expect(useOrder(use(["Weekly", 90, -1]), now)).toEqual(["codex: on pace"]);
+    expect(useOrder(use(["5-hour", 20, 1]), now)).toEqual(["codex: on pace"]);
+    expect(useOrder({ codex: { ...use(["Weekly", 5, 9]).codex!, billing: "api_key" } }, now)).toEqual([]);
   });
 
   it("holds agents' work until the reset, but not the user's, urgent letters or reports being finished", async () => {

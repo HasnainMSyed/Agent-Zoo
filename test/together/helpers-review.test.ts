@@ -105,4 +105,20 @@ it("puts a helper away once its work is in the project, or when the user closes 
   await z.tool(id, "zoo_message_helper", { handle: b.handle, message: "One more thing" });
   await z.settle();
   expect((await card(1)).closed).toBeUndefined();
+
+  // The agent they worked for takes them off the list, but not while something would be overlooked.
+  const c = await card(2), clear = async (handles: string[], anyway?: boolean) => JSON.stringify(await z.tool(id, "zoo_clear_helpers", { handles, anyway }));
+  expect(await clear([a.handle, b.handle, c.handle])).toMatch(new RegExp(`Off the list: ${a.handle}, ${c.handle}\\. Still there: ${b.handle} is still working`));
+  expect((await state()).helpers.map(h => Boolean(h.away))).toEqual([true, false, true]);
+  await z.tool(b.session, "zoo_finish", { outcome: "done", summary: "ok", files: [] }); z.finish(b.session);
+  expect(await clear([b.handle])).toMatch(/commits that aren't in the project/);
+  writeFileSync(join(b.cwd, "loose.txt"), "x\n");
+  expect(await clear([b.handle])).toMatch(/aren't committed/);
+  expect(await clear([b.handle], true)).toMatch(/Off the list/);
+  expect(existsSync(join(b.cwd, "loose.txt"))).toBe(true);
+  expect(JSON.stringify(await z.tool(id, "zoo_helpers", {}))).not.toContain(b.handle);
+  expect(await z.tool(b.session, "zoo_clear_helpers", { handles: [a.handle] })).toMatchObject({ isError: true });
+  await z.tool(id, "zoo_message_helper", { handle: b.handle, message: "Again" });
+  z.finish(id); await z.settle();
+  expect(await card(1)).not.toHaveProperty("away");
 }, 20_000);

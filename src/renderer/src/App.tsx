@@ -205,6 +205,7 @@ export function App() {
   const [updateWaiting, setUpdateWaiting] = useState(false);
   const [updateProblem, setUpdateProblem] = useState("");
   useEffect(() => { window.agents.updateState().then(setUpdate).catch(() => {}); return window.agents.onUpdate(setUpdate); }, []);
+  useEffect(() => setUpdateLater(false), [update.version]); // "Later" was about the version before
   const [bringing, setBringing] = useState<Record<string, { p: PastSession; status: string }>>({});
   // The Terminal pane: shells per session, whether it's showing, and its width.
   const [shells, setShells] = useState<ShellState>({});

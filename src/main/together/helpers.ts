@@ -312,9 +312,17 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
       if (working(h)) throw new Error("It's still working. Stop it first, or wait until it's finished.");
       close(h, "user");
     } else {
-      for (const x of [h, ...reviewsOf(id)]) delete x.closed;
+      for (const x of [h, ...reviewsOf(id)]) { delete x.closed; delete x.away; }
       h.kept = true;
     }
+    changed();
+  });
+  function clear(h: Helper) {
+    close(h, h.closed ?? "user");
+    for (const x of [h, ...reviewsOf(h.id)]) if (x.closed) x.away = true;
+  }
+  core.handle("helpers:clear", ({ ids }) => {
+    for (const h of ids.map(find)) if (h.closed && !working(h)) clear(h);
     changed();
   });
   core.handle("helpers:drop", async ({ id }) => {
@@ -379,7 +387,7 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     if (h && parseEnvelope(q.text)?.kind === "helper-task") {
       turns.set(h.id, { last: "", reminded: false });
       h.outcome = undefined;
-      delete h.closed; delete h.kept; // a new task brings it back
+      delete h.closed; delete h.kept; delete h.away; // a new task brings it back
       changed();
     }
   });
@@ -483,7 +491,7 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
   const short = (t: string) => { const line = t.replace(/\s+/g, " ").trim(); return line.length > 160 ? `${line.slice(0, 159)}…` : line; };
   core.tool({ name: "zoo_helpers", description: "List your helpers and their status.", input: schema({}),
     run(_, { caller }) {
-      return JSON.stringify([...owned(caller).map(h => { const p = child(h); return { handle: p?.handle ?? h.handle, agent: h.agent, task: short(h.task), status: p?.status, about: p && experience(p).join(", "), outcome: h.outcome }; }),
+      return JSON.stringify([...owned(caller).filter(h => !h.away).map(h => { const p = child(h); return { handle: p?.handle ?? h.handle, agent: h.agent, task: short(h.task), status: p?.status, about: p && experience(p).join(", "), outcome: h.outcome }; }),
         ...requests.filter(r => parent(r)?.sessionId === caller).map(r => ({ agent: r.agent, name: r.name, task: short(r.task), status: r.phase }))]);
     } });
   core.tool({ name: "zoo_message_helper", description: "Give a follow-up task to one of your helpers in the same conversation.",
@@ -491,6 +499,31 @@ ${patch}`, true, false, picked.model, picked.effort, true, id);
     run(a, { caller }) { assign(lookup(caller, a.handle), text(a.message)); return `Queued. The report will arrive here.${budget(lookup(caller, a.handle).agent)}`; } });
   core.tool({ name: "zoo_stop_helper", description: "Stop one of your helpers and its helpers.", input: schema({ handle: string }, "handle"),
     run(a, { caller }) { stopJob(lookup(caller, a.handle).id); return "Stopped."; } });
+  core.tool({ name: "zoo_clear_helpers",
+    description: "Take finished helpers off your user's list, so they don't have to visit each one. Do it once you've checked the work, it's in the project and your user is happy with the result. Deletes nothing, and a follow-up brings a helper back. Set anyway only for changes that aren't needed or are in another branch.",
+    input: schema({ handles: { type: "array", items: string }, anyway: { type: "boolean" } }, "handles"),
+    async run(a, { caller }) {
+      if (!Array.isArray(a.handles) || !a.handles.length || a.handles.length > 50) throw new Error("Give the names of your helpers.");
+      const done: string[] = [], stay: string[] = [];
+      for (const h of new Set(a.handles.map(x => lookup(caller, x)))) {
+        const name = child(h)?.handle ?? h.handle;
+        const why = async () => {
+          if (working(h)) return "is still working";
+          if (a.anyway === true) return;
+          if (h.outcome !== "done") return `didn't finish its task (${h.outcome ?? "no report"})`;
+          if (!h.branch || h.merged || h.closed === "added") return;
+          const c = await copyChanges(h.project, h.cwd, h.branch).catch(() => undefined);
+          if (c?.state === "unsaved") return "has changes in its copy that aren't committed";
+          if (c && c.state !== "none" && !await isAdded(h.project, h.cwd, h.branch).catch(() => false)) return "has commits that aren't in the project";
+        };
+        const reason = await why();
+        // It may have been given something new while Git was looking.
+        if (reason || working(h)) stay.push(`${name} ${reason ?? "is still working"}`);
+        else { clear(h); done.push(name); }
+      }
+      if (done.length) changed();
+      return [done.length ? `Off the list: ${done.join(", ")}.` : "", stay.length ? `Still there: ${stay.join("; ")}.` : ""].filter(Boolean).join(" ");
+    } });
 
   // A restart never spends an approval twice.
   for (const r of requests) r.phase = "approval";

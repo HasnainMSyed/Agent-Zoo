@@ -5,7 +5,24 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { askOnce, installProblem, locked, reopenAfter } from "../src/main/updater";
+import { askOnce, installProblem, locked, lookout, reopenAfter } from "../src/main/updater";
+
+it("looks for updates often, soon after a failure or sleep, and when you come back", async () => {
+  const min = 60_000;
+  let now = 0, online = true, looks = 0;
+  const look = lookout(async () => { looks++; if (!online) throw new Error("offline"); }, () => now);
+  const after = async (minutes: number, cameBack = false) => { now += minutes * min; const before = looks; await look(cameBack); return looks - before; };
+  expect(await after(0)).toBe(1);
+  expect(await after(14)).toBe(0);
+  expect(await after(1)).toBe(1);
+  expect(await after(1, true)).toBe(0); // switching windows a lot doesn't ask GitHub each time
+  expect(await after(1, true)).toBe(1);
+  online = false;
+  expect(await after(600)).toBe(1); // the computer slept
+  online = true;
+  expect(await after(1)).toBe(0);
+  expect(await after(1)).toBe(1);
+});
 
 describe("updates that don't start", () => {
   it("says why in plain words", () => {

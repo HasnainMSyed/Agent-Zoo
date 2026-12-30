@@ -6,7 +6,7 @@ import { HOW_TO_CHOOSE, experience, favouriteLine, modelLine } from "@shared/cho
 import { randomUUID } from "node:crypto";
 import type { AgentId } from "@shared/events";
 import type { Letter, LetterKind, NewLetter, Party } from "@shared/mail";
-import { budgetLines, budgetNote } from "@shared/budget";
+import { budgetLines, budgetNote, useOrder } from "@shared/budget";
 import { envelope, parseEnvelopes, type Person } from "@shared/together";
 import type { ZooCore } from "./core";
 import type { ToolContext } from "./mcp-server";
@@ -247,11 +247,13 @@ export function addMail(core: ZooCore) {
       const list = core.crews.mates(me), lead = core.crews.of(me);
       const elsewhere = core.people(me.project).filter((p) => p.sessionId && p.handle !== me.handle && !list.some((x) => x.handle === p.handle)).length;
       void core.freshUsage();
+      const order = useOrder(core.usage());
       return [`You are ${me.handle}${list.length ? `, in ${lead === me.handle ? "your own" : `${lead}'s`} crew` : ""}.`, ...(list.length ? list.slice(0, 40).map((p) => `${p.handle} (${[p.agent, p.status, ...experience(p), ...(p.parent ? [`helper of ${p.parent}`] : [])].join(", ")}): ${p.title}`) : ["Nobody else is in your crew yet."]),
         ...(elsewhere ? [`${elsewhere} more ${elsewhere === 1 ? "agent is" : "agents are"} open here in other crews; you can't write to them.`] : []),
         "You can also write to \"you\" (the user), or to your crew with @all, @idle, @claude, @codex, @grok or @gemini.",
         "", "Plan limits (each is shared by all of that provider's sessions):", ...budgetLines(core.usage()),
-        "Give long tasks to whoever has the most left. When one is nearly used up but resets soon, plan the work for after the reset.",
+        ...(order.length ? ["", "Who to use now, best first:", ...order.map((l, i) => `${i + 1}. ${l}`),
+          "What isn't used before a reset is lost. So among agents that suit a task, take the one higher up, and where a week is about to expire go for stronger models, more effort, helpers side by side and a second look. Never make up work for it. Plan big tasks for one that's nearly used up for after its reset."] : []),
         "", "Models for a new helper (leave the model out for the agent's default):", ...models.filter((m) => m !== undefined), HOW_TO_CHOOSE, favouriteLine(core.settings.value.favourites) ?? ""].join("\n").trimEnd();
     },
   });

@@ -59,6 +59,38 @@ export function budgetLines(usage: Usage, now = Date.now()): string[] {
   });
 }
 
+const WEEK = 7 * 24 * 3_600_000;
+/** What's left of a week is worth hurrying for when it's at least this much and gone within two days. */
+const WORTH_USING = 15, SOON = 48 * 3_600_000;
+/**
+ * Who to give work to, best first. It compares what's left of each week with the time left to use it:
+ * 68% left with a tenth of the week to go would mostly expire, 37% left with half of it to go has to last.
+ */
+export function useOrder(usage: Usage, now = Date.now()): string[] {
+  return (Object.keys(NAMES) as AgentId[]).flatMap((a) => {
+    const list = windows(usage[a], now), find = (label: RegExp) => list.find((w) => label.test(w.label));
+    const week = find(/^weekly$/i), short = find(/^5-hour$/i);
+    if (!week && !short) return [];
+    const full = spent(usage[a], now);
+    if (full.length) {
+      const wait = full.every((w) => w.resetsAt) ? Math.max(...full.map((w) => w.resetsAt!)) * 1000 - now : 0;
+      return [{ score: -1, line: `${a}: nearly used up${wait ? `, free again in ${inWords(wait)}` : ""}` }];
+    }
+    const left = 100 - (week ?? short!).usedPct, time = week?.resetsAt ? week.resetsAt * 1000 - now : undefined;
+    // Without a reset time, or right after a reset, a week is simply taken as it is.
+    const pace = !week ? 1 : left / 100 / (time === undefined ? 1 : Math.min(1, Math.max(time / WEEK, 0.01)));
+    const hurry = time !== undefined && time <= SOON && left >= WORTH_USING && pace >= 1.5;
+    if (short && short.usedPct >= 80) {
+      const until = short.resetsAt ? `for ${inWords(short.resetsAt * 1000 - now)}` : "for now";
+      return [{ score: pace / 1000, line: `${a}: only ${100 - short.usedPct}% of its 5 hours left ${until}, so short tasks until then${hurry ? `, and after that a lot: ${left}% of its week expires in ${inWords(time)}` : ""}` }];
+    }
+    const say = hurry ? `use it first and a lot, ${left}% of its week expires in ${inWords(time)}`
+      : pace >= 1.2 && left >= WORTH_USING ? "more left than its week needs, use it freely"
+      : pace >= 0.9 ? "on pace" : "ahead of its week, keep it for what it does best";
+    return [{ score: (hurry ? 100 : 0) + pace, line: `${a}: ${say}` }];
+  }).sort((x, y) => y.score - x.score).map((x) => x.line);
+}
+
 declare module "./together" {
   interface TogetherSettings {
     /** Letters and tasks between agents wait while the receiver's plan limit is nearly used up and resets soon. */
