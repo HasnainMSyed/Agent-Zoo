@@ -1,5 +1,6 @@
 // Pure translation from Codex app-server JSON-RPC (docs/PROTOCOLS.md) to AgentEvents.
 
+import { CostCount } from "@shared/prices";
 import type { AgentEvent, DiffHunk, PermissionOption, ToolKind } from "@shared/events";
 import { readImage, withImages } from "@shared/images";
 
@@ -78,6 +79,10 @@ export class CodexMapper {
   private reasoning = new Map<string, string>();
   private pending = new Map<string, number | string>(); // permission id -> JSON-RPC request id
   private contextWindow: number | undefined;
+  private cost = new CostCount();
+  private counted = { input: 0, cached: 0, cacheWrite: 0, output: 0 };
+  /** The model at work, for the price; set by the session. */
+  model: string | undefined;
   threadId: string | undefined;
   turnId: string | undefined;
   /** JSON-RPC request ids the session should reject; drained by the session after each feed. */
@@ -108,7 +113,8 @@ export class CodexMapper {
       case "thread/tokenUsage/updated": {
         const u = p.tokenUsage ?? {};
         this.contextWindow = u.modelContextWindow ?? this.contextWindow;
-        return [{ kind: "usage", inputTokens: u.total?.inputTokens ?? 0, outputTokens: u.total?.outputTokens ?? 0, contextWindow: this.contextWindow, contextUsed: u.last?.inputTokens }];
+        this.count(u);
+        return [{ kind: "usage", costUsd: this.cost.usd, inputTokens: u.total?.inputTokens ?? 0, outputTokens: u.total?.outputTokens ?? 0, contextWindow: this.contextWindow, contextUsed: u.last?.inputTokens }];
       }
       case "account/rateLimits/updated": return codexLimits(p.rateLimits);
       case "account/updated": return codexAccount(p);
@@ -122,6 +128,17 @@ export class CodexMapper {
       }
       default: return [];
     }
+  }
+
+  /** Codex sends running totals; what's new since the last one is priced for the model at work. */
+  private count(u: Json) {
+    const t = u.total ?? {}, cached = Number(t.cachedInputTokens ?? 0), cacheWrite = Number(t.cacheWriteInputTokens ?? 0);
+    const now = { input: Math.max(0, Number(t.inputTokens ?? 0) - cached - cacheWrite), cached, cacheWrite, output: Number(t.outputTokens ?? 0) };
+    // Totals that went down belong to a new conversation.
+    if (now.output < this.counted.output || now.cached < this.counted.cached) { this.cost.reset(); this.counted = { input: 0, cached: 0, cacheWrite: 0, output: 0 }; }
+    const was = this.counted;
+    this.cost.add(this.model, { input: Math.max(0, now.input - was.input), cached: now.cached - was.cached, cacheWrite: Math.max(0, now.cacheWrite - was.cacheWrite), output: now.output - was.output }, Number(u.last?.inputTokens ?? 0));
+    this.counted = now;
   }
 
   private itemStarted(item: Json): AgentEvent[] {

@@ -70,7 +70,7 @@ An agent can open web pages, click and type while you watch its pointer. It asks
 
 ### Voice typing
 
-Click the microphone and talk to any agent, in the language you speak. The words appear while you talk. It runs on your computer after a one-time download (76 MB, [Whisper Base](https://huggingface.co/onnx-community/whisper-base)), and the sound is never saved or sent anywhere. The small model mishears a word now and then, so read before you send.
+Click the microphone and talk to any agent, in the language you speak. The words appear while you talk, or all at once when you stop (Settings → Technical → **Voice typing**). It runs on your computer after a one-time download (76 MB, [Whisper Base](https://huggingface.co/onnx-community/whisper-base)), and the sound is never saved or sent anywhere. The small model mishears a word now and then, so read before you send.
 
 ### Mascots
 

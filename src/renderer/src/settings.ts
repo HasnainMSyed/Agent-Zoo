@@ -36,6 +36,7 @@ export interface Settings {
   reopenLast: boolean;                 // at launch, reopen the session you were last in
   alerts: "background" | "always" | "off"; // desktop alerts when an agent finishes or needs you
   sound: "off" | "chime" | "pop" | "bell";  // played with an alert
+  voiceLive: boolean;                  // voice typing shows the words while you speak, not only when you stop
   askFeedback: boolean;                // now and then, after an agent finishes, a small card asks how the app is doing
   askStar: boolean;                    // now and then, a small window asks for a star on GitHub
 }
@@ -67,7 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
   displayName: "", avatar: AVATAR_DEFAULT, theme: "system", skin: "agent", agentColors: AGENT_COLOR_DEFAULTS,
   textSize: "default", reduceMotion: false, showMascots: true, mascotTint: true, mascots: {}, defaultAgent: "last", claudeMode: "default", codexMode: "default", geminiMode: "default",
   reopenLast: true,
-  alerts: "background", sound: "off", askFeedback: true, askStar: true,
+  alerts: "background", sound: "off", voiceLive: true, askFeedback: true, askStar: true,
   customTheme: CUSTOM_DEFAULT,
 };
 

@@ -59,6 +59,25 @@ export function RefreshUsage({ agent, label }: { agent?: UsageLimits["agent"]; l
 /** Paid by a plan rather than per token, so a dollar figure is only an estimate. */
 export const onPlan = (u?: UsageLimits) => u?.billing === "subscription" || (u?.billing !== "api_key" && Boolean(u?.plan));
 
+const HIDE_PRICE = "zoo.hideApiPrice";
+
+/** What this chat would cost if you paid by use. Hide it with ×; a small link stays to bring it back. */
+function ApiPrice({ agent, usd, plan }: { agent: UsageLimits["agent"]; usd: number; plan: boolean }) {
+  const [hidden, setHidden] = useState(() => localStorage.getItem(HIDE_PRICE) === "1");
+  const hide = (v: boolean) => { setHidden(v); localStorage.setItem(HIDE_PRICE, v ? "1" : "0"); };
+  if (hidden) return <button className="price-show muted tiny" onClick={() => hide(false)}>Show API price</button>;
+  // Claude and Grok report a price themselves; for the others it's worked out from the price list.
+  const about = plan || agent === "codex" || agent === "gemini";
+  return (
+    <div className="session-cost">
+      <span className="muted">{plan ? "API price" : "This chat"}</span>
+      <strong>{about ? "about " : ""}{usd > 0 && usd < 0.01 ? "$0.01" : `$${usd.toFixed(2)}`}</strong>
+      <button className="price-hide" onClick={() => hide(true)} aria-label="Hide the API price" title="Hide">×</button>
+      {plan && <small className="muted">Covered by your plan. This is what the API would charge.</small>}
+    </div>
+  );
+}
+
 /** The right panel's usage section for one agent. */
 export function UsageDetails({ agent, usage, sessionCost }: { agent: UsageLimits["agent"]; usage?: UsageLimits; sessionCost?: number }) {
   const billing = billingLine(usage);
@@ -68,8 +87,7 @@ export function UsageDetails({ agent, usage, sessionCost }: { agent: UsageLimits
       <LimitBars usage={usage} />
       {agent === "grok" && !usage?.windows.length && <p className="muted small">Reading Grok's plan limits from its /usage screen… If they don't appear, type /usage in the Terminal tab.</p>}
       {agent !== "grok" && !usage?.windows.length && <p className="muted small">Limits appear after the agent's first reply.</p>}
-      {sessionCost !== undefined && <div className="session-cost"><span className="muted">{onPlan(usage) ? "This chat at API prices" : "This chat"}</span><strong>{onPlan(usage) ? "about " : ""}${sessionCost.toFixed(2)}</strong></div>}
-      {sessionCost !== undefined && onPlan(usage) && <p className="muted tiny cost-note">Not a bill. You're on a plan; this is roughly what the same work would cost if you paid per use.</p>}
+      {sessionCost !== undefined && <ApiPrice agent={agent} usd={sessionCost} plan={onPlan(usage)} />}
       <div className="usage-foot">
         {usage?.updatedAt ? <span className="muted tiny">Updated {timeAgo(usage.updatedAt)}</span> : <span />}
         <RefreshUsage agent={agent} />

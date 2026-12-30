@@ -1,6 +1,6 @@
 // Tests for pure voice-stream chunking (pause settling, 24 s fallback) and transcript joining.
 import { describe, expect, it } from "vitest";
-import { findSettlePoint, joinTranscripts, speechSeconds, STREAM_SAMPLE_RATE } from "../src/renderer/src/voice-stream";
+import { findSettlePoint, joinTranscripts, speechSeconds, splitAtPauses, STREAM_SAMPLE_RATE } from "../src/renderer/src/voice-stream";
 
 function tone(seconds: number, amp = 0.15, sr = STREAM_SAMPLE_RATE): Float32Array {
   const n = Math.round(seconds * sr);
@@ -65,6 +65,30 @@ describe("findSettlePoint", () => {
     expect(cut).not.toBeNull();
     expect(cut!).toBeGreaterThanOrEqual(14.8 * STREAM_SAMPLE_RATE);
     expect(cut!).toBeLessThanOrEqual(15.5 * STREAM_SAMPLE_RATE);
+  });
+});
+
+describe("in a noisy room", () => {
+  it("still finds the pause when the background is louder than silence", () => {
+    const clip = concat(tone(5, 0.2), tone(1, 0.02), tone(3, 0.2));
+    const cut = findSettlePoint(clip)!;
+    expect(cut / STREAM_SAMPLE_RATE).toBeGreaterThan(5.2);
+    expect(cut / STREAM_SAMPLE_RATE).toBeLessThan(5.8);
+  });
+});
+
+describe("splitAtPauses", () => {
+  it("leaves a short recording whole", () => {
+    const clip = concat(tone(6), silence(2), tone(6));
+    expect(splitAtPauses(clip)).toEqual([clip]);
+    expect(splitAtPauses(new Float32Array(0))).toEqual([]);
+  });
+  it("cuts a long one into pieces the model can hear, losing nothing", () => {
+    const clip = concat(tone(15), silence(1), tone(20), silence(1), tone(40), silence(1), tone(5));
+    const pieces = splitAtPauses(clip);
+    expect(pieces.every((p) => p.length <= 24 * STREAM_SAMPLE_RATE)).toBe(true);
+    expect(pieces.reduce((n, p) => n + p.length, 0)).toBe(clip.length);
+    expect(pieces[0]!.length / STREAM_SAMPLE_RATE).toBeCloseTo(15.5, 0);
   });
 });
 

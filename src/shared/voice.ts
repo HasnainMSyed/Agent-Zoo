@@ -108,6 +108,17 @@ export function insertTranscriptAtCursor(
   return { text: before + inserted + after, cursor };
 }
 
+/** From here up the model says nobody is speaking. Measured: speech, even one quiet word in noise, stays under 0.5; noise, clicks and breathing are above 0.75. */
+export const NOBODY_SPEAKS = 0.6;
+
+/** How likely it is that nobody speaks, from the model's scores for its first step. */
+export function noSpeechChance(scores: ArrayLike<number>, noSpeechId: number): number {
+  let best = -Infinity, sum = 0;
+  for (let i = 0; i < scores.length; i++) best = Math.max(best, scores[i]!);
+  for (let i = 0; i < scores.length; i++) sum += Math.exp(scores[i]! - best);
+  return sum > 0 ? Math.exp((scores[noSpeechId] ?? -Infinity) - best) / sum : 0;
+}
+
 /** How sure the model must be of a language before it beats the computer's own. */
 const SURE = 0.5;
 

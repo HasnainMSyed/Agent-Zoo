@@ -96,6 +96,32 @@
   }
   downloads();
 
+  // Shown once there's something to show. Installers only; the app fetches the same files when it updates.
+  const ENOUGH = { downloads: 100, stars: 25 };
+  async function popularity() {
+    const get = async path => {
+      const response = await fetch(`https://api.github.com/repos/${repo}${path}`, { referrerPolicy: "no-referrer" });
+      return response.ok ? response.json() : null;
+    };
+    try {
+      const [about, list] = await Promise.all([get(""), get("/releases?per_page=100")]);
+      const installers = /(_amd64\.deb|\.AppImage|\.exe|\.dmg|-arm64\.zip)$/i;
+      const count = (Array.isArray(list) ? list : []).flatMap(release => release.assets ?? [])
+        .reduce((sum, file) => sum + (installers.test(file.name) ? file.download_count : 0), 0);
+      const stars = about?.stargazers_count ?? 0;
+      const words = [];
+      if (count >= ENOUGH.downloads) words.push(`${count.toLocaleString("en")} downloads, updates included`);
+      if (stars >= ENOUGH.stars) words.push(`${stars.toLocaleString("en")} stars on GitHub`);
+      if (!words.length) return;
+      const line = document.getElementById("popularity");
+      line.textContent = words.join(" · ");
+      line.hidden = false;
+    } catch {
+      // Nice to have: without GitHub's answer the line stays hidden.
+    }
+  }
+  popularity();
+
   const theme = document.getElementById("theme");
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const root = document.documentElement;

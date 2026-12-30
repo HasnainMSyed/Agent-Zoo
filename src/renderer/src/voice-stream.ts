@@ -37,6 +37,29 @@ export function speechSeconds(pcm: Float32Array, sampleRate = STREAM_SAMPLE_RATE
   return (audible * frameLen) / sampleRate;
 }
 
+/** What counts as a pause here: in a noisy room that is just above the noise, but always well below the voice. */
+function quietLevel(rms: Float32Array): number {
+  const sorted = Float32Array.from(rms).sort();
+  const at = (share: number) => sorted[Math.floor((sorted.length - 1) * share)] ?? 0;
+  return Math.max(QUIET_RMS, Math.min(at(0.1) * 2, at(0.9) * 0.25));
+}
+
+/**
+ * Cuts a finished recording into stretches the model can hear in one go (it takes 30 s), at pauses where
+ * there are any. Shorter than that, it stays whole.
+ */
+export function splitAtPauses(pcm: Float32Array, sampleRate = STREAM_SAMPLE_RATE): Float32Array[] {
+  const max = Math.round(MAX_UNSETTLED_SEC * sampleRate), pieces: Float32Array[] = [];
+  let rest = pcm;
+  while (rest.length > max) {
+    const cut = findSettlePoint(rest.subarray(0, max), sampleRate) ?? max;
+    pieces.push(rest.subarray(0, cut));
+    rest = rest.subarray(cut);
+  }
+  if (rest.length) pieces.push(rest);
+  return pieces;
+}
+
 /**
  * Picks a sample offset inside `unsettled` to settle permanently, or null if not ready.
  * - Requires at least 8 s of unsettled audio.
@@ -57,11 +80,13 @@ export function findSettlePoint(unsettled: Float32Array, sampleRate = STREAM_SAM
     rms[i] = frameRms(unsettled, i * frameLen, frameLen);
   }
 
+  const quietBelow = quietLevel(rms);
+
   // Find the latest quiet run >= 0.6 s whose cut point is at least 2 s in.
   let bestCut: number | null = null;
   let runStart = -1;
   for (let i = 0; i <= numFrames; i++) {
-    const quiet = i < numFrames && rms[i]! < QUIET_RMS;
+    const quiet = i < numFrames && rms[i]! < quietBelow;
     if (quiet) {
       if (runStart === -1) runStart = i;
     } else if (runStart !== -1) {

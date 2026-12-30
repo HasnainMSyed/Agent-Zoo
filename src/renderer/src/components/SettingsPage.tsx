@@ -61,7 +61,7 @@ const SHORTCUTS: [string[], string][] = [
 ];
 
 /** Settings → Technical → Voice typing: shows speech model install status, size, download and removal. */
-function VoiceSettings() {
+function VoiceSettings({ live, onLive }: { live: boolean; onLive: (v: boolean) => void }) {
   const voice = useVoiceModelState();
   const [removeArmed, setRemoveArmed] = useState(false);
   const [note, setNote] = useState("");
@@ -125,6 +125,9 @@ function VoiceSettings() {
         </div>
       )}
       {note && <span className="muted small" role="status">{note}</span>}
+      <Row title="Show words while I speak" hint="Off: the text appears once, after you press Stop">
+        <Toggle label="Show words while I speak" on={live} onChange={onLive} />
+      </Row>
     </section>
   );
 }
@@ -388,7 +391,7 @@ export function SettingsPage({ update, onUpdate, settings, onChange, dark, user,
           </Row>
         </section>
 
-        <VoiceSettings />
+        <VoiceSettings live={settings.voiceLive} onLive={(v) => set("voiceLive", v)} />
 
         <section id="set-alerts" className="set-card">
           <h2>Alerts</h2>

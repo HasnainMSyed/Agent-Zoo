@@ -388,7 +388,7 @@ code, pre { font-family: var(--font-mono); font-size: 12.5px; }
 .limit-reset { font-size: 11px; color: var(--muted); margin-top: 2px; }
 .usage-details { display: flex; flex-direction: column; gap: 10px; }
 .billing { font-size: 12.5px; }
-.session-cost { display: flex; justify-content: space-between; font-size: 12.5px; padding-top: 6px; border-top: 1px solid var(--line); }
+.session-cost { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: 12.5px; padding-top: 6px; border-top: 1px solid var(--line); }
 .home-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .usage-cell { color: var(--text); }
 
@@ -1009,7 +1009,12 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .theme-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .browser-failed { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; background: var(--canvas); color: var(--text); font-size: 13px; }
 
-.cost-note { margin: 4px 0 0; }
+.session-cost strong { margin-left: auto; }
+.session-cost small { flex-basis: 100%; font-size: 11px; }
+.price-hide, .price-show { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 2px 4px; border-radius: 6px; font: inherit; }
+.price-hide { line-height: 1; font-size: 15px; }
+.price-show { font-size: 11px; align-self: flex-start; padding-left: 0; text-decoration: underline; text-underline-offset: 2px; }
+.price-hide:hover, .price-show:hover { color: var(--text); }
 .setup { gap: 8px; } .setup p { margin: 0; }
 .setup-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(max(250px, 40%), 1fr)); gap: 8px; }
 .setup-list li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); } .setup-list .sa-text { flex: 1; } .setup-list .mascot { flex: none; }

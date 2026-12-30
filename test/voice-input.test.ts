@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { insertTranscriptAtCursor, pickLanguage } from "@shared/voice";
+import { insertTranscriptAtCursor, NOBODY_SPEAKS, noSpeechChance, pickLanguage } from "@shared/voice";
 import { VOICE, cleanTranscript, dictateLocal, isSpeechSilent } from "../src/renderer/src/voice";
 
 afterEach(() => {
@@ -165,6 +165,25 @@ describe("dictateLocal microphone handling", () => {
       onTranscribing: () => { throw new Error("Cancelled audio must be discarded"); },
     })).rejects.toMatchObject({ name: "AbortError" });
     expect(stopTrack).toHaveBeenCalledOnce();
+  });
+});
+
+describe("words nobody said", () => {
+  it("reads how likely it is that nobody speaks", () => {
+    expect(noSpeechChance([0, 9, 0], 1)).toBeGreaterThan(NOBODY_SPEAKS);
+    expect(noSpeechChance([9, 0, 0], 1)).toBeLessThan(0.01);
+    expect(noSpeechChance([], 1)).toBe(0);
+  });
+  it("writes a stuck phrase once, and leaves normal repeats alone", () => {
+    expect(cleanTranscript("Run the tests. " + "Thank you. ".repeat(9))).toBe("Run the tests. Thank you.");
+    expect(cleanTranscript("I'm sorry, ".repeat(100))).toBe("I'm sorry,");
+    expect(cleanTranscript("No, no, no, don't do that.")).toBe("No, no, no, don't do that.");
+    expect(cleanTranscript("Thank you. Thank you.")).toBe("Thank you. Thank you.");
+  });
+  it("stays quick on long text", () => {
+    const at = Date.now(), text = Array.from({ length: 3000 }, (_, i) => `word${i % 7} a`).join(" ");
+    cleanTranscript(text); cleanTranscript("a".repeat(20_000)); cleanTranscript(Array.from({ length: 3000 }, (_, i) => `w${i}`).join(" "));
+    expect(Date.now() - at).toBeLessThan(1000);
   });
 });
 

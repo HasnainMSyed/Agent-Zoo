@@ -69,6 +69,7 @@ export class CodexSession implements AgentSession {
     const def = list.find((m) => m.isDefault);
     const model = this.model ?? def?.id ?? list[0]?.id;
     this.model = model;
+    this.mapper.model = model;
     this.effort ??= def?.defaultReasoningEffort;
     const options: ModelOption[] = visible.map((m) => ({
       id: m.id, label: m.displayName ?? m.id, description: m.description,
@@ -124,6 +125,7 @@ export class CodexSession implements AgentSession {
       if (reopening) this.emit(message);
       if (this.turn !== "starting") return; // stopped while it was still opening
       this.turn = "sent";
+      this.mapper.model = this.model;
       if (reopening) this.emit({ kind: "turn.started" });
       try {
         await this.rpc("turn/start", {

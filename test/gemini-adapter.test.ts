@@ -60,11 +60,12 @@ describe("GeminiMapper", () => {
 
   it("takes the context size from usage updates, not from the turn's running total", () => {
     const m = opened();
+    m.model = "gemini-4-neon";
     m.beginTurn();
     m.feed(update({ sessionUpdate: "usage_update", used: 21245, size: 1048576 }));
     const evs = m.endTurn("end_turn", { inputTokens: 27558, outputTokens: 391, cachedReadTokens: 56442 });
     expect(evs).toEqual([
-      { kind: "usage", inputTokens: 27558, outputTokens: 391, contextWindow: 1048576, contextUsed: 21245 },
+      { kind: "usage", costUsd: expect.closeTo((27558 * 3 + 56442 * 0.15 + 391 * 15) / 1e6, 6), inputTokens: 27558, outputTokens: 391, contextWindow: 1048576, contextUsed: 21245 },
       { kind: "turn.done", ok: true, error: undefined },
     ]);
     expect(m.endTurn("end_turn", { inputTokens: 1 })).toEqual([]);

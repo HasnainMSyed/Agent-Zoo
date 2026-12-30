@@ -3,18 +3,18 @@
 // supplied by the Electron main process over IPC, and never makes network requests.
 
 import { Tensor, env, pipeline, type AutomaticSpeechRecognitionPipeline } from "@huggingface/transformers";
-import { VOICE_MODEL, pickLanguage } from "@shared/voice";
+import { NOBODY_SPEAKS, VOICE_MODEL, noSpeechChance, pickLanguage } from "@shared/voice";
 
 type WorkerInbound =
   | { kind: "init"; ortMjs: ArrayBuffer; ortWasm: ArrayBuffer }
   | { kind: "warm" }
-  | { kind: "transcribe"; jobId: number; audio: Float32Array; language?: string; detectLanguage?: boolean }
+  | { kind: "transcribe"; jobId: number; audio: Float32Array; language?: string; detectLanguage?: boolean; checkSpeech?: boolean }
   | { kind: "modelFile"; reqId: number; data?: ArrayBuffer; error?: string };
 
 type WorkerOutbound =
   | { kind: "ready" }
   | { kind: "readModelFile"; reqId: number; relPath: string }
-  | { kind: "result"; jobId: number; text: string; language?: string }
+  | { kind: "result"; jobId: number; text: string; language?: string; silent?: boolean }
   | { kind: "error"; jobId?: number; message: string };
 
 const ctx = self as unknown as {
@@ -108,17 +108,26 @@ async function getPipeline(): Promise<AutomaticSpeechRecognitionPipeline> {
   return initPromise;
 }
 
-/** The library assumes English unless told otherwise, so ask the model itself which language it hears. */
-async function languageOf(asr: AutomaticSpeechRecognitionPipeline, audio: Float32Array): Promise<string | undefined> {
+/** Whisper Base's id for "nobody is speaking" (<|nocaptions|> in its tokenizer.json). */
+const NO_SPEECH_ID = 50_362;
+
+/**
+ * The model's first step says two things the library doesn't ask for: which language it hears (the library
+ * assumes English), and whether anybody speaks at all. Without the second, Whisper writes down "Thank you."
+ * or "I'm going to go to the bathroom." for a pause with only room noise in it.
+ */
+async function firstImpression(asr: AutomaticSpeechRecognitionPipeline, audio: Float32Array): Promise<{ language?: string; silent: boolean }> {
   const { model, processor } = asr as unknown as {
     model: ((input: Record<string, unknown>) => Promise<{ logits: { data: ArrayLike<number> } }>) & { generation_config: { lang_to_id?: Record<string, number>; decoder_start_token_id: number } };
     processor: (audio: Float32Array) => Promise<{ input_features: unknown }>;
   };
-  const ids = model.generation_config.lang_to_id;
-  if (!ids) return undefined;
   const { input_features } = await processor(audio.subarray(0, 30 * 16_000));
   const { logits } = await model({ input_features, decoder_input_ids: new Tensor("int64", [BigInt(model.generation_config.decoder_start_token_id)], [1, 1]) });
-  return pickLanguage(Object.entries(ids).map(([token, id]) => [token.replace(/[<|>]/g, ""), logits.data[id] ?? -Infinity]), navigator.language);
+  const ids = model.generation_config.lang_to_id;
+  return {
+    language: ids && pickLanguage(Object.entries(ids).map(([token, id]) => [token.replace(/[<|>]/g, ""), logits.data[id] ?? -Infinity]), navigator.language),
+    silent: noSpeechChance(logits.data, NO_SPEECH_ID) >= NOBODY_SPEAKS,
+  };
 }
 
 ctx.addEventListener("message", (event: MessageEvent<WorkerInbound>) => {
@@ -148,7 +157,10 @@ ctx.addEventListener("message", (event: MessageEvent<WorkerInbound>) => {
     void (async () => {
       try {
         const asr = await getPipeline();
-        const language = msg.language ?? (msg.detectLanguage === false ? undefined : await languageOf(asr, msg.audio));
+        const detect = !msg.language && msg.detectLanguage !== false;
+        const first = detect || msg.checkSpeech ? await firstImpression(asr, msg.audio) : undefined;
+        if (first?.silent) { ctx.postMessage({ kind: "result", jobId: msg.jobId, text: "", silent: true }); return; }
+        const language = msg.language ?? (detect ? first?.language : undefined);
         const out = await asr(msg.audio, {
           task: "transcribe",
           ...(language ? { language } : {}),

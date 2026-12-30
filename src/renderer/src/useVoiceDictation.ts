@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { insertTranscriptAtCursor } from "@shared/voice";
 import { dictateLocal } from "./voice";
+import { loadSettings } from "./settings";
 import { useVoiceModelState } from "./components/VoiceSetupCard";
 
 export type DictationStatus = "starting" | "recording" | "transcribing" | null;
@@ -101,7 +102,7 @@ export function useVoiceDictation(
       const transcript = await dictateLocal(controller.signal, {
         onRecording: (stop) => { job.stop = stop; setStatus("recording"); },
         onTranscribing: () => { job.stop = undefined; setStatus("transcribing"); },
-        onInterim: (interim) => { if (!controller.signal.aborted) setLiveText(interim); },
+        ...(loadSettings().voiceLive && { onInterim: (interim: string) => { if (!controller.signal.aborted) setLiveText(interim); } }),
         onLimitReached: () => setNote("Reached the 3-minute recording limit. Finishing up…"),
         onPartialError: (msg) => { partialWarning = msg; setNote(msg); },
       });

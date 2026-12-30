@@ -3,7 +3,7 @@
 // 2. Per-agent live/terminal voice shortcuts kept for Claude (/voice) and Codex (Talk to Codex live).
 
 import type { AgentId } from "@shared/events";
-import { findSettlePoint, joinTranscripts, LANGUAGE_SPEECH_SEC, speechSeconds } from "./voice-stream";
+import { findSettlePoint, joinTranscripts, LANGUAGE_SPEECH_SEC, speechSeconds, splitAtPauses } from "./voice-stream";
 
 export interface AgentVoice {
   terminal: { label: string; title: string; hint: string; typeOnOpen?: () => Promise<string | undefined> };
@@ -41,6 +41,7 @@ const MIN_NEW_PREVIEW_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 0.5);
 export interface DictationHandlers {
   onRecording: (stop: () => void) => void;
   onTranscribing: () => void;
+  /** Leave out to write everything down once, after Stop. */
   onInterim?: (text: string) => void;
   onLimitReached?: () => void;
   onPartialError?: (message: string) => void;
@@ -49,9 +50,12 @@ export interface DictationHandlers {
 const SILENCE_MARKERS = /^\s*(\[(?:blank[_ ]audio|silence|inaudible|no[_ ]audio|no[_ ]speech|music)\]|\((?:blank[_ ]audio|silence|inaudible|no[_ ]audio|no[_ ]speech|music)\)|[.\s])*$/i;
 const INLINE_SILENCE_TAG = /\[(?:blank[_ ]audio|silence|inaudible|no[_ ]audio|no[_ ]speech)\]|\((?:blank[_ ]audio|silence|inaudible|no[_ ]audio|no[_ ]speech)\)/gi;
 
-/** Removes Whisper silence/non-speech placeholder tags and normalizes whitespace. */
+/** The same one to eight words at least five times in a row: Whisper got stuck, nobody says that. */
+const STUCK = /(?<![\p{L}\p{N}])((?:[\p{L}\p{N}'’-]{1,40}[.,!?…]* ){0,7}?[\p{L}\p{N}'’-]{1,40}[.,!?…]*)(?: \1){4,}(?![\p{L}\p{N}])/giu;
+
+/** Removes Whisper silence/non-speech placeholder tags, stuck repeats and extra whitespace. */
 export function cleanTranscript(raw: string): string {
-  const cleaned = raw.replace(INLINE_SILENCE_TAG, " ").replace(/\s+/g, " ").trim();
+  const cleaned = raw.replace(INLINE_SILENCE_TAG, " ").replace(/\s+/g, " ").trim().replace(STUCK, "$1");
   if (!cleaned || SILENCE_MARKERS.test(cleaned)) return "";
   return cleaned;
 }
@@ -130,12 +134,14 @@ async function decodeTo16kMono(blob: Blob): Promise<Float32Array> {
 type WorkerInbound =
   | { kind: "ready" }
   | { kind: "readModelFile"; reqId: number; relPath: string }
-  | { kind: "result"; jobId: number; text: string; language?: string }
+  | { kind: "result"; jobId: number; text: string; language?: string; silent?: boolean }
   | { kind: "error"; jobId?: number; message: string };
 
 interface TranscribeResult {
   text: string;
   language?: string;
+  /** Nobody spoke in this piece. */
+  silent?: boolean;
 }
 
 class SpeechWorkerClient {
@@ -185,7 +191,7 @@ class SpeechWorkerClient {
           if (this.activeJob?.jobId === msg.jobId) {
             const job = this.activeJob;
             this.activeJob = null;
-            job.resolve({ text: msg.text, language: msg.language });
+            job.resolve({ text: msg.text, language: msg.language, silent: msg.silent });
           }
           return;
         }
@@ -251,7 +257,7 @@ class SpeechWorkerClient {
     }
   }
 
-  async transcribe(pcm: Float32Array, signal: AbortSignal, opts?: { language?: string; detectLanguage?: boolean }): Promise<TranscribeResult> {
+  async transcribe(pcm: Float32Array, signal: AbortSignal, opts?: { language?: string; detectLanguage?: boolean; checkSpeech?: boolean }): Promise<TranscribeResult> {
     signal.throwIfAborted();
     await this.ensureWorker();
     signal.throwIfAborted();
@@ -278,6 +284,7 @@ class SpeechWorkerClient {
         audio: copy,
         language: opts?.language,
         detectLanguage: opts?.detectLanguage,
+        checkSpeech: opts?.checkSpeech,
       }, [copy.buffer]);
     });
   }
@@ -331,16 +338,17 @@ export async function dictateLocal(signal: AbortSignal, handlers: DictationHandl
   let settledText = "";
   let lastPassSamples = 0;
   let lastUnsettledText = "";
+  let someoneSpoke = false; // in the stretch being previewed, so its next preview needn't check again
   let lockedLang: string | undefined;
   let slowMode = false;
   let stopping = false;
   let inFlight: Promise<void> | null = null;
   let tickTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const runPass = async (slice: Float32Array, pcmTotal: Float32Array, forceDetect: boolean): Promise<string> => {
+  const runPass = async (slice: Float32Array, pcmTotal: Float32Array, forceDetect: boolean, checkSpeech = true): Promise<string> => {
     const shouldDetect = !lockedLang && (forceDetect || speechSeconds(pcmTotal) >= LANGUAGE_SPEECH_SEC);
     const t0 = performance.now();
-    const res = await speechWorker.transcribe(slice, signal, { language: lockedLang, detectLanguage: shouldDetect });
+    const res = await speechWorker.transcribe(slice, signal, { language: lockedLang, detectLanguage: shouldDetect, checkSpeech });
     if (performance.now() - t0 > SLOW_PASS_MS) slowMode = true;
     if (shouldDetect && res.language) lockedLang = res.language;
     return cleanTranscript(res.text);
@@ -383,6 +391,7 @@ export async function dictateLocal(signal: AbortSignal, handlers: DictationHandl
               settledSamples += settleAt;
               lastPassSamples = settledSamples;
               lastUnsettledText = "";
+              someoneSpoke = false;
               return;
             }
             try {
@@ -392,6 +401,7 @@ export async function dictateLocal(signal: AbortSignal, handlers: DictationHandl
               settledSamples += settleAt;
               lastPassSamples = settledSamples;
               lastUnsettledText = "";
+              someoneSpoke = false;
               // Words after the cut were already on screen: hear them again straight away instead of taking them off.
               if (slowMode || isSpeechSilent(unsettled.subarray(settleAt))) handlers.onInterim?.(settledText); else next = 0;
             } catch {
@@ -405,8 +415,9 @@ export async function dictateLocal(signal: AbortSignal, handlers: DictationHandl
           if (pcm.length - lastPassSamples < MIN_NEW_PREVIEW_SAMPLES) return;
           if (isSpeechSilent(unsettled)) return;
           try {
-            const piece = await runPass(unsettled, pcm, false);
+            const piece = await runPass(unsettled, pcm, false, !someoneSpoke);
             if (signal.aborted) return;
+            someoneSpoke ||= Boolean(piece);
             lastUnsettledText = piece;
             lastPassSamples = pcm.length;
             const combined = joinTranscripts(settledText, lastUnsettledText);
@@ -423,7 +434,7 @@ export async function dictateLocal(signal: AbortSignal, handlers: DictationHandl
     };
 
     recorder.start(250);
-    if (handlers.onInterim) speechWorker.warm();
+    speechWorker.warm();
     const timer = setTimeout(() => {
       handlers.onLimitReached?.();
       stop();
@@ -483,12 +494,15 @@ export async function dictateLocal(signal: AbortSignal, handlers: DictationHandl
     finalTail = lastUnsettledText;
   } else if (!isSpeechSilent(unsettled)) {
     try {
-      finalTail = await runPass(unsettled, pcm, !lockedLang);
+      for (const piece of splitAtPauses(unsettled)) {
+        if (!isSpeechSilent(piece)) finalTail = joinTranscripts(finalTail, await runPass(piece, pcm, !lockedLang));
+      }
     } catch (err) {
       if (signal.aborted) throw err;
-      if (heardSoFar) {
+      const kept = finalTail ? joinTranscripts(settledText, finalTail) : heardSoFar;
+      if (kept) {
         handlers.onPartialError?.("Kept the text heard so far. The last part couldn't be transcribed.");
-        return heardSoFar;
+        return kept;
       }
       throw err;
     }

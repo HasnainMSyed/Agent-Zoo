@@ -3,6 +3,7 @@
 
 import type { AgentEvent, DiffHunk } from "@shared/events";
 import type { ModelOption } from "@shared/commands";
+import { CostCount } from "@shared/prices";
 import { AcpMapperBase, toolKind, type Json, type Tool } from "./acp-mapper";
 
 /** Antigravity's names for tool inputs, and the ones this app uses for every agent. */
@@ -62,6 +63,7 @@ export function fileDiff(oldText: string, newText: string, around = 3): DiffHunk
 
 export class GeminiMapper extends AcpMapperBase {
   private totals = { input: 0, output: 0 };
+  private cost = new CostCount();
   private options: ModelOption[] = [];
   private modes: string[] = [];
   private effort: string | undefined;
@@ -135,7 +137,7 @@ export class GeminiMapper extends AcpMapperBase {
   }
 
   private usage(): AgentEvent {
-    return { kind: "usage", inputTokens: this.totals.input, outputTokens: this.totals.output, contextWindow: this.contextWindow, contextUsed: this.contextUsed };
+    return { kind: "usage", costUsd: this.cost.usd, inputTokens: this.totals.input, outputTokens: this.totals.output, contextWindow: this.contextWindow, contextUsed: this.contextUsed };
   }
 
   protected extra(method: string, p: Json): AgentEvent[] {
@@ -161,6 +163,8 @@ export class GeminiMapper extends AcpMapperBase {
     if (!events.length || !usage) return events;
     this.totals.input += Number(usage.inputTokens ?? 0);
     this.totals.output += Number(usage.outputTokens ?? 0);
+    // Thinking is already part of outputTokens; what came from the cache isn't part of inputTokens.
+    this.cost.add(this.model, { input: Number(usage.inputTokens ?? 0), cached: Number(usage.cachedReadTokens ?? 0), output: Number(usage.outputTokens ?? 0) });
     return [this.usage(), ...events];
   }
 }

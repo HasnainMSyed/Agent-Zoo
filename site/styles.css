@@ -119,6 +119,7 @@ em svg { position: absolute; bottom: -.27em; left: 0; width: 100%; height: .29em
 .btn .icon { font-size: 1.25em }
 #main-download small { display: block; font-size: .8rem; font-weight: 500 }
 .watch, #other { display: inline-flex; align-items: center; gap: 6px; padding-block: 12px; font-size: .92rem }
+#popularity { margin: 14px 0 0; font-size: .92rem; opacity: .8 }
 .watch:hover, #other:hover { text-decoration: underline }
 .art { position: relative; aspect-ratio: 560 / 510 }
 .art::before {
