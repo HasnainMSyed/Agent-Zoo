@@ -1,5 +1,6 @@
 // Agents in ordinary terminals, and the phone page: src/main/together/remote.ts.
 
+import type { AgentId } from "./events";
 import "./together";
 
 export interface RemoteState {
@@ -21,6 +22,8 @@ declare module "./together" {
     /** A fresh one-time link for a new phone, with its QR code. */
     "remote:pair": { in: { address: string }; out: { link: string; qr: boolean[][]; until: number } };
     "remote:forget": { in: { id: string }; out: void };
+    /** Shares known desktop project folders and default approval modes with the phone server. */
+    "remote:sync": { in: { projects?: string[]; modes?: Partial<Record<AgentId, string>> }; out: void };
     /** A new secret address for terminal agents; the old one stops working. */
     "remote:new-join": { in: Record<string, never>; out: void };
   }

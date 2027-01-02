@@ -1,2 +1,4 @@
 .phone-pair { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 10px 0; }
+.phone-pair-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.phone-port { margin-top: 6px; }
 .qr { width: 210px; height: 210px; border-radius: var(--r-md); }

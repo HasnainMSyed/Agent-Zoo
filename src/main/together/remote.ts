@@ -17,7 +17,13 @@ const PORTS = 20;
 /** A terminal agent that hasn't called for this long has probably left. */
 const GONE_MS = 45 * 60_000;
 
-export function addRemote(core: ZooCore, ports = { join: JOIN_PORT, phone: PHONE_PORT }) {
+function testPort(name: string, fallback: number): number {
+  if (!process.env.AGENTS_GUI_SCREENSHOT) return fallback;
+  const n = Number(process.env[name]);
+  return Number.isInteger(n) && n >= 1024 && n <= 65535 ? n : fallback;
+}
+
+export function addRemote(core: ZooCore, ports = { join: testPort("AGENTS_GUI_JOIN_PORT", JOIN_PORT), phone: testPort("AGENTS_GUI_PHONE_PORT", PHONE_PORT) }) {
   core.defaults({ terminalAgents: false, phone: false });
   const secret = core.store<{ join: string }>("terminal-key", { join: "" });
   // The address is kept by terminal agents and phones, so the first port that worked is used from then on.
@@ -33,6 +39,8 @@ export function addRemote(core: ZooCore, ports = { join: JOIN_PORT, phone: PHONE
   });
   const tell = () => core.tell("remote:state", state());
   phone.changed = tell;
+
+  const phoneHost = process.env.AGENTS_GUI_SCREENSHOT && process.env.AGENTS_GUI_PHONE_HOST === "127.0.0.1" ? "127.0.0.1" : "0.0.0.0";
 
   async function listen(what: "join" | "phone", start: (port: number) => Promise<void>) {
     const saved = kept.value[what];
@@ -59,7 +67,7 @@ export function addRemote(core: ZooCore, ports = { join: JOIN_PORT, phone: PHONE
     if (want.phone !== on.phone) {
       on.phone = want.phone;
       errors.phone = undefined;
-      if (on.phone) await listen("phone", (port) => phone.start(port)).catch((err) => { on.phone = false; phone.stop(); errors.phone = busy(err, "Phone access"); });
+      if (on.phone) await listen("phone", (port) => phone.start(port, phoneHost)).catch((err) => { on.phone = false; phone.stop(); errors.phone = busy(err, "Phone access"); });
       else phone.stop();
     }
     tell();
@@ -112,6 +120,7 @@ export function addRemote(core: ZooCore, ports = { join: JOIN_PORT, phone: PHONE
   core.handle("remote:state", state);
   core.handle("remote:pair", ({ address }) => phone.pair(address));
   core.handle("remote:forget", ({ id }) => { phone.forget(id); tell(); });
+  core.handle("remote:sync", (data) => { phone.syncDesktop(data); });
   core.handle("remote:new-join", async () => {
     // Also the way out when another program took the port: the next free one is used.
     if (errors.join) { kept.value.join = undefined; kept.save(); await later(); }
