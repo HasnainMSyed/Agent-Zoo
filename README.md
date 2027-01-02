@@ -49,7 +49,9 @@ Agent Zoo is young and changes quickly. If something breaks, [tell us](https://g
 - **Pictures:** paste or drop them into the message box, for any agent.
 - **Write as a document:** the message box grows into a Markdown editor for long prompts, and never sends by accident.
 - **Model and effort** in one place, with a slider for how hard the agent should think.
-- **One project at a time** in the sidebar, with plan usage at a glance.
+- **Maths, colours and media in chat:** LaTeX formulas, coloured code, pictures, video, sound and PDFs. Files from the web load only when you ask.
+- **Your projects as icons** or as a list, each with its own icon and colour.
+- **Plan usage at a glance,** with the day and time each 5-hour and weekly limit resets.
 
 ### Agents that work together
 
@@ -62,7 +64,15 @@ Agent Zoo is young and changes quickly. If something breaks, [tell us](https://g
 - **Plan limits:** agents see how much is used and when it resets, and hold work for each other when a reset is close.
 - **Switch agent** in the middle of a conversation, get a **second opinion**, or open a **side chat**.
 - **Tasks, schedules and workflows,** plus one list of everything that needs you. Schedules run while Agent Zoo is open.
-- **Terminal agents and your phone** can join in. Both are off until you turn them on in Settings → Together. The phone connection isn't encrypted, so use it only on a network you trust.
+- **Agents in ordinary terminals** can join in, once you turn that on in Settings → Together.
+
+### A list for everything you notice
+
+Press **Ctrl+Shift+L** (⇧⌘L on a Mac) anywhere and write down what's wrong, with a screenshot if you have one. It's kept with the project and interrupts nobody. When you have enough for a new version, choose the ones you want and hand them to an agent in one go. What it fixes comes back as "ready to check", and only you close it.
+
+### Your phone
+
+Turn on **Settings → Together → Phone access** and scan the code. You can follow your agents, answer them, start a chat in a project you already use, write down a problem and see when your limits reset. At home it works over your own network without encryption, so use it only on one you trust. [Away from home, use Tailscale.](docs/PHONE.md)
 
 ### Agents in the browser
 

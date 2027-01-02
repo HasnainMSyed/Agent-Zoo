@@ -44,6 +44,10 @@ Main: `core.handle("mail:list", fn)`, `core.tell("mail:changed", x)`. Page: `win
 
 **The board** (`Board.tsx`, order in `shared/board.ts`). Everything that waits for the user in a chat is one card at a time with arrows: stopped agents first, then new helpers, urgent letters, the rest, and the oldest first within each. A new arrival never replaces the card on screen. What a chat's own helpers ask can be answered there too. "Needs you" on the left uses the same order for all chats.
 
+**Problems** (`tasks.ts`, `shared/tasks.ts`, `Problems.tsx`). A problem is a task with `problem: true`, on the same board and with the same ids, so `zoo_tasks` needs nothing new. An agent's "done" becomes `check`; only the user closes or reopens one. `tasks:handover` puts several in one message from the user, urgent first, with their pictures, and refuses text with an `<agent-zoo` tag, because agents can write problems down too (`by`). Pictures are files in `together/problem-pictures`, deleted with their problem.
+
+**Reset times** are always written with `resetLine` or `clock` from `shared/budget.ts`. The phone writes its own, in the phone's time zone.
+
 **Cutting in.** Use `core.makeWay(sessionId, itemId)`, never a plain interrupt: it lets the running edits and commands finish first. Only the user's Stop is immediate.
 
 **Urgent letters** pass the user's review, a paused crew and plan limits, because they are worthless later. In return an agent gets three in ten minutes; further ones go as ordinary letters. They still count towards the pause, and the Mailroom shows them.

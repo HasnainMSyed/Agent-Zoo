@@ -87,8 +87,8 @@ export function BrowserPane({ agent, visible, width, setWidth, onHide }: { agent
     setFailed(null);
     setUrl(next);
     setTyped(next);
-    wantUrl.current = next;
     if (view.current && ready.current) view.current.loadURL(next).catch(() => {});
+    else wantUrl.current = next; // the page isn't there yet; it opens as soon as it is
   }, []);
 
   // Open links handed off from chat cards (both before and after first mount).
@@ -112,14 +112,10 @@ export function BrowserPane({ agent, visible, width, setWidth, onHide }: { agent
     };
     w.addEventListener("dom-ready", () => {
       ready.current = true;
+      // Only once: this also runs for every page you go to after it.
       const target = wantUrl.current;
-      if (target) {
-        try {
-          if (w.getURL() !== target) w.loadURL(target).catch(() => {});
-        } catch {
-          w.loadURL(target).catch(() => {});
-        }
-      }
+      wantUrl.current = null;
+      if (target) w.loadURL(target).catch(() => {});
     });
     w.addEventListener("did-start-loading", () => { setFailed(null); setNav((n) => ({ ...n, loading: true })); });
     w.addEventListener("did-fail-load", (ev) => {
