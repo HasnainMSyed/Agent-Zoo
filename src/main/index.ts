@@ -1,7 +1,8 @@
 /// <reference types="electron-vite/node" />
 import { app, BrowserWindow, clipboard, dialog, ipcMain, session, systemPreferences } from "electron";
 import { problemLog } from "./problem-log";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import type { AgentEvent, AgentId, SessionCommand } from "@shared/events";
@@ -22,7 +23,7 @@ import { takeOverClaude } from "./live-sessions";
 import { githubReport, githubStar, githubUser } from "./github";
 import { removalInfo, removeApp } from "./removal";
 import { installUpdate, startUpdates, updateState, checkForUpdates } from "./updater";
-import { copiedFiles, createEntry, fileStat, importInto, inside, listDir, moveEntry, readFileFor, renameEntry, writeFileFor } from "./files";
+import { copiedFiles, createEntry, fetchRemoteMedia, fileStat, importInto, inside, listDir, moveEntry, readFileFor, readMediaFor, renameEntry, verifyPdfForOpen, writeFileFor } from "./files";
 import { localServers } from "./local-servers";
 import { guardBrowserPage, PARTITION as BROWSER_PARTITION, setUpBrowserSession } from "./browser-pane";
 import { AgentPages } from "./agent-page";
@@ -208,9 +209,26 @@ ipcMain.handle("files:pick", async (_e, sessionId: string, dirRel: string, kind:
   return importInto(root, dirRel, r.filePaths);
 });
 ipcMain.handle("files:reveal", async (_e, sessionId: string, rel: string) => {
-  const { inside } = await import("./files");
   const { shell } = await import("electron");
   shell.showItemInFolder(await inside(folderFor(sessionId), rel));
+});
+ipcMain.handle("files:readMedia", (event, sessionId: string, ref: unknown) => {
+  assertMainWindow(event);
+  if (typeof ref !== "string") throw new Error("Bad file path.");
+  return readMediaFor(folderFor(sessionId), ref);
+});
+ipcMain.handle("files:openPdf", async (event, sessionId: string, ref: unknown) => {
+  assertMainWindow(event);
+  if (typeof ref !== "string") throw new Error("Bad file path.");
+  const target = await verifyPdfForOpen(folderFor(sessionId), ref);
+  const { shell } = await import("electron");
+  const err = await shell.openPath(target);
+  if (err) throw new Error(err);
+});
+ipcMain.handle("media:fetchRemote", (event, url: unknown) => {
+  assertMainWindow(event);
+  if (typeof url !== "string") return { ok: false as const, reason: "Invalid web address." };
+  return fetchRemoteMedia(url);
 });
 // Claude Code's voice mode setting (~/.claude/settings.json); only these two fields are read.
 ipcMain.handle("claude:voiceOn", () => {
@@ -329,6 +347,47 @@ app.whenReady().then(async () => {
   usage = new UsageStore((all) => { win?.webContents.send("usage:update", all); zoo.pump(); });
   // Main app session permissions: audio-only microphone (never camera), alerts, clipboard, fullscreen.
   const APP_PERMS = new Set(["local-fonts", "notifications", "clipboard-sanitized-write", "clipboard-read", "fullscreen"]);
+  const rendererRoot = resolve(import.meta.dirname, "../renderer");
+  const devUrl = process.env.ELECTRON_RENDERER_URL ? new URL(process.env.ELECTRON_RENDERER_URL) : null;
+  const appCsp = devUrl
+    ? `default-src 'none'; script-src 'self' 'unsafe-inline' blob: 'wasm-unsafe-eval' ${devUrl.origin}; style-src 'self' 'unsafe-inline' ${devUrl.origin}; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' blob: ${devUrl.origin} ws://${devUrl.host} wss://${devUrl.host}; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
+    : "default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+  // Keep the main renderer window isolated from direct remote network fetches and outside file:// paths.
+  // Browser pane and agent webviews run in their own partitions and are unaffected.
+  session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
+    if (!win || details.webContentsId !== win.webContents.id) { callback({}); return; }
+    const url = details.url;
+    if (url.startsWith("file://")) {
+      try {
+        const target = resolve(fileURLToPath(url));
+        const allowed = target === rendererRoot || target.startsWith(rendererRoot + sep);
+        callback({ cancel: !allowed });
+      } catch {
+        callback({ cancel: true });
+      }
+      return;
+    }
+    if (/^(https?|wss?):\/\//i.test(url)) {
+      if (devUrl) {
+        try {
+          if (new URL(url).host === devUrl.host) { callback({}); return; }
+        } catch { /* fall through to cancel */ }
+      }
+      callback({ cancel: true });
+      return;
+    }
+    callback({});
+  });
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    if (!win || details.webContentsId !== win.webContents.id) { callback({}); return; }
+    const headers = { ...details.responseHeaders };
+    for (const k of Object.keys(headers)) {
+      if (k.toLowerCase() === "content-security-policy") delete headers[k];
+    }
+    headers["Content-Security-Policy"] = [appCsp];
+    callback({ responseHeaders: headers });
+  });
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
     if (wc !== win?.webContents) { callback(false); return; }
     if (permission === "media") {

@@ -1,0 +1,411 @@
+/* Rich chat rendering: LaTeX maths, Lezer syntax colours, and inline media cards.
+   All font sizes are relative (em) so they scale automatically with the message text size & font settings. */
+
+/* ---------- LaTeX maths ---------- */
+/* Reset KaTeX equation counters inside .md so container-type on .main-col never isolates body's counter-reset. */
+.md {
+  counter-reset: katexEqnNo mmlEqnNo;
+}
+
+.md .math-inline {
+  display: inline;
+}
+
+.md .math-block-group {
+  margin: .6em 0;
+}
+
+.md .math-display-wrap {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  margin: .65em 0;
+  border-radius: var(--r-md);
+}
+
+.md .math-block-group > .math-display-wrap {
+  margin: .35em 0;
+}
+
+.md .math-display-scroll {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: .45em .6em;
+  text-align: center;
+  scrollbar-width: thin;
+}
+
+/* Keep KaTeX's own display wrapper inside our bounded scroll box so wide equations never widen the chat. */
+.md .math-display-scroll .katex-display {
+  margin: 0;
+  overflow: visible;
+  display: inline-block;
+  min-width: 100%;
+}
+
+.md .katex {
+  font-size: 1.12em;
+  color: inherit;
+}
+
+.md .math-copy {
+  position: absolute;
+  top: .25em;
+  right: .35em;
+  padding: .2em .55em;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: .75em;
+  line-height: 1.35;
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity .14s var(--ease), color .14s var(--ease), border-color .14s var(--ease);
+}
+
+.md .math-display-wrap:hover .math-copy,
+.md .math-display-wrap:focus-within .math-copy,
+.md .math-copy.copied {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.md .math-copy:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+
+.md .math-copy.copied {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 50%, var(--line));
+}
+
+/* Quiet fallback for invalid TeX or formulas still streaming in (never red). */
+.md .math-fallback {
+  font-family: var(--font-mono);
+  font-size: .9em;
+  color: var(--muted);
+  background: var(--surface-2);
+  padding: .08em .35em;
+  border-radius: 4px;
+}
+
+.md .math-fallback-block,
+.md .math-pending {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: .55em 0;
+  padding: .55em .8em;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: .88em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md .math-pending code {
+  font: inherit;
+  color: inherit;
+  background: none;
+  padding: 0;
+}
+
+/* ---------- Code block syntax highlighting (supplements .tok-* in styles.css) ---------- */
+.md .codeblock pre code {
+  font-size: 1em;
+}
+
+.md .codeblock-bar {
+  font-size: .82em;
+}
+
+.md .codeblock-bar button {
+  font-size: 1em;
+}
+
+.md .codeblock-bar button:hover {
+  color: var(--text);
+}
+
+.md .codeblock .tok-operator {
+  color: color-mix(in srgb, var(--accent) 45%, var(--text));
+}
+
+.md .codeblock .tok-regexp,
+.md .codeblock .tok-escape {
+  color: color-mix(in srgb, #e5a93c 80%, var(--text));
+}
+
+.md .codeblock .tok-macroName,
+.md .codeblock .tok-special {
+  color: color-mix(in srgb, #56b6c2 80%, var(--text));
+}
+
+.md .codeblock .tok-inserted {
+  color: var(--add-fg);
+}
+
+.md .codeblock .tok-deleted {
+  color: var(--del-fg);
+}
+
+/* ---------- Inline media & security cards ---------- */
+.md .rich-img-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  gap: .3em;
+  max-width: 100%;
+  margin: .4em 0;
+  vertical-align: top;
+}
+
+.md .rich-img-btn {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  overflow: hidden;
+  cursor: zoom-in;
+  line-height: 0;
+  transition: border-color .14s var(--ease);
+}
+
+.md .rich-img-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+}
+
+.md .rich-img-btn img {
+  display: block;
+  max-width: 100%;
+  max-height: 24em;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.md .rich-media-caption {
+  display: block;
+  font-size: .82em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.md .rich-media-player {
+  display: flex;
+  flex-direction: column;
+  gap: .4em;
+  max-width: 100%;
+  margin: .45em 0;
+  padding: .6em .75em;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.md .rich-media-player audio {
+  width: 100%;
+  max-width: 28em;
+  height: 2.4em;
+}
+
+.md .rich-media-video {
+  padding: .45em;
+  width: fit-content;
+}
+
+.md .rich-media-video video {
+  display: block;
+  max-width: 100%;
+  max-height: 24em;
+  border-radius: var(--r-sm);
+  background: #000;
+}
+
+.md .rich-media-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .6em;
+  flex-wrap: wrap;
+}
+
+.md .rich-media-name {
+  font-weight: 500;
+  font-size: .92em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.md .rich-media-sub {
+  font-size: .8em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.md .rich-remote-card,
+.md .rich-pdf-card {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: .75em;
+  flex-wrap: wrap;
+  max-width: 100%;
+  margin: .4em 0;
+  padding: .55em .8em;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.md .rich-remote-info,
+.md .rich-pdf-info {
+  display: flex;
+  flex-direction: column;
+  gap: .12em;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.md .rich-remote-title {
+  font-size: .9em;
+  color: var(--text);
+}
+
+.md .rich-remote-alt {
+  font-size: .8em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.md .rich-remote-err {
+  font-size: .8em;
+  color: var(--bad);
+}
+
+.md .rich-remote-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  flex-shrink: 0;
+}
+
+.md .rich-pdf-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.5em;
+  padding: .35em .45em;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-weight: 700;
+  font-size: .78em;
+  letter-spacing: .04em;
+  flex-shrink: 0;
+}
+
+.md .rich-btn {
+  padding: .3em .7em;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--canvas);
+  color: var(--text);
+  font-family: inherit;
+  font-size: .84em;
+  font-weight: 500;
+  line-height: 1.3;
+  transition: border-color .14s var(--ease), background .14s var(--ease);
+}
+
+.md .rich-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+.md .rich-btn:disabled {
+  opacity: .55;
+}
+
+.md .rich-btn-quiet {
+  background: none;
+  color: var(--muted);
+}
+
+.md .rich-btn-quiet:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.md .rich-remote-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .4em;
+  flex-wrap: wrap;
+}
+
+.md .rich-btn-inline {
+  padding: .1em .45em;
+  font-size: .8em;
+  vertical-align: baseline;
+}
+
+.md .rich-remote-link-expanded {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .25em;
+  max-width: 100%;
+}
+
+.md .rich-media-note {
+  display: inline-block;
+  font-size: .88em;
+  color: var(--muted);
+  padding: .15em .45em;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.md .rich-local-link {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: .92em;
+}
+
+.md .rich-media-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .45em;
+  margin-top: .55em;
+}
+
+.md .rich-media-strip:empty {
+  display: none;
+}
+
+.rich-lightbox {
+  padding: 0;
+}
+
+/* Holds the place of a file that's read once it comes near. */
+.md .rich-media-wait {
+  display: inline-block;
+  min-width: 1px;
+  min-height: 1px;
+  color: var(--muted);
+}
+
+/* A table keeps its distance from what follows, and a sound player has room for its timeline. */
+.md table { margin-bottom: .8em; }
+.md .rich-media-player audio { min-width: min(18em, 100%); }

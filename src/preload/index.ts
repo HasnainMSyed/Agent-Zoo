@@ -3,6 +3,7 @@ import type { AgentEvent, AgentId, SessionCommand, SessionInfo } from "@shared/e
 import type { ZooCalls, ZooEvents } from "@shared/together";
 import type { AccountInfo, PastSession, UsageLimits } from "@shared/commands";
 import type { MicAccessStatus, VoiceModelState } from "@shared/voice";
+import type { LocalMediaResult, RemoteMediaResult } from "@shared/media";
 
 const api = {
   /** fork: open a copy of the resumed conversation (Claude and Codex). */
@@ -74,6 +75,12 @@ const api = {
     pick: (sessionId: string, dirRel: string, kind: "files" | "folder"): Promise<{ added: { rel: string; dir: boolean }[]; failed: { name: string; reason: string }[] } | null> => ipcRenderer.invoke("files:pick", sessionId, dirRel, kind),
     pathFor: (file: File): string => { try { return webUtils.getPathForFile(file); } catch { return ""; } },
     reveal: (sessionId: string, rel: string): Promise<void> => ipcRenderer.invoke("files:reveal", sessionId, rel),
+    readMedia: (sessionId: string, ref: string): Promise<LocalMediaResult> => ipcRenderer.invoke("files:readMedia", sessionId, ref),
+    openPdf: (sessionId: string, ref: string): Promise<void> => ipcRenderer.invoke("files:openPdf", sessionId, ref),
+  },
+  /** Explicit user-triggered remote media loading (never called automatically). */
+  media: {
+    fetchRemote: (url: string): Promise<RemoteMediaResult> => ipcRenderer.invoke("media:fetchRemote", url),
   },
   /** Brings the app window forward (clicking a desktop alert). */
   focusWindow: (): Promise<void> => ipcRenderer.invoke("app:focus"),

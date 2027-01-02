@@ -32,7 +32,7 @@ export function Items({ items, onDecide }: { items: Item[]; onDecide: (id: strin
         if (envs.length) return envs.map((env, n) => <EnvelopeCard key={`${it.id}:${n}`} env={env} />);
         return <div key={it.id} className="msg-user"><div className="bubble">{it.images && <Pictures images={it.images} />}{it.text}</div></div>;
       }
-      case "assistant": return <div key={it.id} className={`msg-assistant ${it.streaming ? "streaming" : ""}`}><Markdown text={it.text} /></div>;
+      case "assistant": return <div key={it.id} className={`msg-assistant ${it.streaming ? "streaming" : ""}`}><Markdown text={it.text} streaming={it.streaming} /></div>;
       case "thinking": return <Thinking key={it.id} text={it.text} streaming={it.streaming} />;
       case "tool": return <ToolCard key={it.id} item={it} renderChildren={render} />;
       case "permission": return <ApprovalCard key={it.id} item={it} onDecide={(d) => onDecide(it.id, d)} />;

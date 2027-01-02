@@ -2,9 +2,10 @@
 // that folder and is refused if it points outside it (including through a symlink).
 
 import { constants } from "node:fs";
-import { copyFile, cp, link, lstat, mkdir, readdir, readFile, readlink, realpath, rename, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { copyFile, cp, link, lstat, mkdir, open, readdir, readFile, readlink, realpath, rename, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { MEDIA_EXT, type LocalMediaResult, type MediaKind, type RemoteMediaResult } from "@shared/media";
 
 export interface FileEntry { name: string; dir: boolean }
 export interface ImportResult {
@@ -263,4 +264,238 @@ export function copiedFiles(text: string): string[] {
   return text.split(/[\r\n\0]+/).flatMap((line) => {
     try { return line.startsWith("file://") ? [fileURLToPath(line)] : []; } catch { return []; }
   });
+}
+
+export const MEDIA_LIMITS: Record<MediaKind, number> = {
+  image: 10 * 1024 * 1024,
+  audio: 32 * 1024 * 1024,
+  video: 50 * 1024 * 1024,
+  pdf: 200 * 1024 * 1024,
+};
+
+/** Converts a local media reference (relative path, absolute path, or file:// URL) into an OS path candidate. */
+function normalizeLocalRef(ref: string): string | null {
+  if (typeof ref !== "string") return null;
+  const trimmed = ref.trim();
+  if (!trimmed || trimmed.includes("\0") || /[\x00-\x1f]/.test(trimmed)) return null;
+  // Never accept non-file URL schemes (http, https, data, javascript, etc.).
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+    if (!/^file:/i.test(trimmed)) return null;
+    try {
+      const u = new URL(trimmed);
+      if (u.hostname && u.hostname !== "localhost") return null;
+      return fileURLToPath(u);
+    } catch {
+      return null;
+    }
+  }
+  return trimmed.split(/[?#]/, 1)[0] ?? "";
+}
+
+/** "//server/share" or "\\\\server\\share": a file on another computer. */
+const isNetworkPath = (path: string) => /^[\\/]{2}/.test(path);
+
+/** Resolves a media file strictly inside root (following symlinks via realpath). */
+async function resolveExistingMedia(root: string, ref: string): Promise<
+  | { ok: true; real: string; rel: string; realRoot: string }
+  | { ok: false; kind: "outside" | "not-found" | "unsupported"; reason: string }
+> {
+  const candidate = normalizeLocalRef(ref);
+  if (!candidate) return { ok: false, kind: "unsupported", reason: "That doesn't look like a local file path." };
+
+  const realRoot = await realpath(root);
+  const attempts = [candidate];
+  try {
+    const decoded = decodeURIComponent(candidate);
+    if (decoded !== candidate && !decoded.includes("\0") && !/[\x00-\x1f]/.test(decoded)) attempts.push(decoded);
+  } catch { /* invalid percent-encoding: only try raw */ }
+
+  let lastNotFound = false;
+  for (const rel of attempts) {
+    const full = resolve(realRoot, rel);
+    // Windows signs in to "\\server\share" as soon as it looks there, so another computer's path is refused unseen.
+    if (isNetworkPath(rel) || (isNetworkPath(full) && !isNetworkPath(realRoot))) {
+      return { ok: false, kind: "outside", reason: "That file is outside this session's folder." };
+    }
+    let real: string;
+    try {
+      real = await realpath(full);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") {
+        // Still check if a non-existent lexical path tries to escape root so callers get "outside" instead of "not-found".
+        const relLex = relative(realRoot, full);
+        if (relLex.startsWith("..") || isAbsolute(relLex)) {
+          return { ok: false, kind: "outside", reason: "That file is outside this session's folder." };
+        }
+        lastNotFound = true;
+        continue;
+      }
+      return { ok: false, kind: "outside", reason: "That file couldn't be opened." };
+    }
+    if (real !== realRoot && !real.startsWith(realRoot + sep)) {
+      return { ok: false, kind: "outside", reason: "That file is outside this session's folder." };
+    }
+    return { ok: true, real, rel: relative(realRoot, real).split(sep).join("/"), realRoot };
+  }
+
+  return lastNotFound
+    ? { ok: false, kind: "not-found", reason: "That file couldn't be found." }
+    : { ok: false, kind: "outside", reason: "That file is outside this session's folder." };
+}
+
+/** Reads the first 5 bytes of a file to verify PDF magic bytes (`%PDF-`). */
+async function hasPdfHeader(filePath: string): Promise<boolean> {
+  const fh = await open(filePath, "r");
+  try {
+    const buf = Buffer.alloc(5);
+    const { bytesRead } = await fh.read(buf, 0, 5, 0);
+    return bytesRead === 5 && buf.toString("ascii") === "%PDF-";
+  } finally {
+    await fh.close();
+  }
+}
+
+/**
+ * Safely reads an image, audio, video, or PDF metadata from inside the session's folder.
+ * Enforces realpath containment (blocking `..` and symlinks outside root), regular-file checks,
+ * MIME allowlist, and per-type size limits. Never exposes `file://` URLs to the renderer.
+ */
+export async function readMediaFor(root: string, ref: string): Promise<LocalMediaResult> {
+  const resolved = await resolveExistingMedia(root, ref);
+  if (!resolved.ok) return { kind: resolved.kind, reason: resolved.reason };
+
+  const ext = extname(resolved.real).toLowerCase();
+  const info = MEDIA_EXT[ext];
+  if (!info) return { kind: "unsupported", reason: "That file type isn't supported for inline previews." };
+
+  let st;
+  try {
+    st = await stat(resolved.real);
+  } catch {
+    return { kind: "not-found", reason: "That file couldn't be found." };
+  }
+  if (!st.isFile()) return { kind: "unsupported", reason: "That isn't a regular file." };
+
+  const name = basename(resolved.real);
+  const limit = MEDIA_LIMITS[info.kind];
+  if (st.size > limit) {
+    return { kind: "too-big", mediaKind: info.kind, name, rel: resolved.rel, size: st.size, limit };
+  }
+
+  if (info.kind === "pdf") {
+    if (!(await hasPdfHeader(resolved.real).catch(() => false))) {
+      return { kind: "unsupported", reason: "That file doesn't look like a valid PDF." };
+    }
+    return { kind: "pdf", mime: "application/pdf", name, rel: resolved.rel, size: st.size };
+  }
+
+  const buf = await readFile(resolved.real);
+  return {
+    kind: info.kind,
+    mime: info.mime,
+    data: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength),
+    name,
+    rel: resolved.rel,
+    size: st.size,
+  };
+}
+
+/** Verifies a PDF path strictly inside the session's folder (realpath + .pdf + `%PDF-` header) before opening it. */
+export async function verifyPdfForOpen(root: string, ref: string): Promise<string> {
+  const resolved = await resolveExistingMedia(root, ref);
+  if (!resolved.ok) throw new Error(resolved.reason);
+  if (extname(resolved.real).toLowerCase() !== ".pdf") throw new Error("Only PDF files can be opened from a message.");
+  const st = await stat(resolved.real);
+  if (!st.isFile()) throw new Error("That isn't a regular file.");
+  if (!(await hasPdfHeader(resolved.real).catch(() => false))) throw new Error("That file doesn't look like a valid PDF.");
+  return resolved.real;
+}
+
+const REMOTE_LIMITS: Record<"image" | "audio" | "video", number> = {
+  image: 16 * 1024 * 1024,
+  audio: 32 * 1024 * 1024,
+  video: 50 * 1024 * 1024,
+};
+
+const REMOTE_MIME_OK = /^(image|audio|video)\/[a-z0-9.+-]+$/i;
+
+/**
+ * Fetches a user-approved remote image/audio/video URL in the main process (never auto-called).
+ * Uses credentials: "omit", no referrer, strict MIME checking, timeout, and streaming byte limits.
+ */
+export async function fetchRemoteMedia(rawUrl: string): Promise<RemoteMediaResult> {
+  if (typeof rawUrl !== "string") return { ok: false, reason: "Invalid web address." };
+  let url: URL;
+  try {
+    url = new URL(rawUrl.trim());
+  } catch {
+    return { ok: false, reason: "Invalid web address." };
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return { ok: false, reason: "Only http and https links can be loaded." };
+  }
+  if (url.username || url.password) {
+    return { ok: false, reason: "Links with passwords aren't supported." };
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(url.toString(), {
+      method: "GET",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      redirect: "follow",
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (err) {
+    const msg = err instanceof Error && err.name === "TimeoutError" ? "Timed out while loading." : "Couldn't load that link.";
+    return { ok: false, reason: msg };
+  }
+
+  if (!res.ok) return { ok: false, reason: `Server returned ${res.status}.` };
+
+  const rawType = (res.headers.get("content-type") ?? "").split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  let mime = REMOTE_MIME_OK.test(rawType) ? rawType : "";
+  if (!mime && (!rawType || rawType === "application/octet-stream")) {
+    const ext = extname(url.pathname).toLowerCase();
+    const inferred = MEDIA_EXT[ext];
+    if (inferred && inferred.kind !== "pdf") mime = inferred.mime;
+  }
+  if (!mime) return { ok: false, reason: "That link didn't return an image, audio, or video file." };
+
+  const kind = mime.startsWith("image/") ? "image" : mime.startsWith("audio/") ? "audio" : "video";
+  const limit = REMOTE_LIMITS[kind];
+  const cl = Number(res.headers.get("content-length") ?? "0");
+  if (Number.isFinite(cl) && cl > limit) {
+    return { ok: false, reason: `Too big to load here (limit is ${Math.round(limit / 1024 / 1024)} MB).` };
+  }
+
+  if (!res.body) return { ok: false, reason: "Empty response." };
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel().catch(() => {});
+        return { ok: false, reason: `Too big to load here (limit is ${Math.round(limit / 1024 / 1024)} MB).` };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, reason: "Interrupted while loading." };
+  }
+
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return { ok: true, kind, mime, data: out, size: total };
 }
