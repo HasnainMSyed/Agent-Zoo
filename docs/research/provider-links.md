@@ -32,6 +32,7 @@ What **is** officially reachable today falls into four clean patterns that fit A
   - **Create / update:** Claude Code itself publishes and updates artifacts during a session via its built-in `Artifact` tool / `claude-artifacts` workflow (and `/artifacts` manages them inside Claude Code).
   - **List / open:** Open the private artifact URL or the gallery (`https://claude.ai/code/artifacts`) in `BrowserPane` or the system browser. No consumer REST API exists to list/read arbitrary `claude.ai` web chat artifacts.
 - **What it needs:** Claude Pro, Max, Ultra, Team, or Enterprise subscription signed in via `claude auth login` (Claude Code `>= 2.1.281`; Agent Zoo targets `2.1.331` per `docs/PROTOCOLS.md`). Explicitly **does not work** with API keys, Bedrock, Vertex, or Foundry.
+- **Correction (checked 2027-01-02 on Claude Code 2.1.358): not available in Agent Zoo's Chat.** Anthropic's artifacts page says the tool is off by default with the `-p` flag, which is how Chat runs Claude. In three real `-p` runs (plain, `--settings '{"enableArtifact":true}'`, `--allowedTools Artifact`) the tool list had no `Artifact` tool, and the settings reference says `enableArtifact` can only turn it off. The Terminal view runs the normal CLI, where the page says artifacts are available; not tried there yet. So artifact cards in Chat (sections 5 and 6) only help with links that already exist.
 - **Terms of Service:** Letting the user's own `claude` CLI publish an artifact and opening the resulting `claude.ai` URL in a browser pane where the user signs in directly is allowed. Extracting or reusing OAuth tokens to hit `claude.ai` endpoints directly is prohibited (see §1.7).
 - **Stability:** **Medium-High.** New feature (Sept 2026) under active iteration, but first-class in Claude Code docs and backed by stable `claude.ai/code/artifacts` URLs.
 
@@ -298,6 +299,8 @@ Auditing `src/main/adapters/*` and `src/shared/commands.ts` reveals low-hanging 
 ## 6. Top 5 Recommendations (Ordered by Value vs. Effort)
 
 ### 1. Artifact & Provider-Link Cards That Open in the Built-In Browser Pane *(Cheapest Useful Version — Build First)*
+> See the correction in 1.1: Claude can't publish artifacts from Agent Zoo's Chat at the moment.
+
 - **Why first:** Directly answers the user's request across **all four providers** with minimal code, zero OAuth/ToS risk, and immediate visual payoff—especially for **Claude Code's live-updating artifacts**, **Codex Cloud tasks**, and quick jumps to `claude.ai/projects`, `chatgpt.com`, `grok.com`, `aistudio.google.com`, and `notebooklm.google.com`.
 - **What the user sees:**
   - Any recognized provider link in chat or tool results (e.g., `claude.ai/artifacts/*`, `claude.ai/code/*`, `chatgpt.com/codex/tasks/*`, `antigravity.google.com/*`) renders as a compact **Link / Artifact Card** with **"Open beside chat"** (opens `BrowserPane` right next to the conversation so Claude artifacts update live in place) and **"Open in system browser"**.
