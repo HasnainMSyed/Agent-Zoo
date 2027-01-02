@@ -1,7 +1,7 @@
 // Pure translation from Antigravity's ACP stream (`agy acp`, docs/PROTOCOLS.md) to AgentEvents.
 // The parts every ACP agent shares are in acp-mapper.ts.
 
-import type { AgentEvent, DiffHunk } from "@shared/events";
+import type { AgentEvent, ArtifactInfo, DiffHunk } from "@shared/events";
 import type { ModelOption } from "@shared/commands";
 import { CostCount } from "@shared/prices";
 import { AcpMapperBase, toolKind, type Json, type Tool } from "./acp-mapper";
@@ -59,6 +59,28 @@ export function fileDiff(oldText: string, newText: string, around = 3): DiffHunk
     while (last + 1 < lines.length && last - i < around && lines[last + 1]![0] === " ") hunk.lines.push(lines[++last]!);
   });
   return hunks;
+}
+
+/** Turns an artifact filename like "implementation_plan.md" into "Implementation plan". */
+export function tidyArtifactTitle(filePath: string): string {
+  const base = filePath.split(/[\\/]/).pop() || filePath;
+  const stem = base.replace(/\.[^.]+$/, "") || base;
+  const words = stem.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  return words ? words.replace(/^[a-z]/, (c) => c.toUpperCase()) : base;
+}
+
+/** Extracts user-facing Antigravity ArtifactMetadata from write_file/edit_file tool inputs. */
+export function parseArtifact(name: string, input: Json, pathFallback?: string): ArtifactInfo | undefined {
+  if (name !== "write_file" && name !== "edit_file") return undefined;
+  const meta = input.ArtifactMetadata;
+  if (!meta || typeof meta !== "object" || meta.UserFacing !== true) return undefined;
+  const filePath = typeof input.file_path === "string" && input.file_path ? input.file_path
+    : typeof input.Path === "string" && input.Path ? input.Path
+    : pathFallback;
+  if (!filePath) return undefined;
+  const summary = typeof meta.Summary === "string" && meta.Summary.trim() ? meta.Summary.trim() : undefined;
+  const requestFeedback = meta.RequestFeedback === true ? true : undefined;
+  return { path: filePath, title: tidyArtifactTitle(filePath), ...(summary ? { summary } : {}), ...(requestFeedback ? { requestFeedback } : {}) };
 }
 
 export class GeminiMapper extends AcpMapperBase {
@@ -130,7 +152,9 @@ export class GeminiMapper extends AcpMapperBase {
   protected readTool(u: Json): Tool {
     const name = String(u.name ?? u.title ?? "tool");
     const input = Object.fromEntries(Object.entries((u.rawInput ?? u.args ?? {}) as Json).map(([k, v]) => [INPUT_KEYS[k] ?? k, v]));
-    return { kind: toolKind(u.kind, name), name, input, fallback: u.title, shown: 0, path: u.locations?.[0]?.path };
+    const path = u.locations?.[0]?.path;
+    const artifact = parseArtifact(name, input, path);
+    return { kind: toolKind(u.kind, name), name, input, fallback: u.title, shown: 0, path, ...(artifact ? { artifact } : {}) };
   }
 
   protected diffs(content: unknown): DiffHunk[] {

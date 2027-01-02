@@ -27,7 +27,7 @@ export interface ZooUi {
   close(sessionId: string): void;
   /** Shows an error in that session's chat. */
   error(sessionId: string, err: unknown): void;
-  openPane(pane: ZooPane | null): void;
+  openPane(pane: ZooPane | "browser" | null): void;
   /** Puts text in the message box of the session on screen. */
   setDraft(text: string): void;
 }

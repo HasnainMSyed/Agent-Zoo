@@ -1,7 +1,7 @@
 // What every ACP agent's stream has in common, translated to AgentEvents. Each agent's own file
 // (grok-mapper, gemini-mapper) adds its tool shapes, models and extras.
 
-import type { AgentEvent, AgentId, DiffHunk, PermissionOption, ToolKind, ToolResult } from "@shared/events";
+import type { AgentEvent, AgentId, ArtifactInfo, DiffHunk, PermissionOption, ToolKind, ToolResult } from "@shared/events";
 import { mergeCommands, type SlashCommand } from "@shared/commands";
 import { imageUrl, withImages } from "@shared/images";
 
@@ -27,7 +27,7 @@ export function toolKind(kind: string | undefined, name = ""): ToolKind {
 export const textContent = (content: unknown): string =>
   Array.isArray(content) ? content.filter((c) => c?.type === "content" && c.content?.type === "text").map((c) => c.content.text).join("") : "";
 
-export interface Tool { kind: ToolKind; name: string; input: Json; label?: string; fallback?: string; diff?: DiffHunk[]; path?: string; shown: number }
+export interface Tool { kind: ToolKind; name: string; input: Json; label?: string; fallback?: string; diff?: DiffHunk[]; path?: string; shown: number; artifact?: ArtifactInfo }
 
 function toolTitle(t: Tool): string {
   switch (t.kind) {
@@ -113,7 +113,7 @@ export abstract class AcpMapperBase {
       case "tool_call": {
         const tool = this.readTool(u);
         this.tools.set(u.toolCallId, tool);
-        const started: AgentEvent = { kind: "tool.started", id: u.toolCallId, tool: tool.kind, name: tool.label ?? tool.name, title: toolTitle(tool), input: tool.input };
+        const started: AgentEvent = { kind: "tool.started", id: u.toolCallId, tool: tool.kind, name: tool.label ?? tool.name, title: toolTitle(tool), input: tool.input, ...(tool.artifact ? { artifact: tool.artifact } : {}) };
         // In a replayed conversation the call arrives already finished, with no update after it.
         return [...this.flush(), started, ...this.toolUpdate(u)];
       }
@@ -132,7 +132,11 @@ export abstract class AcpMapperBase {
     const id = u.toolCallId;
     const tool = this.tools.get(id);
     if (!tool) return [];
-    if (u.rawInput && !Object.keys(tool.input).length) tool.input = this.readTool(u).input;
+    if (u.rawInput && !Object.keys(tool.input).length) {
+      const parsed = this.readTool(u);
+      tool.input = parsed.input;
+      if (parsed.artifact && !tool.artifact) tool.artifact = parsed.artifact;
+    }
     if (u.locations?.[0]?.path) tool.path = u.locations[0].path;
     const diff = this.diffs(u.content);
     if (diff.length) tool.diff = diff;
@@ -165,7 +169,7 @@ export abstract class AcpMapperBase {
     } else {
       result = { kind: "text", text: text || (ok ? "Done" : u.status === "cancelled" ? "Cancelled" : "Failed") };
     }
-    return [{ kind: "tool.finished", id, ok, result }];
+    return [{ kind: "tool.finished", id, ok, result, ...(tool.artifact ? { artifact: tool.artifact } : {}) }];
   }
 
   /** Closes the turn once, however many times the agent says it ended. */

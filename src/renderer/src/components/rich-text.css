@@ -409,3 +409,48 @@
 /* A table keeps its distance from what follows, and a sound player has room for its timeline. */
 .md table { margin-bottom: .8em; }
 .md .rich-media-player audio { min-width: min(18em, 100%); }
+
+/* ---------- Provider link cards ---------- */
+.md .provider-link-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75em;
+  flex-wrap: wrap;
+  max-width: 100%;
+  margin: .45em 0;
+  padding: .55em .8em;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.md .provider-link-info {
+  display: flex;
+  flex-direction: column;
+  gap: .1em;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.md .provider-link-kind {
+  font-size: .92em;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.md .provider-link-host {
+  font-size: .8em;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md .provider-link-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}

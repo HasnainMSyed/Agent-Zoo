@@ -5,6 +5,13 @@ import type { ModelOption, SlashCommand, UsageLimits } from "./commands";
 export type AgentId = "claude" | "codex" | "grok" | "gemini";
 export type ToolKind = "shell" | "edit" | "read" | "search" | "web" | "subagent" | "todo" | "mcp" | "other";
 
+export interface ArtifactInfo {
+  path: string;
+  title: string;
+  summary?: string;
+  requestFeedback?: boolean;
+}
+
 export interface DiffHunk {
   oldStart: number;
   newStart: number;
@@ -32,9 +39,9 @@ export type AgentEvent =
   | { kind: "message.done"; id: string; text: string; parentToolId?: string }
   | { kind: "thinking.delta"; id: string; text: string; parentToolId?: string }
   | { kind: "thinking.done"; id: string; text: string; parentToolId?: string }
-  | { kind: "tool.started"; id: string; tool: ToolKind; name: string; title: string; input: Record<string, unknown>; parentToolId?: string }
+  | { kind: "tool.started"; id: string; tool: ToolKind; name: string; title: string; input: Record<string, unknown>; parentToolId?: string; artifact?: ArtifactInfo }
   | { kind: "tool.output"; id: string; chunk: string }
-  | { kind: "tool.finished"; id: string; ok: boolean; result: ToolResult }
+  | { kind: "tool.finished"; id: string; ok: boolean; result: ToolResult; artifact?: ArtifactInfo }
   | { kind: "permission.request"; id: string; toolId?: string; tool: ToolKind; name: string; title: string; reason?: string; input: Record<string, unknown>; options: PermissionOption[]; diff?: DiffHunk[]; question?: boolean;
     /** The answer may also be in your own words, or be several of the options ("choice:=A, B"). */
     open?: "words" | "several" }

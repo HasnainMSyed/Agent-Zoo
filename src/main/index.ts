@@ -24,6 +24,7 @@ import { githubReport, githubStar, githubUser } from "./github";
 import { removalInfo, removeApp } from "./removal";
 import { installUpdate, startUpdates, updateState, checkForUpdates } from "./updater";
 import { copiedFiles, createEntry, fetchRemoteMedia, fileStat, importInto, inside, listDir, moveEntry, readFileFor, readMediaFor, renameEntry, verifyPdfForOpen, writeFileFor } from "./files";
+import { geminiBrainDir, readArtifactFor } from "./artifacts";
 import { localServers } from "./local-servers";
 import { guardBrowserPage, PARTITION as BROWSER_PARTITION, setUpBrowserSession } from "./browser-pane";
 import { AgentPages } from "./agent-page";
@@ -229,6 +230,20 @@ ipcMain.handle("media:fetchRemote", (event, url: unknown) => {
   assertMainWindow(event);
   if (typeof url !== "string") return { ok: false as const, reason: "Invalid web address." };
   return fetchRemoteMedia(url);
+});
+ipcMain.handle("artifacts:read", (event, sessionId: unknown, filePath: unknown) => {
+  assertMainWindow(event);
+  if (typeof sessionId !== "string" || typeof filePath !== "string") {
+    return { kind: "outside" as const, reason: "Invalid artifact request." };
+  }
+  const s = manager.state(sessionId);
+  if (!s || s.info.agent !== "gemini") {
+    return { kind: "outside" as const, reason: "Artifacts can only be opened for a Gemini session." };
+  }
+  const nativeId = s.nativeId ?? s.info.nativeId;
+  const dir = nativeId ? geminiBrainDir(nativeId, app.getPath("home")) : null;
+  if (!dir) return { kind: "not-found" as const, reason: "This session doesn't have an artifacts folder yet." };
+  return readArtifactFor(dir, filePath);
 });
 // Claude Code's voice mode setting (~/.claude/settings.json); only these two fields are read.
 ipcMain.handle("claude:voiceOn", () => {

@@ -4,6 +4,7 @@ import type { ZooCalls, ZooEvents } from "@shared/together";
 import type { AccountInfo, PastSession, UsageLimits } from "@shared/commands";
 import type { MicAccessStatus, VoiceModelState } from "@shared/voice";
 import type { LocalMediaResult, RemoteMediaResult } from "@shared/media";
+import type { ArtifactContent } from "@shared/artifacts";
 
 const api = {
   /** fork: open a copy of the resumed conversation (Claude and Codex). */
@@ -81,6 +82,10 @@ const api = {
   /** Explicit user-triggered remote media loading (never called automatically). */
   media: {
     fetchRemote: (url: string): Promise<RemoteMediaResult> => ipcRenderer.invoke("media:fetchRemote", url),
+  },
+  /** Safe read-only access to Gemini (Antigravity) local artifacts inside the session's brain folder. */
+  artifacts: {
+    read: (sessionId: string, filePath: string): Promise<ArtifactContent> => ipcRenderer.invoke("artifacts:read", sessionId, filePath),
   },
   /** Brings the app window forward (clicking a desktop alert). */
   focusWindow: (): Promise<void> => ipcRenderer.invoke("app:focus"),

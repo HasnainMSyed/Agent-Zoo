@@ -2,6 +2,8 @@ import { createContext, memo, useContext, useEffect, useMemo, useState, type Com
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { isRemoteHttpUrl, mediaKindForRef } from "@shared/media";
+import { matchProviderLink } from "@shared/provider-links";
+import { requestBrowserUrl } from "../browser-nav";
 import { ZooContext } from "../together/ui";
 import { getLoadedLanguage, highlightCode, loadLanguage } from "./code-highlight";
 import { getLoadedKatex, loadKatex, renderKatexCached } from "./math-katex";
@@ -220,8 +222,136 @@ const CodeBlock = memo(function CodeBlock({
   );
 });
 
+/** Extracts plain text from a HAST node for checking whether a link is bare (text === href). */
+function hastText(node: HastNode): string {
+  if (node.type === "text") return node.value ?? "";
+  return (node.children ?? []).map(hastText).join("");
+}
+
+function sameUrlText(text: string, href: string): boolean {
+  const t = text.trim(), h = href.trim();
+  if (t === h) return true;
+  try {
+    return new URL(t).toString() === new URL(h).toString();
+  } catch {
+    return false;
+  }
+}
+
+function bareProviderUrl(line: HastNode[]): string | null {
+  const meaningful = line.filter((n) => !(n.type === "text" && (!n.value || !n.value.trim())));
+  if (meaningful.length !== 1) return null;
+  const a = meaningful[0]!;
+  if (a.type !== "element" || a.tagName !== "a") return null;
+  const href = a.properties?.href;
+  if (typeof href !== "string") return null;
+  if (!sameUrlText(hastText(a), href)) return null;
+  return matchProviderLink(href)?.url ?? null;
+}
+
+/**
+ * Rehype plugin that turns bare provider links standing on their own line into `<zoo-provider-link>`
+ * cards while leaving inline links, labelled links, and code blocks untouched.
+ */
+export function rehypeProviderLinks() {
+  return (tree: HastNode) => {
+    const walk = (node: HastNode) => {
+      if (!node.children || node.children.length === 0) return;
+      if (node.type === "element" && (node.tagName === "code" || node.tagName === "pre")) return;
+
+      const nextChildren: HastNode[] = [];
+      let changed = false;
+
+      for (const child of node.children) {
+        if (child.type === "element" && child.tagName === "p" && child.children && child.children.length > 0) {
+          const lines: HastNode[][] = [[]];
+          for (const c of child.children) {
+            if (c.type === "element" && c.tagName === "br") {
+              lines.push([]);
+            } else if (c.type === "text" && c.value && c.value.includes("\n")) {
+              const parts = c.value.split("\n");
+              parts.forEach((part, idx) => {
+                if (idx > 0) lines.push([]);
+                if (part) lines[lines.length - 1]!.push({ type: "text", value: part });
+              });
+            } else {
+              lines[lines.length - 1]!.push(c);
+            }
+          }
+
+          const cards = lines.map(bareProviderUrl);
+          if (cards.some(Boolean)) {
+            changed = true;
+            let buf: HastNode[] = [];
+            const flushBuf = () => {
+              const hasContent = buf.some((n) => n.type !== "text" || Boolean(n.value?.trim()));
+              if (hasContent) nextChildren.push({ type: "element", tagName: "p", properties: child.properties, children: buf });
+              buf = [];
+            };
+            lines.forEach((line, i) => {
+              const url = cards[i];
+              if (url) {
+                flushBuf();
+                nextChildren.push({ type: "element", tagName: "zoo-provider-link", properties: { "data-url": url }, children: [] });
+              } else {
+                if (buf.length > 0) buf.push({ type: "text", value: "\n" });
+                buf.push(...line);
+              }
+            });
+            flushBuf();
+            continue;
+          }
+        }
+        walk(child);
+        nextChildren.push(child);
+      }
+
+      if (changed) node.children = nextChildren;
+    };
+
+    walk(tree);
+  };
+}
+
+function ProviderLinkCard({ url }: { url: string }) {
+  const zoo = useContext(ZooContext);
+  const link = matchProviderLink(url);
+  if (!link) return null;
+  const canOpenPane = Boolean(zoo?.active);
+
+  return (
+    <div className="provider-link-card" title={link.url}>
+      <div className="provider-link-info">
+        <span className="provider-link-kind">{link.kind}</span>
+        <span className="provider-link-host">{link.host}</span>
+      </div>
+      <div className="provider-link-actions">
+        {canOpenPane && (
+          <button
+            type="button"
+            className="rich-btn"
+            onClick={() => {
+              if (requestBrowserUrl(link.url)) zoo?.openPane("browser");
+            }}
+          >
+            Open in the browser pane
+          </button>
+        )}
+        <button
+          type="button"
+          className="rich-btn rich-btn-quiet"
+          onClick={() => window.open(link.url, "_blank", "noopener,noreferrer")}
+        >
+          Open outside
+        </button>
+      </div>
+    </div>
+  );
+}
+
 type MarkdownComponents = Components & {
   "zoo-math"?: (props: ComponentPropsWithoutRef<"span"> & { "data-idx"?: string }) => React.ReactNode;
+  "zoo-provider-link"?: (props: ComponentPropsWithoutRef<"div"> & { "data-url"?: string }) => React.ReactNode;
 };
 
 interface Rich { sessionId?: string; streaming?: boolean; segments: MathSegment[]; katex: ReturnType<typeof getLoadedKatex> }
@@ -279,10 +409,15 @@ const COMPONENTS: MarkdownComponents = {
     if (!seg) return null;
     return <MathView seg={seg} katex={katex} />;
   },
+  "zoo-provider-link": function ProviderLinkNode(props) {
+    const url = props["data-url"];
+    if (!url) return null;
+    return <ProviderLinkCard url={url} />;
+  },
 };
 
 const REMARK_PLUGINS = [remarkGfm];
-const EMPTY_PLUGINS: [] = [];
+const LINK_ONLY_PLUGINS = [rehypeProviderLinks];
 
 export const Markdown = memo(function Markdown({
   text,
@@ -315,7 +450,7 @@ export const Markdown = memo(function Markdown({
   }, [math.hasMath, katex]);
 
   const rehypePlugins = useMemo(
-    () => (math.hasMath ? [rehypeRestoreMath(math.segments, math.nonce)] : EMPTY_PLUGINS),
+    () => (math.hasMath ? [rehypeRestoreMath(math.segments, math.nonce), rehypeProviderLinks] : LINK_ONLY_PLUGINS),
     [math.hasMath, math.segments, math.nonce],
   );
 

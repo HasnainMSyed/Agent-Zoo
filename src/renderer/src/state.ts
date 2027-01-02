@@ -1,6 +1,6 @@
 // Turns the AgentEvent stream into transcript items and session status.
 
-import { STOPPED, type AgentEvent, type DiffHunk, type PermissionOption, type SessionInfo, type ToolKind, type ToolResult } from "@shared/events";
+import { STOPPED, type AgentEvent, type ArtifactInfo, type DiffHunk, type PermissionOption, type SessionInfo, type ToolKind, type ToolResult } from "@shared/events";
 import type { ModelOption, SlashCommand } from "@shared/commands";
 import { modelRefusal } from "@shared/model-refused";
 import { parseEnvelope } from "@shared/together";
@@ -11,7 +11,7 @@ export type Item =
   | { type: "user"; id: string; text: string; images?: string[] }
   | { type: "assistant"; id: string; text: string; streaming: boolean }
   | { type: "thinking"; id: string; text: string; streaming: boolean }
-  | { type: "tool"; id: string; tool: ToolKind; name: string; title: string; input: Record<string, unknown>; result?: ToolResult; ok?: boolean; children: Item[]; approval?: PermissionOption["id"]; live?: string }
+  | { type: "tool"; id: string; tool: ToolKind; name: string; title: string; input: Record<string, unknown>; result?: ToolResult; ok?: boolean; children: Item[]; approval?: PermissionOption["id"]; live?: string; artifact?: ArtifactInfo }
   | { type: "permission"; id: string; toolId?: string; tool: ToolKind; name: string; title: string; reason?: string; input: Record<string, unknown>; options: PermissionOption[]; decision?: PermissionOption["id"]; diff?: DiffHunk[]; question?: boolean; open?: "words" | "several" }
   | { type: "turn"; id: string; ok: boolean; durationMs?: number; error?: string }
   | { type: "error"; id: string; message: string }
@@ -107,7 +107,7 @@ export function apply(s: Session, e: AgentEvent): Session {
       return { ...s, items };
     }
     case "tool.started": {
-      if (!find(items, e.id)) container(items, e.parentToolId).push({ type: "tool", id: e.id, tool: e.tool, name: e.name, title: e.title, input: e.input, children: [] });
+      if (!find(items, e.id)) container(items, e.parentToolId).push({ type: "tool", id: e.id, tool: e.tool, name: e.name, title: e.title, input: e.input, children: [], ...(e.artifact ? { artifact: e.artifact } : {}) });
       return { ...s, items, status: !s.running || s.status === "waiting" ? s.status : "working" };
     }
     case "tool.output": {
@@ -117,7 +117,7 @@ export function apply(s: Session, e: AgentEvent): Session {
     }
     case "tool.finished": {
       const t = find(items, e.id);
-      if (t?.type === "tool") { t.result = e.result; t.ok = e.ok; }
+      if (t?.type === "tool") { t.result = e.result; t.ok = e.ok; if (e.artifact) t.artifact = e.artifact; }
       return { ...s, items };
     }
     case "permission.request":

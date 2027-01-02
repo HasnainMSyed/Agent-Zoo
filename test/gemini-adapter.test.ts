@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileDiff, GeminiMapper } from "../src/main/adapters/gemini-mapper";
+import { fileDiff, GeminiMapper, tidyArtifactTitle } from "../src/main/adapters/gemini-mapper";
 import { parseGeminiUsage } from "../src/main/adapters/gemini";
 import { geminiEvents } from "../src/main/adapters/replay";
 
@@ -96,6 +96,47 @@ describe("GeminiMapper", () => {
     ]);
     expect(evs.find((e) => e.kind === "session.started")).toMatchObject({ cwd: "/sandbox" });
     expect(evs.slice(-2)).toMatchObject([{ kind: "message.done", text: "Hello!" }, { kind: "turn.done", ok: true }]);
+  });
+
+  it("emits artifact metadata for UserFacing write_file and edit_file calls only", () => {
+    const m = opened();
+    const brainPath = "/home/u/.gemini/antigravity-cli/brain/s1/implementation_plan.md";
+    const started = m.feed(update({
+      sessionUpdate: "tool_call", toolCallId: "a1", name: "write_file", kind: "edit", status: "in_progress",
+      rawInput: { Path: brainPath, Content: "# Plan", ArtifactMetadata: { Summary: "Proposed API changes", UserFacing: true, RequestFeedback: true } },
+    }));
+    expect(started[0]).toMatchObject({
+      kind: "tool.started", id: "a1",
+      artifact: { path: brainPath, title: "Implementation plan", summary: "Proposed API changes", requestFeedback: true },
+    });
+    const finished = m.feed(update({
+      sessionUpdate: "tool_call_update", toolCallId: "a1", status: "completed",
+      content: [{ type: "diff", path: brainPath, oldText: "", newText: "# Plan\n" }],
+    }));
+    expect(finished[0]).toMatchObject({
+      kind: "tool.finished", id: "a1", ok: true,
+      artifact: { path: brainPath, title: "Implementation plan", summary: "Proposed API changes", requestFeedback: true },
+    });
+
+    // UserFacing: false stays a regular edit without artifact card metadata.
+    const internal = m.feed(update({
+      sessionUpdate: "tool_call", toolCallId: "a2", name: "edit_file", kind: "edit", status: "completed",
+      rawInput: { Path: "/home/u/.gemini/antigravity-cli/brain/s1/notes.md", ArtifactMetadata: { Summary: "Scratch", UserFacing: false, RequestFeedback: false } },
+    }));
+    expect((internal[0] as Record<string, unknown>).artifact).toBeUndefined();
+
+    // Non-write/edit tools never become artifacts even if ArtifactMetadata is present.
+    const read = m.feed(update({
+      sessionUpdate: "tool_call", toolCallId: "a3", name: "read_file", kind: "read", status: "in_progress",
+      rawInput: { Path: brainPath, ArtifactMetadata: { Summary: "Read", UserFacing: true, RequestFeedback: false } },
+    }));
+    expect((read[0] as Record<string, unknown>).artifact).toBeUndefined();
+  });
+
+  it("tidies artifact filenames into readable titles", () => {
+    expect(tidyArtifactTitle("/tmp/brain/s1/implementation_plan.md")).toBe("Implementation plan");
+    expect(tidyArtifactTitle("api-design_v2.html")).toBe("Api design v2");
+    expect(tidyArtifactTitle("API_Report.png")).toBe("API Report");
   });
 });
 

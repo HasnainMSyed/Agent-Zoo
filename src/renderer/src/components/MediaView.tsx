@@ -12,7 +12,7 @@ const KIND_LABEL: Record<"image" | "audio" | "video", string> = {
 };
 
 /** Click-to-enlarge image viewer using a native modal <dialog> (Esc closes lightbox without stopping the agent). */
-function ImageLightbox({ src, alt, caption }: { src: string; alt: string; caption?: string }) {
+export function ImageLightbox({ src, alt, caption }: { src: string; alt: string; caption?: string }) {
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
 

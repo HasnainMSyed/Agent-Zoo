@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { DiffHunk, ToolKind } from "@shared/events";
 import type { Item } from "../state";
+import { ArtifactCard } from "./ArtifactCard";
 
 type ToolItem = Extract<Item, { type: "tool" }>;
 
@@ -76,11 +77,16 @@ function Status({ ok }: { ok?: boolean }) {
 }
 
 export function ToolCard({ item, renderChildren }: { item: ToolItem; renderChildren: (items: Item[]) => ReactNode }) {
-  const { tool, title, input, result, ok } = item;
+  const { tool, title, input, result, ok, artifact } = item;
   const failed = ok === false;
   const autoOpen = failed || tool === "edit" || tool === "subagent" || tool === "todo" || (tool === "shell" && ok !== undefined);
   const [open, setOpen] = useState<boolean | null>(null);
   const isOpen = open ?? autoOpen;
+
+  if (artifact) {
+    const hunks = result?.kind === "edit" ? result.hunks : inputDiff(input);
+    return <ArtifactCard artifact={artifact} ok={ok} hunks={hunks} />;
+  }
 
   let meta: ReactNode = null;
   let body: ReactNode = null;
