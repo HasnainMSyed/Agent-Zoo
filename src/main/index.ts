@@ -328,7 +328,7 @@ app.whenReady().then(async () => {
   setUpBrowserSession();
   usage = new UsageStore((all) => { win?.webContents.send("usage:update", all); zoo.pump(); });
   // Main app session permissions: audio-only microphone (never camera), alerts, clipboard, fullscreen.
-  const APP_PERMS = new Set(["notifications", "clipboard-sanitized-write", "clipboard-read", "fullscreen"]);
+  const APP_PERMS = new Set(["local-fonts", "notifications", "clipboard-sanitized-write", "clipboard-read", "fullscreen"]);
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
     if (wc !== win?.webContents) { callback(false); return; }
     if (permission === "media") {

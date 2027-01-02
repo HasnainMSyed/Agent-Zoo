@@ -20,6 +20,7 @@ import { AGENT_NAMES, LimitBars } from "./Usage";
 import { TerminalView, clearTerminalBuffer } from "./TerminalView";
 import { VOICE_MODEL, formatVoiceBytes } from "@shared/voice";
 import { resetVoiceWorker } from "../voice";
+import { installedFonts } from "../fonts";
 import { useVoiceModelState } from "./VoiceSetupCard";
 
 const AGENTS: AgentId[] = ["claude", "codex", "grok", "gemini"];
@@ -59,6 +60,33 @@ const SHORTCUTS: [string[], string][] = [
   [["F2"], "Rename the session you're on in the sidebar"],
   [["Esc"], "Cancel voice recording, or close a dialog"],
 ];
+
+/** Settings → Appearance: the font for the app, and the one for code. */
+function FontRows({ text, code, set }: { text: string; code: string; set: (key: "textFont" | "codeFont", font: string) => void }) {
+  const [fonts, setFonts] = useState<{ text: string[]; code: string[] }>({ text: [], code: [] });
+  useEffect(() => { let here = true; void installedFonts().then((f) => { if (here) setFonts(f); }); return () => { here = false; }; }, []);
+  const pick = (label: string, value: string, key: "textFont" | "codeFont", usual: [string, string][], list: string[]) => (
+    <select className="text-input font-pick" aria-label={label} value={value} onChange={(e) => set(key, e.target.value)}>
+      {usual.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      {value && !usual.some(([id]) => id === value) && !list.includes(value) && <option value={value}>{value}</option>}
+      {list.length > 0 && <optgroup label="On this computer">{list.map((f) => <option key={f} value={f}>{f}</option>)}</optgroup>}
+    </select>
+  );
+  return <>
+    <Row title="Font" hint="For the whole app">{pick("Font", text, "textFont", [["", "Default"], ["sans", "Your system's font"], ["serif", "Book style (serif)"]], fonts.text)}</Row>
+    <Row title="Code font" hint="For code, output and terminals">{pick("Code font", code, "codeFont", [["", "Default"]], fonts.code)}</Row>
+  </>;
+}
+
+/** A piece of chat in the chosen size and fonts. */
+function TextSample() {
+  return (
+    <div className="text-sample" aria-label="Example">
+      <small>This is how your chats look</small>
+      <div className="md"><p>The tests pass now. I changed two files and left the prices as they were.</p><pre><code>{"const total = price * (1 + tax); // 0O 1lI"}</code></pre></div>
+    </div>
+  );
+}
 
 /** Settings → Technical → Voice typing: shows speech model install status, size, download and removal. */
 function VoiceSettings({ live, onLive }: { live: boolean; onLive: (v: boolean) => void }) {
@@ -359,7 +387,9 @@ export function SettingsPage({ update, onUpdate, settings, onChange, dark, user,
               <button className="btn-small" onClick={() => set("agentColors", AGENT_COLOR_DEFAULTS)}>Reset</button>
             </div>
           </Row>
-          <Row title="Text size" hint="Chats, prompts, files and terminals. Buttons and menus stay the same."><Choice label="Text size" value={settings.textSize} onChange={(v) => set("textSize", v)} options={[["small", "Small"], ["default", "Default"], ["large", "Large"]]} /></Row>
+          <Row title="Text size" hint="For chats, prompts, files and terminals. Buttons and menus stay the same."><Choice label="Text size" value={settings.textSize} onChange={(v) => set("textSize", v)} options={[["small", "Small"], ["default", "Default"], ["large", "Large"], ["larger", "Larger"]]} /></Row>
+          <FontRows text={settings.textFont} code={settings.codeFont} set={set} />
+          <TextSample />
           <Row title="Reduce motion" hint="Turns off folding animations and mascot movement"><Toggle label="Reduce motion" on={settings.reduceMotion} onChange={(v) => set("reduceMotion", v)} /></Row>
         </section>
 

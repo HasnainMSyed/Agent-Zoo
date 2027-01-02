@@ -43,6 +43,7 @@ function themeFrom(el: HTMLElement) {
   return { background: v("--canvas"), foreground: v("--text"), cursor: v("--accent"), cursorAccent: v("--canvas"), selectionBackground: v("--surface-2") };
 }
 
+const fontFamily = (el: HTMLElement) => getComputedStyle(el).getPropertyValue("--font-mono").trim() || "monospace";
 const fontSize = () => Math.round(13 * (Number(document.documentElement.style.getPropertyValue("--text-scale")) || 1));
 
 function create(sessionId: string, el: HTMLElement): Kept {
@@ -50,7 +51,7 @@ function create(sessionId: string, el: HTMLElement): Kept {
   box.className = "terminal-box";
   el.appendChild(box);
   const term = new Terminal({
-    fontFamily: getComputedStyle(el).getPropertyValue("--font-mono").trim() || "monospace",
+    fontFamily: fontFamily(el),
     fontSize: fontSize(), lineHeight: 1.15, cursorBlink: true, scrollback: 10000,
     theme: themeFrom(el),
   });
@@ -88,7 +89,7 @@ export function TerminalView({ sessionId }: { sessionId: string }) {
       try { fit.fit(); } catch { return; }
       window.agents.termResize(sessionId, term.cols, term.rows);
     };
-    const sized = () => { if (kept.get(sessionId) === here) { term.options.fontSize = fontSize(); resize(); } };
+    const sized = () => { if (kept.get(sessionId) === here) { term.options.fontSize = fontSize(); term.options.fontFamily = fontFamily(el); resize(); } };
     window.addEventListener(TEXT_SIZE_EVENT, sized);
     const ro = new ResizeObserver(resize);
     ro.observe(el);

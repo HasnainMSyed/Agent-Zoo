@@ -1,6 +1,7 @@
 // App preferences, kept in this computer's local storage. Applied to the page by applySettings.
 
 import type { AgentId } from "@shared/events";
+import { cleanFont, fontStack, type FontChoice } from "./fonts";
 import type { MascotState } from "./state";
 
 /** The profile picture. `x` and `y` move the art, in percent of the circle; `color` is empty to follow the theme. */
@@ -25,7 +26,9 @@ export interface Settings {
   skin: "agent" | AgentId | "custom";  // "agent": the colours follow whichever agent is open; "custom": customTheme
   customTheme: CustomTheme;
   agentColors: Record<AgentId, string>; // session dots and agent markers
-  textSize: "small" | "default" | "large";
+  textSize: "small" | "default" | "large" | "larger";
+  textFont: FontChoice;                // for the whole app; "" = the usual one (fonts.ts)
+  codeFont: FontChoice;                // for code, output and terminals
   reduceMotion: boolean;
   showMascots: boolean;
   mascotTint: boolean; // a mascot made for another agent takes on a shade of this agent's colour
@@ -66,7 +69,7 @@ export const AGENT_COLOR_DEFAULTS: Record<AgentId, string> = { claude: "#e07b55"
 
 export const DEFAULT_SETTINGS: Settings = {
   displayName: "", avatar: AVATAR_DEFAULT, theme: "system", skin: "agent", agentColors: AGENT_COLOR_DEFAULTS,
-  textSize: "default", reduceMotion: false, showMascots: true, mascotTint: true, mascots: {}, defaultAgent: "last", claudeMode: "default", codexMode: "default", geminiMode: "default",
+  textSize: "default", textFont: "", codeFont: "", reduceMotion: false, showMascots: true, mascotTint: true, mascots: {}, defaultAgent: "last", claudeMode: "default", codexMode: "default", geminiMode: "default",
   reopenLast: true,
   alerts: "background", sound: "off", voiceLive: true, askFeedback: true, askStar: true,
   customTheme: CUSTOM_DEFAULT,
@@ -77,7 +80,7 @@ const KEY = "zoo.settings";
 export function loadSettings(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Settings>;
-    return { ...DEFAULT_SETTINGS, ...raw, avatar: cleanAvatar(raw.avatar), agentColors: { ...AGENT_COLOR_DEFAULTS, ...raw.agentColors }, customTheme: { ...CUSTOM_DEFAULT, ...raw.customTheme } };
+    return { ...DEFAULT_SETTINGS, ...raw, avatar: cleanAvatar(raw.avatar), textFont: cleanFont(raw.textFont), codeFont: cleanFont(raw.codeFont), agentColors: { ...AGENT_COLOR_DEFAULTS, ...raw.agentColors }, customTheme: { ...CUSTOM_DEFAULT, ...raw.customTheme } };
   } catch { return DEFAULT_SETTINGS; }
 }
 
@@ -89,7 +92,7 @@ export function parseSettings(text: string): Settings | null {
     const known = Object.fromEntries(Object.entries(raw).filter(([k, v]) => k in DEFAULT_SETTINGS && typeof v === typeof DEFAULT_SETTINGS[k as keyof Settings]));
     if (!Object.keys(known).length) return null;
     const s = { ...DEFAULT_SETTINGS, ...known } as Settings;
-    return { ...s, avatar: cleanAvatar(s.avatar), agentColors: { ...AGENT_COLOR_DEFAULTS, ...s.agentColors }, customTheme: parseTheme(JSON.stringify(s.customTheme)) ?? CUSTOM_DEFAULT };
+    return { ...s, avatar: cleanAvatar(s.avatar), textFont: cleanFont(s.textFont), codeFont: cleanFont(s.codeFont), agentColors: { ...AGENT_COLOR_DEFAULTS, ...s.agentColors }, customTheme: parseTheme(JSON.stringify(s.customTheme)) ?? CUSTOM_DEFAULT };
   } catch { return null; }
 }
 
@@ -101,19 +104,22 @@ export function saveSettings(s: Settings) {
 }
 
 /** Text size: how much bigger the words you read and write get (--text-scale in the styles). Buttons, menus and panels keep their size. */
-export const TEXT_SCALE: Record<Settings["textSize"], number> = { small: 0.9, default: 1, large: 1.2 };
-export const TEXT_SIZE_EVENT = "zoo:text-size"; // for terminals, which can't read the styles
+export const TEXT_SCALE: Record<Settings["textSize"], number> = { small: 0.9, default: 1, large: 1.2, larger: 1.4 };
+export const TEXT_SIZE_EVENT = "zoo:text-size"; // a new size or code font, for terminals, which can't read the styles
 
 /** Puts the page-wide preferences on <html>; per-agent colours go on .app (see App). */
 export function applySettings(s: Settings) {
   const root = document.documentElement;
   if (s.theme === "system") delete root.dataset.theme; else root.dataset.theme = s.theme;
   root.style.colorScheme = s.theme === "system" ? "light dark" : s.theme;
-  const scale = String(TEXT_SCALE[s.textSize]);
-  if (root.style.getPropertyValue("--text-scale") !== scale) {
-    root.style.setProperty("--text-scale", scale);
-    window.dispatchEvent(new Event(TEXT_SIZE_EVENT));
-  }
+  const scale = String(TEXT_SCALE[s.textSize] ?? 1), text = fontStack(s.textFont, "text") ?? "", code = fontStack(s.codeFont, "code") ?? "";
+  const changed = root.style.getPropertyValue("--text-scale") !== scale || root.style.getPropertyValue("--user-mono") !== code;
+  root.style.setProperty("--text-scale", scale);
+  root.style.setProperty("--user-font", text);
+  root.style.setProperty("--user-mono", code);
+  root.classList.toggle("own-font", Boolean(text));
+  root.classList.toggle("own-mono", Boolean(code));
+  if (changed) window.dispatchEvent(new Event(TEXT_SIZE_EVENT));
   root.classList.toggle("reduce-motion", s.reduceMotion);
   root.classList.toggle("no-mascots", !s.showMascots);
 }
