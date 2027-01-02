@@ -13,8 +13,9 @@ import { crewStyle } from "../together/crewColor";
 import { usePeople } from "../together/ui";
 import { useCrews } from "../together/useMail";
 import type { Session } from "../state";
-import { panelRows, parentHints, rememberSession, settleChosen, type Activity, type ProjectState } from "../projects";
+import { lookOf, moveChosen, panelRows, parentHints, rememberSession, setLook, settleChosen, settleLooks, type Activity, type ProjectState } from "../projects";
 import { ProjectList, type ProjectLine } from "./ProjectList";
+import { LookEditor, ProjectIcon } from "./ProjectLook";
 import type { Need } from "@shared/together";
 import { AGENT_NAMES, timeAgo } from "./Usage";
 import { RenameInput } from "./RenameInput";
@@ -97,7 +98,7 @@ export function useProjects({ sessions, dormant, past, hidden, pinned, state, se
       : g.items.some((s) => s.running) ? "working" : undefined;
     // An open session the history doesn't know yet was only just started.
     const latest = Math.max(0, ...g.items.map((s) => usedAt.get(sessionRef(s)) ?? Number.MAX_SAFE_INTEGER), ...g.kept.map((p) => p.updatedAt), ...g.saved.map((p) => p.updatedAt));
-    return { ...g, key, hint: hints.get(key), activity, latest };
+    return { ...g, key, hint: hints.get(key), look: lookOf(state, key), activity, latest };
   });
   const rows = panelRows(state.chosen, list.map((p) => p.key), current, new Map(list.flatMap((p) => (p.activity ? [[p.key, p.activity] as const] : []))))
     .map((r) => ({ ...list.find((p) => p.key === r.key)!, visiting: r.visiting }));
@@ -105,6 +106,7 @@ export function useProjects({ sessions, dormant, past, hidden, pinned, state, se
   useEffect(() => {
     let next = state;
     if (loaded.current && peopleIn) next = settleChosen(next, list, current);
+    next = settleLooks(next);
     const active = sessions.find((s) => s.info.id === activeId);
     if (active) next = rememberSession(next, folderKey(active), sessionRef(active));
     if (next !== state) setState(next);
@@ -276,8 +278,10 @@ function SavedRow({ p, kept, onResume, onRemove, onRename }: { p: PastSession; k
  * It shows one project at a time (or all, if you pick that), with the projects you keep listed above.
  * An agent and its helpers are a crew: one block in the crew's colour. There's nothing to choose for that.
  */
-export function SessionNav({ projects, chosen, onGoProject, onToggleProject, folded, setFolded, activeId, project, onProject, label, savedCount, browsing, named, onRenameOpen, onRenameSaved, onSelect, onClose, onRemove, onBrowse, onResume, onUnpin, onDrop, onNew }: {
-  projects: Projects; chosen: string[];
+export function SessionNav({ projects, state, setState, onGoProject, onToggleProject, folded, setFolded, activeId, project, onProject, label, savedCount, browsing, named, onRenameOpen, onRenameSaved, onSelect, onClose, onRemove, onBrowse, onResume, onUnpin, onDrop, onNew }: {
+  projects: Projects;
+  /** What's kept, how it's shown, and each project's icon and colour. */
+  state: ProjectState; setState: (next: ProjectState) => void;
   /** Goes to a project, back to the session last used there. */
   onGoProject: (key: string) => void;
   /** Keeps a project in the panel, or takes it off. */
@@ -295,6 +299,10 @@ export function SessionNav({ projects, chosen, onGoProject, onToggleProject, fol
 }) {
   const [showAll, setShowAll] = useState<string[]>([]);
   const drop = useDropTarget(onDrop);
+  const [editing, setEditing] = useState<{ key: string; anchor: HTMLElement } | null>(null);
+  const edited = editing && projects.list.find((p) => p.key === editing.key);
+  const kept = state.chosen.filter((k) => projects.list.some((p) => p.key === k));
+  const edit = (key: string, anchor: HTMLElement) => setEditing({ key, anchor });
   const people = usePeople();
   const { moved } = useCrews();
   function nested(rows: Session[]) {
@@ -341,7 +349,9 @@ export function SessionNav({ projects, chosen, onGoProject, onToggleProject, fol
         {savedCount > 0 && <span className="bb-count">{savedCount}</span>}
       </button>
       {several && (
-        <ProjectList rows={projects.rows} all={projects.list} current={one?.key} chosen={chosen} onGo={onGoProject} onAll={() => onProject(ALL_PROJECTS)} onToggle={onToggleProject}
+        <ProjectList rows={projects.rows} all={projects.list} current={one?.key} chosen={state.chosen} onGo={onGoProject} onAll={() => onProject(ALL_PROJECTS)} onToggle={onToggleProject}
+          view={state.view} onView={(view) => setState({ ...state, view })} folded={state.folded} onFold={(next) => setState({ ...state, folded: next })}
+          onMove={(key, to) => setState(moveChosen(state, key, to))} onEdit={edit}
           plus={one && one.key !== CLAUDE_CLOUD ? <NewHere key={one.key} name={one.name} path={one.path} onNew={onNew} /> : undefined} />
       )}
       <nav className={`session-list drop-zone ${drop.over ? "drop-over" : ""}`} aria-label="Open sessions" {...drop.props}>
@@ -354,8 +364,10 @@ export function SessionNav({ projects, chosen, onGoProject, onToggleProject, fol
             <div key={key} className={`folder-group nav-group ${g.pinned ? "pinned" : ""}`}>
               {(!one || g.pinned) && <div className="folder-label-row">
                 {one ? <span className="folder-label" title={g.path}><span className="folder-label-name">Pinned folder</span></span>
-                  : <button className="folder-label" aria-expanded={!isFolded} title={g.path} onClick={() => toggle(key)}>
+                  : <button className="folder-label" aria-expanded={!isFolded} title={`${g.path}\nRight-click to change its icon and colour`} onClick={() => toggle(key)}
+                    onContextMenu={(e) => { e.preventDefault(); edit(key, e.currentTarget); }}>
                     <span className={`chev-small ${isFolded ? "" : "open"}`} aria-hidden="true">›</span>
+                    <ProjectIcon look={g.look} />
                     <span className="folder-label-name">{g.name}</span>
                     {g.hint && <span className="project-hint">{g.hint}</span>}
                     {isFolded && <span className="folder-label-count">{g.items.length + g.kept.length || g.saved.length}</span>}
@@ -396,6 +408,13 @@ export function SessionNav({ projects, chosen, onGoProject, onToggleProject, fol
         )}
         <div className="drop-hint" aria-hidden="true">Drop to open here</div>
       </nav>
+      {edited && (
+        <LookEditor key={edited.key} anchor={editing.anchor} name={edited.name} path={edited.path} look={edited.look}
+          place={kept.includes(edited.key) ? { at: kept.indexOf(edited.key), of: kept.length } : undefined}
+          onLook={(patch) => setState(setLook(state, edited.key, patch))}
+          onMove={(by) => { const to = kept[kept.indexOf(edited.key) + by]; if (to) setState(moveChosen(state, edited.key, to)); }}
+          onClose={(refocus) => { setEditing(null); if (refocus && editing.anchor.isConnected) editing.anchor.focus(); }} />
+      )}
     </>
   );
 }

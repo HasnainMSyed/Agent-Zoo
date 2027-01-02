@@ -742,7 +742,7 @@ export function App() {
           </div>
           <button className={`new-session ${!active && !showSettings ? "on" : ""}`} title="Home: start a session or open a folder" onClick={() => { setActiveId(null); setShowSettings(false); }}><HomeIcon />Home</button>
           <NeedsYou />
-          <SessionNav projects={projects} chosen={projectState.chosen} onGoProject={goToProject} onToggleProject={(key) => setProjectState(toggleChosen(projectState, key))}
+          <SessionNav projects={projects} state={projectState} setState={setProjectState} onGoProject={goToProject} onToggleProject={(key) => setProjectState(toggleChosen(projectState, key))}
             folded={navFolded} setFolded={setNavFolded} activeId={activeId} project={navProject} onProject={setNavProject} label={sessionLabel} browsing={browsing}
             named={nameOf} onRenameOpen={renameOpen} onRenameSaved={(p, name) => setNames(withName(names, keyOf(p), name))}
             onResume={resumePast} onUnpin={(path) => setPinned(pinned.filter((p) => p !== path))} onDrop={onDropLoad}

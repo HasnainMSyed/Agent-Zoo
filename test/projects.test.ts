@@ -1,7 +1,8 @@
 // The project list in the left panel: what's kept, in what order, and where a switch goes back to.
 
 import { describe, expect, it } from "vitest";
-import { AUTO_KEPT, NO_PROJECTS, cleanProjects, keepChosen, panelRows, parentHints, rememberSession, returnTo, settleChosen, shortcutIndex, toggleChosen, type ProjectUse } from "../src/renderer/src/projects";
+import { PROJECT_COLORS, PROJECT_ICONS } from "../src/renderer/src/project-icons";
+import { AUTO_KEPT, NO_PROJECTS, autoLook, cleanProjects, colorHex, keepChosen, lastMark, lookOf, moveChosen, panelRows, parentHints, rememberSession, returnTo, setLook, settleChosen, settleLooks, shortcutIndex, toggleChosen, type ProjectUse } from "../src/renderer/src/projects";
 
 const use = (key: string, latest: number, pinned = false): ProjectUse => ({ key, latest, pinned });
 const many = (n: number) => Array.from({ length: n }, (_, i) => use(`p${i + 1}`, 1000 - i));
@@ -52,7 +53,91 @@ describe("what's kept by itself", () => {
 
   it("copes with whatever was stored", () => {
     expect(cleanProjects(null)).toEqual(NO_PROJECTS);
-    expect(cleanProjects({ chosen: ["a", 3], byHand: "yes" })).toEqual({ chosen: ["a"], byHand: false, last: {} });
+    expect(cleanProjects({ chosen: ["a", 3], byHand: "yes" })).toEqual({ ...NO_PROJECTS, chosen: ["a"] });
+  });
+
+  it("accepts what was stored before there were icons", () => {
+    const old = { chosen: ["a"], byHand: true, last: { a: "claude:1" } };
+    expect(cleanProjects(old)).toEqual({ ...old, looks: {}, view: "grid", folded: false });
+  });
+
+  it("keeps the view, folding and the looks that make sense", () => {
+    const state = cleanProjects({ view: "list", folded: true, looks: {
+      a: { icon: "book", color: "teal" }, b: { icon: "🎉", color: "#12AbEf" }, c: { icon: "R", color: "nonsense" },
+      d: { icon: "not an icon", color: "url(x)" }, e: 5, f: null,
+    } });
+    expect(state.view).toBe("list");
+    expect(state.folded).toBe(true);
+    expect(state.looks).toEqual({ a: { icon: "book", color: "teal" }, b: { icon: "🎉", color: "#12AbEf" }, c: { icon: "R" } });
+  });
+});
+
+describe("icons and colours", () => {
+  const paths = Array.from({ length: 15 }, (_, i) => `/home/a/work/app-${i}`);
+  const kept = (keys: string[]) => settleLooks({ ...NO_PROJECTS, chosen: keys });
+
+  it("has about 40 icons and 10 colours", () => {
+    expect(Object.keys(PROJECT_ICONS).length).toBeGreaterThanOrEqual(40);
+    expect(Object.keys(PROJECT_ICONS)).not.toContain("owl");
+    expect(Object.keys(PROJECT_COLORS)).toHaveLength(10);
+  });
+
+  it("gives a path the same look every time", () => {
+    expect(autoLook("/home/a/work/game")).toEqual(autoLook("/home/a/work/game"));
+    expect(new Set(paths.map((p) => autoLook(p).icon)).size).toBeGreaterThan(8);
+    expect(new Set(paths.map((p) => autoLook(p).color)).size).toBeGreaterThan(4);
+  });
+
+  it("doesn't repeat a colour among the kept ones until all are used, nor an icon", () => {
+    const state = kept(paths);
+    const looks = paths.map((p) => lookOf(state, p));
+    expect(new Set(looks.slice(0, 10).map((l) => l.color)).size).toBe(10);
+    expect(new Set(looks.map((l) => l.icon)).size).toBe(15);
+  });
+
+  it("writes a look down once, so others coming and going don't change it", () => {
+    const state = kept(paths.slice(0, 3));
+    expect(settleLooks(state)).toBe(state);
+    const before = lookOf(state, paths[2]!);
+    const less = settleLooks(toggleChosen(state, paths[0]!));
+    const more = settleLooks(toggleChosen(less, "/new"));
+    expect(lookOf(more, paths[2]!)).toEqual(before);
+    expect(lookOf(more, paths[0]!)).toEqual(state.looks[paths[0]!]);
+  });
+
+  it("takes your own icon and colour, and can go back", () => {
+    const state = kept(["/a", "/b"]);
+    const mine = setLook(setLook(state, "/a", { icon: "rocket" }), "/a", { color: "#000000" });
+    expect(lookOf(mine, "/a")).toEqual({ icon: "rocket", color: "#000000" });
+    expect(settleLooks(mine)).toBe(mine);
+    expect(lookOf(setLook(mine, "/a", { icon: "two words" }), "/a").icon).toBe("rocket");
+    expect(lookOf(settleLooks(setLook(mine, "/a", null)), "/a")).toEqual(state.looks["/a"]);
+  });
+
+  it("takes one letter or emoji, the last one typed", () => {
+    expect(lastMark("ab")).toBe("b");
+    expect(lastMark("R👩‍🚀 ")).toBe("👩‍🚀");
+    expect(lastMark("  ")).toBe("");
+  });
+
+  it("turns a colour's name into its colour", () => {
+    expect(colorHex("teal")).toBe(PROJECT_COLORS.teal!.hex);
+    expect(colorHex("#123456")).toBe("#123456");
+  });
+});
+
+describe("changing the order", () => {
+  const state = { ...NO_PROJECTS, chosen: ["a", "b", "c", "d"] };
+
+  it("puts one where another is, either way", () => {
+    expect(moveChosen(state, "a", "c").chosen).toEqual(["b", "c", "a", "d"]);
+    expect(moveChosen(state, "d", "b").chosen).toEqual(["a", "d", "b", "c"]);
+  });
+
+  it("leaves it alone otherwise, and doesn't stop new projects coming in", () => {
+    expect(moveChosen(state, "a", "a")).toBe(state);
+    expect(moveChosen(state, "a", "gone")).toBe(state);
+    expect(moveChosen(state, "a", "b").byHand).toBe(false);
   });
 });
 

@@ -1,0 +1,100 @@
+/* Project icons and colours, and the two ways the sidebar shows projects. This file loads before
+   styles.css, so a rule that changes one from there is written a step more exactly. */
+
+/* A project's colour (--pc) with its lightness fitted to the theme, so that any colour can be read. */
+.pc { --pc-ink: oklch(from var(--pc) clamp(.44, l, .56) c h); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pc { --pc-ink: oklch(from var(--pc) clamp(.72, l, .84) c h); }
+}
+:root[data-theme="dark"] .pc { --pc-ink: oklch(from var(--pc) clamp(.72, l, .84) c h); }
+
+.project-glyph { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.project-glyph.mark { display: grid; place-items: center; line-height: 1; font-style: normal; font-weight: 700; }
+.project-icon { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; color: var(--pc-ink); }
+.project-icon .mark { font-size: 13px; }
+
+/* The heading: how they're shown, and folding them away. */
+.project-head { display: flex; flex: none; align-items: center; gap: 6px; height: 24px; padding-left: 7px; }
+.project-title { margin-right: auto; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.project-views { display: flex; gap: 1px; padding: 1px; border-radius: var(--r-sm); background: var(--surface-2); }
+.project-views button, .project-fold { display: inline-grid; place-items: center; width: 24px; height: 20px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); }
+.project-views button[aria-pressed="true"] { background: var(--canvas); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+.project-views button:hover, .project-fold:hover { color: var(--text); }
+.project-fold:hover { background: var(--surface-2); }
+.projects svg.project-control { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Folded: one slim line. */
+.sidebar > .projects.several.folded { flex: none; min-height: 0; flex-direction: row; align-items: center; gap: 4px; }
+.project-open { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; height: 26px; padding: 0 6px 0 5px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; }
+.project-open:hover { background: var(--surface-2); }
+.project-open svg.project-control { flex: none; color: var(--muted); }
+
+/* Room for the heading, a row, and the lines under them, however short the window is. */
+.sidebar > .projects.several.as-list { min-height: 120px; }
+.sidebar > .projects.several.as-grid { min-height: 130px; }
+
+/* The grid of icons. */
+.projects .project-lines.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); grid-auto-rows: 34px; align-content: start; gap: 6px 2px; padding: 5px 4px; min-height: 44px; }
+.project-tile { position: relative; justify-self: center; display: grid; place-items: center; width: 32px; height: 32px; padding: 6px; border: 1.5px solid transparent; border-radius: 10px; background: color-mix(in oklab, var(--pc-ink) 15%, var(--sidebar)); color: var(--pc-ink); }
+.project-tile:hover { background: color-mix(in oklab, var(--pc-ink) 28%, var(--sidebar)); }
+.project-tile .mark { font-size: 16px; }
+.project-tile:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.project-tile.visiting { border: 1.5px dashed color-mix(in oklab, var(--pc-ink) 60%, transparent); background: none; opacity: .75; }
+/* The open one is filled in and ringed. */
+.project-tile.on { background: var(--pc-ink); color: var(--sidebar); box-shadow: 0 0 0 2px var(--sidebar), 0 0 0 3.5px var(--pc-ink); }
+.project-tile.on.visiting { background: color-mix(in oklab, var(--pc-ink) 28%, var(--sidebar)); color: var(--pc-ink); opacity: 1; }
+.project-tile.over, .project-line.over { outline: 2px dashed var(--text); outline-offset: -1px; }
+/* Badges differ in shape, not only colour: "!" needs you, a turning ring is working. */
+.tile-badge { position: absolute; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--sidebar); pointer-events: none; }
+.tile-badge.asks { top: -5px; right: -5px; background: var(--warn); color: #231600; font: 800 10px/1 var(--font-ui); }
+.tile-badge.busy { right: -5px; bottom: -5px; background: var(--sidebar); }
+.tile-badge.busy::after { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 2px solid var(--text); border-right-color: transparent; animation: project-turn 1s linear infinite; }
+.project-open .tile-badge { position: static; flex: none; margin-left: auto; }
+@keyframes project-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .tile-badge.busy::after { animation: none; } }
+
+/* Under the grid: the open project's name and its "+". */
+.project-now { display: flex; flex: none; align-items: center; gap: 6px; height: 28px; padding: 0 2px 0 8px; border-radius: var(--r-sm); background: var(--surface-2); font-size: 13px; font-weight: 600; }
+.project-now .new-here-wrap { margin-left: auto; }
+.project-now .new-here:hover, .project-now .new-here[aria-expanded="true"] { background: var(--canvas); }
+
+/* The name of the icon you're on, at once. */
+.project-tip { position: fixed; inset: auto; margin: 0; max-width: min(260px, calc(100vw - 16px)); padding: 5px 9px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); box-shadow: 0 6px 20px rgba(0, 0, 0, .28); font-size: 12.5px; pointer-events: none; overflow-wrap: anywhere; }
+.project-tip strong { display: block; }
+.project-tip span { display: block; color: var(--muted); font-size: 11px; }
+
+/* The list: the icon before the name, and the open one's edge in its own colour. */
+.projects .project-line .project-go { padding-left: 9px; }
+.projects .project-line.on { box-shadow: inset 3px 0 0 var(--pc-ink); }
+.project-line.visiting .project-icon { opacity: .65; }
+
+.project-edit { display: inline-grid; flex: none; place-items: center; width: 24px; height: 24px; padding: 0; margin-right: 2px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); }
+.project-edit:hover { background: var(--canvas); color: var(--text); }
+.project-edit svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The icon before a folder's heading in the session list. */
+.folder-label .project-icon { width: 14px; height: 14px; align-self: center; }
+
+.look-editor { position: fixed; inset: auto; margin: 0; width: min(300px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; flex-direction: column; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--text); box-shadow: 0 10px 32px rgba(0, 0, 0, .28); }
+.look-editor:popover-open { display: flex; }
+.look-editor > * { flex: none; }
+.look-head { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+.look-head span:last-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.look-icons { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
+.look-icons button { display: grid; place-items: center; aspect-ratio: 1; padding: 6px; border: 0; border-radius: var(--r-sm); background: none; color: var(--text); }
+.look-icons button:hover { background: var(--surface-2); }
+.look-icons button[aria-checked="true"] { background: var(--pc-ink); color: var(--surface); }
+.look-mark { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
+.look-mark input { width: 56px; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--canvas); color: var(--text); font: inherit; font-size: 14px; text-align: center; }
+.look-colors, .look-colors > div { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.look-colors > div { flex: 1; }
+.look-color { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--pc-ink); }
+.look-color[aria-checked="true"], .look-colors input.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
+.look-colors input { flex: none; width: 24px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); background: none; cursor: pointer; }
+.look-row { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.look-row .muted { margin-right: auto; }
+.look-row.end { justify-content: space-between; }
+.look-row [aria-disabled="true"] { opacity: .45; }
+
+/* Said to screen readers only. */
+.projects .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
