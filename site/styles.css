@@ -319,6 +319,7 @@ article p { margin-top: 10px; color: #413959; font-size: .98rem; letter-spacing:
 #terminal-view span { padding: 0; background: none; animation: alternate-frame 1.2s steps(1) infinite }
 .draw span { top: 2%; left: 50%; translate: -50%; padding: 2.5cqw 6cqw; white-space: nowrap; rotate: -3deg }
 .draw .pal { width: 34%; left: 0; bottom: 5% }
+.review .pal { position: absolute; width: 27%; max-width: 104px; right: 4%; bottom: -2% }
 .draw .pal:nth-of-type(2) { bottom: -2%; width: 42%; left: 28% }
 .draw .pal:last-child { left: auto; right: -2%; width: 37%; bottom: 0 }
 .web { width: 80%; left: 10%; top: 8%; overflow: hidden; rotate: -2deg }
@@ -461,7 +462,7 @@ footer p { width: 100%; color: var(--muted); font-size: .85rem }
   /* Eight cards: the last two share a row. */
   #features { grid-template-columns: repeat(6, minmax(0, 1fr)) }
   #features > article { grid-column: span 2 }
-  #features > article:nth-last-child(-n+2) { grid-column: span 3 }
+  #features > article:nth-last-child(-n+4) { grid-column: span 3 }
 }
 @media (max-width: 1050px) {
   .actions { gap: 18px }
