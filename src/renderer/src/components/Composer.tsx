@@ -9,7 +9,7 @@ import { formatDuration, type AgentVoice } from "../voice";
 import { useVoiceDictation } from "../useVoiceDictation";
 import { VoiceSetupCard } from "./VoiceSetupCard";
 
-const MicIcon = () => (
+export const MicIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
 );
 

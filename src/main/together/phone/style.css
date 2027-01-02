@@ -1206,3 +1206,9 @@ main > * { flex: none; }
     animation: none;
   }
 }
+
+/* Plan usage, and writing down a problem */
+.usage-card { padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+.usage-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 14px; margin-top: 3px; }
+.usage-reset { opacity: .7; }
+.note-btn { width: 100%; margin-top: 14px; }

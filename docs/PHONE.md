@@ -1,6 +1,6 @@
 # Using Agent Zoo from Your Phone
 
-Agent Zoo includes a small built-in web app so you can check on your agents, answer approvals and questions, send messages, stop a run, and start new sessions in projects Agent Zoo already knows — without installing a native phone app or sending your work through any outside server.
+Agent Zoo includes a small built-in web app so you can check on your agents, answer approvals and questions, send messages, stop a run, start new sessions in projects Agent Zoo already knows, write down a problem for a project, and see when your plan limits reset — without installing a native phone app or sending your work through any outside server.
 
 ## How it works on your home network
 
@@ -21,7 +21,7 @@ If you want to reach Agent Zoo from cellular data, a café, or another network, 
 
 | Option | What it needs | Cost | Security & trade-offs |
 |---|---|---|---|
-| **Tailscale + `tailscale serve`** *(Recommended)* | Install Tailscale on your computer and phone (same account). Run `tailscale serve https / http://127.0.0.1:47822`. | **Free** for personal use (up to 3 users, 100 devices). | **Best balance.** End-to-end WireGuard encryption between your devices plus a real HTTPS certificate (`*.ts.net`), so the cookie gets `Secure` and the PWA service worker works. Zero open ports on your router. Trade-off: relies on Tailscale's coordination server for key exchange, and anyone else in your tailnet can reach the pairing page (keep your tailnet private or use ACLs; pairing still requires your one-time QR code). |
+| **Tailscale + `tailscale serve`** *(Recommended)* | Install Tailscale on your computer and phone (same account). Run `tailscale serve --bg 47822`. | **Free** for personal use (up to 3 users, 100 devices). | **Best balance.** End-to-end WireGuard encryption between your devices plus a real HTTPS certificate (`*.ts.net`), so the cookie gets `Secure` and the PWA service worker works. Zero open ports on your router. Trade-off: relies on Tailscale's coordination server for key exchange, and anyone else in your tailnet can reach the pairing page (keep your tailnet private or use ACLs; pairing still requires your one-time QR code). |
 | **A relay server** *(self-hosted or hosted)* | A public HTTPS server, an outbound tunnel from Agent Zoo, account auth, end-to-end encryption keys, and (optionally) a Web Push server. | **$5–$20/mo** self-hosted, or ongoing infrastructure & ops cost if hosted for all users. | **Highest risk.** A hosted relay sits in the middle of remote command execution. Without true end-to-end encryption, a compromised relay can read prompts/code and approve commands; even with E2E encryption, tunnel and auth bugs are high-severity. Worth considering only if you need zero-setup remote access for non-technical users. |
 | **A native phone app** *(iOS / Android)* | Separate Swift/Kotlin or React Native codebase, store review, and **still requires Tailscale or a relay** to reach your desktop. | **High effort** + Apple ($99/yr) & Google ($25) developer accounts. | **Does not solve networking.** A native app gives nicer background push notifications on iOS and native gestures, but doesn't make remote access safer on its own. Not worth building until the web app + Tailscale hits a real limit (usually iOS push alerts). |
 

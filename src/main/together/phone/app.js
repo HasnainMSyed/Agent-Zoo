@@ -68,6 +68,19 @@
     return day + "d ago";
   }
 
+  /** "Resets Tue 3:00 PM, in 2 days", in this phone's own time. */
+  function resetText(w) {
+    if (!w.resetsAt) return w.usedPct ? "Reset time not known yet" : "Starts when you use it";
+    const at = w.resetsAt * 1000, left = at - Date.now();
+    if (left <= 0) return "Has reset";
+    const d = new Date(at), opts = { hour: "numeric", minute: "2-digit" };
+    if (d.toDateString() !== new Date().toDateString()) opts.weekday = "short";
+    if (left > 6 * 86400000) { opts.month = "short"; opts.day = "numeric"; }
+    const min = Math.max(1, Math.round(left / 60000)), h = Math.floor(min / 60), days = Math.floor(h / 24);
+    const word = (n, w1) => n + " " + w1 + (n === 1 ? "" : "s");
+    return "Resets " + d.toLocaleString(undefined, opts) + ", in " + (days ? word(days, "day") : h ? word(h, "hour") : word(min, "minute"));
+  }
+
   // ---- Theme (auto / light / dark) ----
 
   function readTheme() {
@@ -338,6 +351,30 @@
         card.append(startBtn);
       }
       nodes.push(card);
+    }
+
+    // 3. Plan usage, with when each limit starts again
+    if (state.usage && state.usage.length) {
+      const head = make("div", "section-head");
+      head.append(make("h2", "section-title", "Plan usage"));
+      const card = make("div", "group-card usage-card");
+      for (const u of state.usage) {
+        const row = make("div", "usage-agent");
+        row.append(make("strong", "", AGENT_LABEL[u.agent] || u.agent));
+        for (const w of u.windows) {
+          const line = make("div", "usage-line");
+          line.append(make("span", "", w.label + " " + w.usedPct + "%"), make("span", "usage-reset", resetText(w)));
+          row.append(line);
+        }
+        card.append(row);
+      }
+      nodes.push(head, card);
+    }
+    if (state.projects && state.projects.length) {
+      const note = make("button", "btn-secondary note-btn", "Write down a problem");
+      note.type = "button";
+      note.addEventListener("click", openNoteDialog);
+      nodes.push(note);
     }
 
     const main = $("main");
@@ -821,6 +858,39 @@
       errEl.hidden = false;
     } finally {
       submitBtn.disabled = false;
+    }
+  });
+
+  // ---- Write down a problem ----
+
+  function openNoteDialog() {
+    const sel = $("note-project"), was = sel.value;
+    const projects = (lastState && lastState.projects) || [];
+    sel.replaceChildren(...projects.map((p) => {
+      const o = make("option", "", p.hint ? p.name + " (" + p.hint + ")" : p.name);
+      o.value = p.id;
+      return o;
+    }));
+    if (projects.some((p) => p.id === was)) sel.value = was;
+    $("note-error").hidden = true;
+    const dlg = $("note-dialog");
+    if (typeof dlg.showModal === "function") dlg.showModal();
+    else dlg.setAttribute("open", "");
+  }
+  $("note-close").addEventListener("click", () => closeDialog($("note-dialog")));
+  $("note-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("note-submit").disabled = true;
+    $("note-error").hidden = true;
+    try {
+      await api("problem", { projectId: $("note-project").value, text: $("note-text").value });
+      $("note-text").value = "";
+      closeDialog($("note-dialog"));
+    } catch (err) {
+      $("note-error").textContent = (err && err.message) || "Couldn't save that.";
+      $("note-error").hidden = false;
+    } finally {
+      $("note-submit").disabled = false;
     }
   });
 

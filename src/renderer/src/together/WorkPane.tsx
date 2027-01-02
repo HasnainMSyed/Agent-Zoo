@@ -1,9 +1,11 @@
-// The task board of the project on screen.
+// The problems and the task board of the project on screen.
 // Drawn inside the side panel; `visible` is false while it stays mounted but hidden.
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { AgentId } from "@shared/events";
 import { TASK_STATUSES, TASK_STATUS_LABEL, TASK_TITLE_MAX, type Task, type TaskChange, type TaskStatus } from "@shared/tasks";
 import type { Person } from "@shared/together";
+import { ProblemList, useTasks } from "./Problems";
 import { errorText, usePeople, useZoo } from "./ui";
 import "./tasks.css";
 
@@ -12,19 +14,34 @@ export function WorkPane({ visible }: { visible: boolean }) {
   const everyone = usePeople();
   const project = active && (active.info.project ?? everyone.find((p) => p.sessionId === active.info.id)?.project);
   if (!project) return <p className="muted small pad">Open a session to see its project's tasks.</p>;
-  return <Board key={project} project={project} people={everyone.filter((p) => p.project === project)} visible={visible} />;
+  return <Board key={project} project={project} people={everyone.filter((p) => p.project === project)} visible={visible} lead={active!.info.agent} />;
 }
 
-function Board({ project, people, visible }: { project: string; people: Person[]; visible: boolean }) {
-  const [tasks, setTasks] = useState<Task[] | null>(null);
+const TAB = "zoo.tasksTab";
+
+function Board({ project, people, visible, lead }: { project: string; people: Person[]; visible: boolean; lead: AgentId }) {
+  const names = people.map((p) => p.handle).join(" "); // a rename changes who tasks belong to
+  const [board, loadError] = useTasks(project, visible, names);
+  const [tab, setTab] = useState(() => (localStorage.getItem(TAB) === "tasks" ? "tasks" : "problems"));
+  const show = (t: string) => { setTab(t); localStorage.setItem(TAB, t); };
+  const left = (problem: boolean) => board?.filter((t) => Boolean(t.problem) === problem && t.status !== "done").length || "";
+  return (
+    <>
+      <div className="tasks-tabs" role="tablist">
+        {[["problems", "Problems", left(true)], ["tasks", "Tasks", left(false)]].map(([id, label, n]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => show(String(id))}>{label} <span className="muted">{n}</span></button>
+        ))}
+      </div>
+      {loadError && <div className="error-banner" role="alert">{loadError}</div>}
+      {tab === "problems" ? <ProblemList project={project} tasks={board} lead={lead} />
+        : <Tasks project={project} people={people} tasks={board && board.filter((t) => !t.problem)} />}
+    </>
+  );
+}
+
+function Tasks({ project, people, tasks }: { project: string; people: Person[]; tasks: Task[] | null }) {
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
-  const names = people.map((p) => p.handle).join(" "); // a rename changes who tasks belong to
-
-  useEffect(() => window.agents.zoo.on("tasks:changed", (c) => { if (c.project === project) setTasks(c.tasks); }), [project]);
-  useEffect(() => {
-    if (visible) window.agents.zoo.call("tasks:list", { project }).then(setTasks).catch((err) => setError(errorText(err)));
-  }, [project, visible, names]);
 
   /** Runs a change; true when it worked. The new list arrives as tasks:changed. */
   const run = async (request: Promise<unknown>) => {

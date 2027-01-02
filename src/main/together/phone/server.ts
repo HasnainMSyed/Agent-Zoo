@@ -10,6 +10,7 @@ import { networkInterfaces } from "node:os";
 import { basename, resolve } from "node:path";
 import { inOrder, type Level } from "@shared/board";
 import { WAITS_FOR_RESET } from "@shared/budget";
+import { splitNote } from "@shared/tasks";
 import { AGENT_MODES } from "@shared/commands";
 import { CREW_PAUSED } from "@shared/crews";
 import type { AgentEvent, AgentId, PermissionOption, ToolResult } from "@shared/events";
@@ -371,6 +372,7 @@ export class PhoneServer {
         sessions: this.list(),
         projects: this.knownProjects().map(({ id: pid, name, hint, updatedAt }) => ({ id: pid, name, ...(hint && { hint }), updatedAt })),
         agents: AGENTS,
+        usage: this.usage(),
       });
       case "GET /api/session": return view
         ? send(200, { ...this.brief(id, view), items: view.items.slice(-MAX_ITEMS).flatMap(simple) })
@@ -423,9 +425,28 @@ export class PhoneServer {
         this.core.onUser(id, cmd);
         return send(200, {});
       }
+      case "POST /api/problem": {
+        const proj = this.knownProjects().find((p) => p.id === body.projectId);
+        if (!proj) return send(403, { error: "Choose a project Agent Zoo already knows." });
+        const text = typeof body.text === "string" ? body.text.trim() : "";
+        if (!text) return send(400, { error: "Write something first." });
+        try { await this.core.onCall("tasks:add", { project: proj.path, problem: true, ...splitNote(text) }); }
+        catch (err) { return send(400, { error: (err as Error).message }); }
+        return send(200, {});
+      }
       case "POST /api/start": return this.startSession(body, send);
       default: return send(404, { error: "Not found" });
     }
+  }
+
+  /** How full each plan limit is and when it starts again; the phone writes the time in its own time zone. */
+  private usage() {
+    const all = this.core.usage(), now = Date.now();
+    return AGENTS.flatMap((agent) => {
+      const u = all[agent];
+      if (!u || u.billing === "api_key" || !u.windows.length) return [];
+      return [{ agent, windows: u.windows.map((w) => ({ label: w.label, usedPct: w.resetsAt && w.resetsAt * 1000 <= now ? 0 : w.usedPct, resetsAt: w.resetsAt })) }];
+    });
   }
 
   private async startSession(body: Record<string, unknown>, send: (status: number, body: unknown, headers?: Record<string, string>) => void) {

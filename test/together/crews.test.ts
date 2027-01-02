@@ -200,9 +200,9 @@ describe("plan limits", () => {
 
   it("tells agents in words", () => {
     expect(budgetNote(use(["5-hour", 96, 0.3]), "codex", true, now)).toMatch(/in 18 minutes\)\. New work waits/);
-    expect(budgetNote(use(["Weekly", 96, 60]), "codex", true, now)).toMatch(/only resets in 2 days 12 hours\. Pick another agent/);
+    expect(budgetNote(use(["Weekly", 96, 60]), "codex", true, now)).toMatch(/only resets .+, in 2 days 12 hours\. Pick another agent/);
     expect(budgetNote(use(["Weekly", 20, 60]), "codex", true, now)).toBeUndefined();
-    expect(budgetLines(use(["5-hour", 80, 0.3], ["Weekly", 13, 163]), now)).toContain("codex: 5-hour 80% used (resets in 18 minutes), Weekly 13% used (resets in 6 days 19 hours)");
+    expect(budgetLines(use(["5-hour", 80, 0.3], ["Weekly", 13, 163]), now)).toContainEqual(expect.stringMatching(/^codex: 5-hour 80% used \(resets .*\d:\d\d.*, in 18 minutes\), Weekly 13% used \(resets \w{3}.*\d:\d\d.*, in 6 days 19 hours\)$/));
     expect(budgetLines({}, now)).toContain("grok: not known");
   });
 
@@ -216,7 +216,7 @@ describe("plan limits", () => {
     week.claude!.windows[0]!.usedPct = 90;
     expect(useOrder(week, now).at(-1)).toBe("claude: only 10% of its 5 hours left for 4 hours 24 minutes, so short tasks until then, and after that a lot: 68% of its week expires in 14 hours 54 minutes");
     week.claude!.windows[0]!.usedPct = 97;
-    expect(useOrder(week, now).at(-1)).toBe("claude: nearly used up, free again in 4 hours 24 minutes");
+    expect(useOrder(week, now).at(-1)).toMatch(/^claude: nearly used up, free again .+, in 4 hours 24 minutes$/);
     // Hardly anything left isn't worth a hurry, and an old reading of a week that's over counts as a new week.
     expect(useOrder(use(["Weekly", 90, 2]), now)).toEqual(["codex: on pace"]);
     expect(useOrder(use(["Weekly", 90, -1]), now)).toEqual(["codex: on pace"]);

@@ -45,6 +45,8 @@ import { MailBadge, MailCourier } from "./together/MailCourier";
 import { HistoryPane } from "./together/GitTree";
 import { MailPane } from "./together/MailPane";
 import { WorkPane } from "./together/WorkPane";
+import { PROBLEM_KEYS, ProblemDialog, openProblems } from "./together/Problems";
+import { PhoneSync } from "./together/RemoteSettings";
 import { AutomationPane } from "./together/AutomationPane";
 import { Board } from "./together/Board";
 import { BackToLead } from "./together/HelperRequests";
@@ -701,8 +703,9 @@ export function App() {
     }
     act("left", layout.left ? "Hide the sessions panel" : "Show the sessions panel", () => setLayout({ left: !layout.left }), undefined, "sidebar");
     if (active) act("right", railOpen ? "Hide the details panel" : "Show the details panel", () => setLayout({ right: !railOpen }), undefined, "usage plan subagents rail");
+    act("problems", "Write down a problem", openProblems, PROBLEM_KEYS, "problems list issue bug note idea todo linear");
     act("feedback", "Give feedback", () => setFeedback(true), undefined, "rate opinion");
-    act("report", "Report a problem", openReport, undefined, "bug issue github");
+    act("report", "Report a problem with Agent Zoo", openReport, undefined, "bug issue github");
     act("settings", "Settings", () => setShowSettings(true), undefined, "preferences options");
     const tabWords: Record<SettingsTab, string> = { together: "mail helpers phone queue agents", general: "profile accounts sign in about version update feedback star github", appearance: "theme colours colors mascots text size", technical: "sessions voice speech microphone dictation alerts sound shortcuts keys reset", coffee: "support tip donate" };
     for (const t of ["general", "appearance", "technical", "together", "coffee"] as const) act(`settings-${t}`, `Settings: ${t[0]!.toUpperCase()}${t.slice(1)}`, () => { setSettingsTab(t); setShowSettings(true); }, undefined, `preferences ${tabWords[t]}`);
@@ -740,7 +743,10 @@ export function App() {
             <button className="icon-btn search-btn" onClick={() => setPalette(true)} aria-label="Search (Ctrl+K)" title="Search sessions, folders and actions (Ctrl+K)"><svg className="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg></button>
             <button className="icon-btn" onClick={() => setLayout({ left: false })} aria-label="Hide the sessions panel" title="Hide the sessions panel">«</button>
           </div>
+          <div className="home-and-note">
           <button className={`new-session ${!active && !showSettings ? "on" : ""}`} title="Home: start a session or open a folder" onClick={() => { setActiveId(null); setShowSettings(false); }}><HomeIcon />Home</button>
+          <button className="note-problem" onClick={openProblems} aria-label="Problems" title={`Write down a problem, or work on the ones you collected (${PROBLEM_KEYS})`}><svg className="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h8M16.500 4.500l3 3L9 18l-4 1 1-4z" /></svg></button>
+          </div>
           <NeedsYou />
           <SessionNav projects={projects} state={projectState} setState={setProjectState} onGoProject={goToProject} onToggleProject={(key) => setProjectState(toggleChosen(projectState, key))}
             folded={navFolded} setFolded={setNavFolded} activeId={activeId} project={navProject} onProject={setNavProject} label={sessionLabel} browsing={browsing}
@@ -823,7 +829,7 @@ export function App() {
               <span className="topbar-tools" role="toolbar" aria-label="Side tools">
                 {TOOLS.map((t) => (
                   <button key={t.id} className={`tool-btn ${pane === t.id ? "on" : ""}`} aria-pressed={pane === t.id} onClick={() => setPane(pane === t.id ? null : t.id)}
-                    title={pane === t.id ? `Hide the ${t.label.toLowerCase()}` : t.id === "terminal" ? `Open a terminal in ${active.info.cwd}` : t.id === "files" ? `Files in ${active.info.cwd}` : t.id === "browser" ? "Open a browser beside the chat" : t.id === "history" ? "The project's Git history as a tree" : t.id === "mail" ? "Letters between the agents of this project" : t.id === "work" ? "Tasks and helpers" : "Scheduled work and workflows"}
+                    title={pane === t.id ? `Hide the ${t.label.toLowerCase()}` : t.id === "terminal" ? `Open a terminal in ${active.info.cwd}` : t.id === "files" ? `Files in ${active.info.cwd}` : t.id === "browser" ? "Open a browser beside the chat" : t.id === "history" ? "The project's Git history as a tree" : t.id === "mail" ? "Letters between the agents of this project" : t.id === "work" ? "Problems and tasks" : "Scheduled work and workflows"}
                     aria-label={t.label}>
                     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{t.icon}</svg>
                     {t.id === "mail" && <MailBadge />}
@@ -952,6 +958,8 @@ export function App() {
           onDismiss={() => setBrowsing(false)} />
       )}
       <MailCourier />
+      <PhoneSync />
+      <ProblemDialog projects={projects.list} lead={leadAgent} current={activeProject || (navProject && navProject !== ALL_PROJECTS ? navProject : undefined)} />
       {palette && <CommandPalette items={paletteItems()} onClose={() => setPalette(false)} />}
       {updateOffered && !updateLater && (
         <UpdatePrompt update={update} busy={busyCount} extras={updateExtras} waiting={updateWaiting} problem={updateProblem}

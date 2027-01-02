@@ -40,8 +40,19 @@ function knownDesktopProjects(zooUi: ZooUi | null): string[] {
   return [...out];
 }
 
-export function RemoteSettings() {
+/**
+ * Keeps the phone server up to date with the projects you know and how agents may start, so a phone
+ * never starts one with a level you've since lowered. Always mounted, and only speaks up on a change.
+ */
+export function PhoneSync() {
   const zooUi = useContext(ZooContext);
+  const [zoo] = useZooSettings();
+  const now = zoo?.phone && zooUi ? JSON.stringify({ projects: knownDesktopProjects(zooUi), modes: { claude: zooUi.prefs.claudeMode, codex: zooUi.prefs.codexMode, gemini: zooUi.prefs.geminiMode } }) : "";
+  useEffect(() => { if (now) window.agents.zoo.call("remote:sync", JSON.parse(now)).catch(() => {}); }, [now]);
+  return null;
+}
+
+export function RemoteSettings() {
   const [zoo, set] = useZooSettings();
   const [state, setState] = useState<RemoteState>({});
   const [address, setAddress] = useState("");
@@ -53,19 +64,6 @@ export function RemoteSettings() {
     window.agents.zoo.call("remote:state", {}).then(setState).catch(() => {});
     return window.agents.zoo.on("remote:state", setState);
   }, []);
-
-  // Share known projects and default approval modes with the phone server so starting a session
-  // from a phone uses only projects Agent Zoo already knows and never raises permission levels.
-  const claudeMode = zooUi?.prefs.claudeMode;
-  const codexMode = zooUi?.prefs.codexMode;
-  const geminiMode = zooUi?.prefs.geminiMode;
-  const sessionCount = zooUi ? Object.keys(zooUi.sessions).length : 0;
-  const pastCount = zooUi?.past.length ?? 0;
-  useEffect(() => {
-    const projects = knownDesktopProjects(zooUi);
-    const modes = zooUi ? { claude: claudeMode, codex: codexMode, gemini: geminiMode } : undefined;
-    window.agents.zoo.call("remote:sync", { projects, modes }).catch(() => {});
-  }, [zooUi, claudeMode, codexMode, geminiMode, sessionCount, pastCount, state.phone?.on]);
 
   const devices = state.phone?.devices ?? [];
   // The code works once: a new device means it's used up.

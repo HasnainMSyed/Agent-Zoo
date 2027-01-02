@@ -83,6 +83,27 @@
   </form>
 </dialog>
 
+<dialog id="note-dialog" class="sheet" aria-labelledby="note-dialog-title">
+  <form id="note-form" class="sheet-body" method="dialog">
+    <div class="sheet-head">
+      <h2 id="note-dialog-title">Write down a problem</h2>
+      <button id="note-close" type="button" class="icon-btn square-btn" aria-label="Close">×</button>
+    </div>
+    <label class="field">
+      <span>Project</span>
+      <select id="note-project" required></select>
+    </label>
+    <label class="field">
+      <span>What did you notice?</span>
+      <textarea id="note-text" rows="4" maxlength="8000" required placeholder="The first line is the title"></textarea>
+    </label>
+    <div id="note-error" class="field-error" role="alert" hidden></div>
+    <div class="sheet-actions">
+      <button id="note-submit" type="submit" class="btn-main">Add to the list</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="info-dialog" class="sheet" aria-labelledby="info-dialog-title">
   <div class="sheet-body">
     <div class="sheet-head">

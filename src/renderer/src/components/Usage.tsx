@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { resetLine } from "@shared/budget";
 import type { UsageLimits } from "@shared/commands";
 
 export const AGENT_NAMES = { claude: "Claude Code", codex: "Codex", grok: "Grok", gemini: "Gemini" } as const;
@@ -12,11 +13,10 @@ export function timeAgo(ms: number): string {
   return d === 1 ? "yesterday" : `${d} days ago`;
 }
 
-function resetsIn(epochSec?: number): string | undefined {
-  if (!epochSec) return undefined;
-  const mins = Math.round((epochSec * 1000 - Date.now()) / 60000);
-  if (mins <= 0) return "resets soon";
-  return mins < 60 ? `resets in ${mins} min` : mins < 1440 ? `resets in ${Math.floor(mins / 60)} h ${mins % 60} min` : `resets in ${Math.round(mins / 1440)} days`;
+/** Redraws once a minute, so "in 20 minutes" stays true. */
+function useMinute() {
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 60_000); return () => clearInterval(t); }, []);
 }
 
 /** How the session is paid for, without ever showing a key. */
@@ -31,16 +31,21 @@ export function billingLine(u?: UsageLimits): string | undefined {
 }
 
 export function LimitBars({ usage, compact }: { usage?: UsageLimits; compact?: boolean }) {
+  useMinute();
   if (!usage?.windows.length) return null;
   return (
     <div className={`limits ${compact ? "compact" : ""}`}>
-      {usage.windows.map((w) => (
-        <div key={w.label} className="limit" title={resetsIn(w.resetsAt)}>
+      {usage.windows.map((read) => {
+        // A limit that has reset since it was read is empty again.
+        const w = read.resetsAt && read.resetsAt * 1000 <= Date.now() ? { ...read, usedPct: 0 } : read;
+        return (
+        <div key={w.label} className="limit">
           <div className="limit-label"><span>{w.label}</span><span className="limit-pct">{w.usedPct}%</span></div>
           <div className="limit-track"><div className={`limit-fill ${w.usedPct >= 90 ? "high" : w.usedPct >= 70 ? "mid" : ""}`} style={{ width: `${Math.min(100, w.usedPct)}%` }} /></div>
-          {!compact && resetsIn(w.resetsAt) && <div className="limit-reset">{resetsIn(w.resetsAt)}</div>}
+          <div className="limit-reset">{resetLine(w)}</div>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

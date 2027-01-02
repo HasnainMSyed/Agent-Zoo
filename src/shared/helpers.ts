@@ -1,3 +1,4 @@
+import { clock } from "./budget";
 import type { AgentId, DiffHunk } from "./events";
 import type { UsageLimits } from "./commands";
 import type { Need } from "./together";
@@ -37,7 +38,7 @@ export function usageWarning(usage: Partial<Record<AgentId, UsageLimits>>, agent
   const window = near(agent);
   if (!window) return;
   const other = agents.find(a => a !== agent && usage[a]?.windows.length && !near(a));
-  return `${window.usedPct}% of the ${window.label} limit used. Try ${other ? "@" + other : "another agent"}.`;
+  return `${window.usedPct}% of the ${window.label} limit used${window.resetsAt ? `, resets ${clock(window.resetsAt * 1000)}` : ""}. Try ${other ? "@" + other : "another agent"}.`;
 }
 
 export interface Request {

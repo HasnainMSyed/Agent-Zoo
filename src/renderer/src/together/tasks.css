@@ -20,3 +20,35 @@
 .tasks-edit fieldset label { display: flex; gap: 6px; align-items: flex-start; overflow-wrap: anywhere; }
 .tasks-actions { display: flex; gap: 6px; }
 .tasks-actions .danger { margin-left: auto; }
+
+/* The problem list: in the Tasks panel, and in a box that opens from anywhere. */
+.tasks-tabs { display: flex; gap: 4px; padding: 10px 12px 0; }
+.tasks-tabs button { border: 0; background: none; color: var(--muted); font-size: 13px; padding: 4px 10px; border-radius: var(--r-sm); }
+.tasks-tabs button[aria-selected="true"] { background: var(--surface-2); color: var(--text); font-weight: 600; }
+.tasks textarea { min-width: 0; width: 100%; box-sizing: border-box; resize: vertical; font: inherit; color: var(--text); background: var(--canvas); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 8px; }
+.problem-new { display: flex; flex-direction: column; gap: 6px; }
+.problem-new.picture-over textarea { border-color: var(--accent); }
+.problem-new-foot { display: flex; align-items: center; gap: 8px; }
+.problem-new-foot .tiny { flex: 1; min-width: 0; }
+.problems h3 { display: flex; align-items: center; gap: 6px; }
+.problem-link { margin-left: auto; border: 0; background: none; color: var(--accent); font-size: 12px; font-weight: 500; padding: 2px 4px; }
+.problem-link:hover { text-decoration: underline; }
+.problem-level { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 99px; font-size: 11px; line-height: 17px; color: var(--muted); border: 1px solid var(--line); }
+.problem-level.urgent { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); }
+.problem-check { display: flex; gap: 4px; padding-top: 5px; flex-shrink: 0; }
+.problem-hand { display: flex; gap: 8px; margin-top: 8px; }
+.problem-hand select { flex: 1; }
+.problem-done summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.problem-done .tasks-actions { margin-top: 8px; }
+.modal.problem-box { width: min(560px, calc(100vw - 40px)); }
+.problem-box .modal-head { align-items: center; }
+.problem-box .tasks { padding: 4px; overflow-y: auto; min-height: 0; }
+.problem-project { margin-right: auto; max-width: 60%; font: inherit; font-size: 13px; color: var(--text); background: var(--canvas); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 3px 8px; }
+.home-and-note { display: flex; gap: 6px; }
+.home-and-note .new-session { flex: 1; min-width: 0; }
+.note-problem { display: grid; place-items: center; width: 38px; flex-shrink: 0; border: 1px solid var(--line); background: var(--canvas); color: var(--muted); border-radius: var(--r-md); }
+.note-problem:hover { color: var(--text); background: var(--surface-2); }
+.problem-new-foot .mic { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; flex-shrink: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--canvas); color: var(--muted); }
+.problem-new-foot .mic:hover { color: var(--text); }
+.problem-new-foot .mic.recording { color: var(--bad); border-color: var(--bad); }
+.problem-new-foot .mic svg { width: 15px; height: 15px; }

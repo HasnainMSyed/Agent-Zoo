@@ -27,7 +27,18 @@ export function inWords(ms: number): string {
   const n = (x: number, word: string) => `${x} ${word}${x === 1 ? "" : "s"}`;
   return d ? `${n(d, "day")}${h % 24 ? ` ${n(h % 24, "hour")}` : ""}` : h ? `${n(h, "hour")}${min % 60 ? ` ${n(min % 60, "minute")}` : ""}` : n(min, "minute");
 }
-const clock = (at: number, now: number) => new Date(at).toLocaleString(undefined, { hour: "2-digit", minute: "2-digit", ...(new Date(at).toDateString() === new Date(now).toDateString() ? {} : { weekday: "short" }) });
+/** "15:00" today, "Tue 15:00" this week, and with the date from a week away on, when the weekday alone could mean today. */
+export function clock(at: number, now = Date.now()): string {
+  const d = new Date(at), today = d.toDateString() === new Date(now).toDateString();
+  return d.toLocaleString(undefined, { hour: "numeric", minute: "2-digit", ...(today ? {} : { weekday: "short" }), ...(at - now > 6 * 86_400_000 ? { month: "short", day: "numeric" } : {}) });
+}
+/** When a limit starts again, written out: "Resets Tue 3:00 PM, in 2 days 4 hours". */
+export function resetLine(w: { usedPct: number; resetsAt?: number }, now = Date.now()): string {
+  // Providers only give a time once a limit is being used.
+  if (!w.resetsAt) return w.usedPct ? "Reset time not known yet" : "Starts when you use it";
+  const at = w.resetsAt * 1000;
+  return at <= now ? "Has reset" : `Resets ${clock(at, now)}, in ${inWords(at - now)}`;
+}
 
 /** When an agent's nearly spent limit resets, if that's soon enough to wait for. */
 export function waitUntil(usage: Usage, agent: AgentId, now = Date.now()): { label: string; at: number } | undefined {
@@ -46,7 +57,7 @@ export function budgetNote(usage: Usage, agent: AgentId, waits: boolean, now = D
   if (!full.length) return;
   if (w) return `${NAMES[agent]} has nearly used up its ${w.label} limit, which resets at ${clock(w.at, now)} (in ${inWords(w.at - now)}).${waits ? " New work waits and is delivered after that, by itself." : ""}`;
   const long = full.find((x) => x.resetsAt) ?? full[0]!;
-  return `${NAMES[agent]} has nearly used up its ${long.label} limit${long.resetsAt ? `, which only resets in ${inWords(long.resetsAt * 1000 - now)}` : ""}. Pick another agent if you can.`;
+  return `${NAMES[agent]} has nearly used up its ${long.label} limit${long.resetsAt ? `, which only resets ${clock(long.resetsAt * 1000, now)}, in ${inWords(long.resetsAt * 1000 - now)}` : ""}. Pick another agent if you can.`;
 }
 /** One line per provider, for zoo_people. */
 export function budgetLines(usage: Usage, now = Date.now()): string[] {
@@ -55,7 +66,7 @@ export function budgetLines(usage: Usage, now = Date.now()): string[] {
     if (u?.billing === "api_key") return `${a}: paid per use, no plan limit`;
     if (!list.length) return `${a}: not known`;
     const age = now - u!.updatedAt;
-    return `${a}: ${list.map((w) => `${w.label} ${w.usedPct}% used${w.resetsAt ? ` (resets in ${inWords(w.resetsAt * 1000 - now)})` : ""}`).join(", ")}${age > 10 * 60_000 ? `, read ${inWords(age)} ago` : ""}`;
+    return `${a}: ${list.map((w) => `${w.label} ${w.usedPct}% used${w.resetsAt ? ` (resets ${clock(w.resetsAt * 1000, now)}, in ${inWords(w.resetsAt * 1000 - now)})` : ""}`).join(", ")}${age > 10 * 60_000 ? `, read ${inWords(age)} ago` : ""}`;
   });
 }
 
@@ -74,7 +85,7 @@ export function useOrder(usage: Usage, now = Date.now()): string[] {
     const full = spent(usage[a], now);
     if (full.length) {
       const wait = full.every((w) => w.resetsAt) ? Math.max(...full.map((w) => w.resetsAt!)) * 1000 - now : 0;
-      return [{ score: -1, line: `${a}: nearly used up${wait ? `, free again in ${inWords(wait)}` : ""}` }];
+      return [{ score: -1, line: `${a}: nearly used up${wait ? `, free again ${clock(now + wait, now)}, in ${inWords(wait)}` : ""}` }];
     }
     const left = 100 - (week ?? short!).usedPct, time = week?.resetsAt ? week.resetsAt * 1000 - now : undefined;
     // Without a reset time, or right after a reset, a week is simply taken as it is.
