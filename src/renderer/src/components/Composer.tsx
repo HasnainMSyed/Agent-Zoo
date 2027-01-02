@@ -45,7 +45,7 @@ function ModelPicker({ models, model, effort, running, focus, onPick, onClose }:
           {models.length === 0 && <p className="muted small">The agent hasn't listed its models yet. Send a message first, or use the Terminal tab.</p>}
           {models.map((m) => (
             <button key={m.id} role="option" aria-selected={m.id === current?.id} className="picker-row" onClick={() => onPick(m.id, undefined)}>
-              <span>{m.label}</span>{m.description && <small>{m.description}</small>}
+              <span>{m.label}{m.isDefault && <em className="model-default">Default</em>}</span>{m.description && <small>{m.description}</small>}
             </button>
           ))}
         </div>
@@ -53,7 +53,7 @@ function ModelPicker({ models, model, effort, running, focus, onPick, onClose }:
       {efforts.length > 1 && (
         <div className="picker-efforts">
           {focus === "model" && <span className="muted small">Effort</span>}
-          <EffortSlider key={current?.id} efforts={efforts} effort={effort} model={current?.id === "default" ? model : current?.label ?? model}
+          <EffortSlider key={current?.id} efforts={efforts} effort={effort} model={current?.label ?? model}
             busy={running} autoFocus={focus === "effort"} onPick={(e) => onPick(undefined, e)} onClose={onClose} />
         </div>
       )}
@@ -148,7 +148,7 @@ export function Composer({ running, disabled, onSend, onQueue, onStop, mascot, s
     setValue(""); pics.clear();
   };
 
-  const inUse = modelInUse(models, model), modelLabel = inUse?.id === "default" ? model : inUse?.label ?? model;
+  const inUse = modelInUse(models, model), modelLabel = inUse?.label ?? model ?? models.find((m) => m.isDefault)?.label;
 
   const captureTextareaSelection = () => {
     const el = ref.current;

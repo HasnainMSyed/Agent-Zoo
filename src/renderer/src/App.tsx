@@ -11,6 +11,9 @@ import { allPacks, packFor, setChosenMascots, setUserPacks, type MascotPack } fr
 import { makeMascotPrompt } from "./mascots/make-prompt";
 import { Mascot, mascotLabel, TintFilters } from "./components/Mascot";
 import { Transcript } from "./components/Transcript";
+import { ModelHelpContext, type ModelHelp } from "./components/ModelRefused";
+import { modelRefusal } from "@shared/model-refused";
+import { parseEnvelopes } from "@shared/together";
 import { Composer } from "./components/Composer";
 import { HomeScreen } from "./components/HomeScreen";
 import { UsageDetails, onPlan } from "./components/Usage";
@@ -402,6 +405,17 @@ export function App() {
     } catch (err) { showError(id, err); }
   };
   const runCommand = (id: string, cmd: SessionCommand) => { window.agents.command(id, cmd).catch((err) => showError(id, err)); };
+  /** What the "model isn't available" card can do: switch, and send your unanswered message again. */
+  const modelHelp = (s: Session): ModelHelp => {
+    const at = s.items.findLastIndex((i) => i.type === "user"), asked = s.items[at], id = s.info.id;
+    const mine = asked?.type === "user" && !parseEnvelopes(asked.text).length ? asked : undefined;
+    return {
+      agent: AGENT_NAMES[s.info.agent], plan: usage[s.info.agent]?.plan, models: s.models, resends: Boolean(mine) && !s.running,
+      open: s.running ? undefined : s.items.slice(at + 1).findLast((i) => i.type === "error" && modelRefusal(i.message))?.id,
+      use: (model) => void window.agents.command(id, { kind: "setModel", model })
+        .then(() => (mine ? window.agents.command(id, { kind: "send", text: mine.text, images: mine.images }) : undefined)).catch((err) => showError(id, err)),
+    };
+  };
   const closeSession = (id: string) => {
     drafts.current.delete(id); draftPictures.current.delete(id);
     for (const t of [id, ...(shells[id]?.list.map((x) => x.id) ?? [])]) clearTerminalBuffer(t);
@@ -837,7 +851,7 @@ export function App() {
         )}
         {active?.view === "terminal" && reading === active.info.id && <WholeChat session={active} onClose={() => setReading(null)} />}
         {active?.view === "terminal" ? <TerminalView key={active.info.id} sessionId={active.info.id} /> : <>
-        {active ? <Transcript items={active.items} onDecide={decide} empty={empty} /> : <div className="home-scroll">{empty}</div>}
+        {active ? <ModelHelpContext.Provider value={modelHelp(active)}><Transcript items={active.items} onDecide={decide} empty={empty} /></ModelHelpContext.Provider> : <div className="home-scroll">{empty}</div>}
         {active && (
           <div className="composer-dock" ref={dockRef}>
           <div className="zoo-above"><Board /><QueueStrip /></div>

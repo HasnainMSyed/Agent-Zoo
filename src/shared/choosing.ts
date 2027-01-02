@@ -19,9 +19,9 @@ export function modelLine(agent: AgentId, models: ModelOption[], most = 5): stri
   const seen = new Set<string>(), out: string[] = [];
   for (const m of models) {
     const about = plain(m.description, 70).replace(/\.$/, "");
-    if (m.id === "default" || /\b(previous|legacy|older)\b/i.test(about) || (about && seen.has(about))) continue;
+    if ((m.id === "default" && !m.isDefault) || /\b(previous|legacy|older)\b/i.test(about) || (about && seen.has(about))) continue;
     seen.add(about);
-    out.push(`${plain(m.id, 60)}${about && about !== m.label ? ` (${about})` : ""}`);
+    out.push(`${plain(m.id, 60)}${about && about !== m.label ? ` (${m.isDefault ? "the default. " : ""}${about})` : m.isDefault ? " (the default)" : ""}`);
     if (out.length === most) break;
   }
   return out.length ? `${agent}: ${out.join(", ")}` : undefined;

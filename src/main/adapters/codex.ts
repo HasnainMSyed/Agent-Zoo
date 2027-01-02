@@ -73,7 +73,7 @@ export class CodexSession implements AgentSession {
     this.effort ??= def?.defaultReasoningEffort;
     const options: ModelOption[] = visible.map((m) => ({
       id: m.id, label: m.displayName ?? m.id, description: m.description,
-      efforts: (m.supportedReasoningEfforts ?? []).map((e: Json) => e.reasoningEffort),
+      efforts: (m.supportedReasoningEfforts ?? []).map((e: Json) => e.reasoningEffort), ...(m === def && { isDefault: true }),
     }));
     this.emit({ kind: "models", models: options, current: model, effort: this.effort });
     // The access level Codex starts with comes from its config (sandbox_mode).

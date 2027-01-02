@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { AgentId } from "@shared/events";
 import { AGENT_MODES, type ModelOption } from "@shared/commands";
 import { startMode } from "../settings";
-import { effortsFor } from "@shared/models";
+import { defaultLabel, effortsFor } from "@shared/models";
 import { agents, helperStart, usageWarning, type Request, type HelperState } from "@shared/helpers";
 import { AGENT_LABEL, errorText, usePeople, useZoo } from "./ui";
 import "./helpers.css";
@@ -34,7 +34,7 @@ export function AgentPick({ agent, model, effort, without, onChange }: {
         {agents.map(a => <option key={a} value={a} disabled={Boolean(without?.[a])}>{AGENT_LABEL[a]}{without?.[a] ? ` (${without[a]})` : ""}</option>)}
       </select>
       <select aria-label="Helper model" value={model} disabled={!models} onChange={e => onChange(agent, e.target.value, effortsFor(models ?? [], e.target.value || undefined).includes(effort) ? effort : "")}>
-        <option value="">{models ? "Default model" : "Loading models…"}</option>
+        <option value="">{models ? defaultLabel(models) : "Loading models…"}</option>
         {(!known || !models && model) && <option value={model}>{model}</option>}
         {models?.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
       </select>

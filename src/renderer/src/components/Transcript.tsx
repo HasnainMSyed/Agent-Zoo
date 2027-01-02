@@ -7,6 +7,8 @@ import { parseEnvelopes } from "@shared/together";
 import { EnvelopeCard } from "../together/EnvelopeCard";
 import { ApprovalCard } from "./ApprovalCard";
 import { Markdown } from "./Markdown";
+import { modelRefusal } from "@shared/model-refused";
+import { ModelRefused } from "./ModelRefused";
 import { Pictures } from "./Pictures";
 import { ToolCard } from "./ToolCard";
 
@@ -35,7 +37,7 @@ export function Items({ items, onDecide }: { items: Item[]; onDecide: (id: strin
       case "tool": return <ToolCard key={it.id} item={it} renderChildren={render} />;
       case "permission": return <ApprovalCard key={it.id} item={it} onDecide={(d) => onDecide(it.id, d)} />;
       case "turn": return <div key={it.id} className={`turn-end ${it.ok || it.error === STOPPED ? "" : "failed"}`}>{it.ok ? "Turn finished" : it.error === STOPPED ? STOPPED : `Turn failed${it.error ? `: ${it.error}` : ""}`}{it.durationMs ? ` · ${fmtSecs(it.durationMs)}` : ""}</div>;
-      case "error": return <div key={it.id} className="error-banner" role="alert">{it.message}</div>;
+      case "error": { const refusal = modelRefusal(it.message); if (refusal) return <ModelRefused key={it.id} id={it.id} refusal={refusal} message={it.message} />; return <div key={it.id} className="error-banner" role="alert">{it.message}</div>; }
       case "notice": return <div key={it.id} className="notice">{it.text}</div>;
     }
   });

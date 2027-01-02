@@ -1,6 +1,7 @@
 // Pure translation from Claude Code stream-json (docs/PROTOCOLS.md) to AgentEvents.
 // Kept free of process I/O so it can be tested by replaying fixtures.
 
+import { nameDefault } from "@shared/models";
 import type { AgentEvent, DiffHunk, PermissionOption, ToolKind, ToolResult } from "@shared/events";
 import { mergeCommands, modelInUse, type ModelOption, type SlashCommand } from "@shared/commands";
 import { imageUrl, readImage, withImages } from "@shared/images";
@@ -123,9 +124,9 @@ export class ClaudeMapper {
       name: c.name, description: c.description ?? "", hint: c.argumentHint || undefined,
       run: c.name === "model" ? "model" : c.name === "effort" ? "effort" : "send",
     }));
-    const models: ModelOption[] = (r.models ?? []).map((m: Json) => ({
+    const models: ModelOption[] = nameDefault((r.models ?? []).map((m: Json) => ({
       id: m.value, label: m.displayName ?? m.value, description: m.description, efforts: m.supportsEffort ? m.supportedEffortLevels : undefined, fullName: m.resolvedModel,
-    }));
+    })));
     const a = r.account ?? {};
     const account: AgentEvent[] = a.subscriptionType || a.apiProvider
       ? [{ kind: "limits", limits: { agent: "claude", plan: a.subscriptionType, endpoint: a.apiProvider && a.apiProvider !== "firstParty" ? a.apiProvider : undefined } }]

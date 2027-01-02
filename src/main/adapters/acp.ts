@@ -16,7 +16,8 @@ export interface AcpMapper {
   unsupported: (number | string)[];
   feed(msg: Json): AgentEvent[];
   flush(): AgentEvent[];
-  ready(sessionId: string, opened: Json): AgentEvent[];
+  /** `fresh`: a new conversation, so what it runs on is the default. */
+  ready(sessionId: string, opened: Json, fresh?: boolean): AgentEvent[];
   beginTurn(): void;
   endTurn(stopReason: string | undefined, usage?: Json): AgentEvent[];
   permissionResponse(permId: string, decision: PermissionOption["id"] | "cancel"): Json | undefined;
@@ -142,6 +143,7 @@ export class AcpSession implements AgentSession {
     }
     if (sessionId && fork) sessionId = String((await start("session/fork", { sessionId })).sessionId);
     let opened: Json;
+    const fresh = !sessionId;
     if (sessionId) {
       // session/load replays the saved conversation as updates; collect them into one history event
       // so Chat matches whatever happened in the Terminal view. Fall back to a plain resume.
@@ -160,7 +162,7 @@ export class AcpSession implements AgentSession {
       opened = await start("session/new", {});
       sessionId = String(opened.sessionId);
     }
-    this.mapper.ready(sessionId, opened).forEach(this.emit);
+    this.mapper.ready(sessionId, opened, fresh).forEach(this.emit);
     // A saved choice that no longer applies shouldn't keep the conversation from opening.
     if (this.agent.requireSettings) await configure?.(this.rpc, sessionId);
     else await configure?.(this.rpc, sessionId).catch((err: Error) => this.emit({ kind: "error", message: `${this.agent.name} didn't take the saved settings: ${err.message}` }));

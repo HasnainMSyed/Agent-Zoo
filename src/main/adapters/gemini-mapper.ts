@@ -75,7 +75,7 @@ export class GeminiMapper extends AcpMapperBase {
   constructor(cwd: string) { super("gemini", "Gemini", cwd); }
 
   /** Call with the id and result of session/new or session/load. */
-  ready(sessionId: string, opened: Json): AgentEvent[] {
+  ready(sessionId: string, opened: Json, fresh = false): AgentEvent[] {
     this.sessionId = sessionId;
     // Models come as "<model>-<thinking level>"; the picker shows them as one model with its levels.
     const slugs: string[] = (opened.models?.availableModels ?? []).map((m: Json) => String(m.modelId));
@@ -87,6 +87,7 @@ export class GeminiMapper extends AcpMapperBase {
     this.modes = (opened.modes?.availableModes ?? []).map((m: Json) => String(m.id));
     this.mode = opened.modes?.currentModeId ?? this.mode;
     this.readConfig(opened.configOptions);
+    if (fresh) this.options = this.options.map((o) => (o.id === this.model ? { ...o, isDefault: true } : o));
     const tier = opened._meta?.antigravity?.tier?.name;
     return [
       ...this.start(this.model ?? opened.models?.currentModelId ?? "gemini"),
@@ -110,6 +111,13 @@ export class GeminiMapper extends AcpMapperBase {
     if (what === "mode") return value !== this.mode && this.modes.includes(value);
     if (what === "model") return value !== this.model && this.options.some((o) => o.id === value);
     return value !== this.effort && Boolean(this.options.find((o) => o.id === this.model)?.efforts?.includes(value));
+  }
+
+  /** What to say when a chosen model isn't in the list: it would be odd to answer with another one without a word. */
+  missing(value: string): string | undefined {
+    if (!this.options.length || this.options.some((o) => o.id === value)) return undefined;
+    const now = this.options.find((o) => o.id === this.model)?.label ?? this.model;
+    return `Gemini doesn't offer ${value} on your account${now ? `. This chat uses ${now} instead` : ""}.`;
   }
 
   /** Call after a choice was accepted, with the agent's answer. */

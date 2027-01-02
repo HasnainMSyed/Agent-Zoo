@@ -58,9 +58,11 @@ export class GeminiSession extends AcpSession {
   }
 }
 
-/** Applies a model, then a thinking level (each model has its own levels). A saved choice that's no longer offered is skipped. */
+/** Applies a model, then a thinking level (each model has its own levels). A model that's no longer offered is skipped, and the chat says so. */
 async function choose(rpc: RpcProcess, sessionId: string, mapper: GeminiMapper, emit: (e: AgentEvent) => void, model?: string, effort?: string) {
   for (const [configId, value] of [["model", model], ["thought_level", effort]] as const) {
+    const missing = value && configId === "model" ? mapper.missing(value) : undefined;
+    if (missing) emit({ kind: "notice", text: missing });
     if (!value || !mapper.offers(configId, value)) continue;
     const res = await rpc.call("session/set_config_option", { sessionId, configId, value }, STARTUP_MS);
     mapper.chose(configId, value, res).forEach(emit);

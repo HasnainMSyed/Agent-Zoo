@@ -1070,6 +1070,14 @@ body.resizing .shell-pane, body.resizing .main-col { pointer-events: none; }
 .pe-hint { font-size: 11.5px; color: var(--muted); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pe-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
 
+/* A model the provider won't run */
+.model-refused { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); border-radius: var(--r-md); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); }
+.model-refused p { margin: 0; color: var(--muted); }
+.model-refused-do { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 2px; }
+.model-refused-do .text-input { min-width: 0; }
+.model-refused details { color: var(--muted); font-size: .85em; } .model-refused summary { cursor: pointer; width: fit-content; } .model-refused details span { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+.model-default { margin-left: 8px; padding: 1px 7px; border-radius: 99px; background: var(--surface-2); color: var(--muted); font-size: 11px; font-style: normal; font-weight: 500; }
+
 /* ---------- Text size (Settings) ---------- */
 /* Only words you read and write: the chat, the prompt, files and output. Everything else keeps its size. */
 .bubble, .md, .composer textarea { font-size: calc(14px * var(--text-scale, 1)); }

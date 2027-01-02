@@ -2,6 +2,7 @@
 
 import { STOPPED, type AgentEvent, type DiffHunk, type PermissionOption, type SessionInfo, type ToolKind, type ToolResult } from "@shared/events";
 import type { ModelOption, SlashCommand } from "@shared/commands";
+import { modelRefusal } from "@shared/model-refused";
 import { parseEnvelope } from "@shared/together";
 
 export type MascotState = "idle" | "thinking" | "working" | "waiting" | "done" | "error";
@@ -142,6 +143,12 @@ export function apply(s: Session, e: AgentEvent): Session {
     case "usage": return { ...s, usage: e };
     case "turn.done":
       if (!e.ok) settleOpen(items);
+      // Claude only says at the end that it won't run the model; Codex says it twice. One card either way.
+      if (!e.ok && modelRefusal(e.error)) {
+        const last = items.at(-1);
+        if (!(last?.type === "error" && modelRefusal(last.message))) items.push({ type: "error", id: `err-${++turnSeq}`, message: e.error! });
+        e = { ...e, error: undefined };
+      }
       items.push({ type: "turn", id: `turn-${++turnSeq}`, ok: e.ok, durationMs: e.durationMs, error: e.error });
       return { ...s, items, running: false, status: e.ok ? "done" : e.error === STOPPED ? "idle" : "error" };
     case "error":

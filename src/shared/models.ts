@@ -12,6 +12,8 @@ const claudeName = (agent: AgentId, model: string) => agent === "claude" && /^cl
 export function effortsFor(models: ModelOption[], model?: string): string[] {
   const own = model && models.find((m) => m.id === model);
   if (own) return inOrder(own.efforts ?? []);
+  const usual = !model && models.find((m) => m.isDefault);
+  if (usual) return inOrder(usual.efforts ?? []);
   const lists = models.map((m) => m.efforts ?? []).filter((l) => l.length);
   return inOrder((lists[0] ?? []).filter((e) => lists.every((l) => l.includes(e))));
 }
@@ -25,7 +27,7 @@ export function matchModel(agent: AgentId, models: ModelOption[], model?: string
   let id = model;
   if (model) {
     const plain = (s: string) => s.toLowerCase().replace(/[\s_]+/g, "-");
-    const find = (name: string) => models.find((m) => plain(m.id) === plain(name)) ?? models.find((m) => plain(m.label) === plain(name));
+    const find = (name: string) => models.find((m) => plain(m.id) === plain(name)) ?? models.find((m) => plain(m.label) === plain(name)) ?? (name === "default" ? models.find((m) => m.isDefault) : undefined);
     let hit = find(model);
     const level = /^(.+)-([a-z]+)$/i.exec(model);
     if (!hit && level) {
@@ -41,6 +43,24 @@ export function matchModel(agent: AgentId, models: ModelOption[], model?: string
   }
   return { model: id, effort: effort?.toLowerCase() };
 }
+
+/**
+ * Claude lists a nameless "Default" next to the model it stands for. That model gets the mark instead,
+ * so a default always has a name.
+ */
+export function nameDefault(models: ModelOption[]): ModelOption[] {
+  const nameless = models.find((m) => m.id === "default");
+  if (!nameless) return models;
+  const real = models.find((m) => m !== nameless && m.fullName !== undefined && m.fullName === nameless.fullName);
+  if (real) return models.filter((m) => m !== nameless).map((m) => (m === real ? { ...m, isDefault: true } : m));
+  // "Opus 5.5 · Best for everyday, complex tasks"
+  const [name, ...about] = (nameless.description ?? "").split(" · ");
+  const label = about.length ? name! : nameless.fullName ?? nameless.label;
+  return models.map((m) => (m === nameless ? { ...m, label, description: about.join(" · ") || m.description, isDefault: true } : m));
+}
+
+/** The default's name for a menu: "Default: Opus 5.5". */
+export const defaultLabel = (models: ModelOption[]) => { const d = models.find((m) => m.isDefault); return d ? `Default: ${d.label}` : "Default model"; };
 
 /** Joins "name-low", "name-high"... into one model with its levels (how Antigravity's command line lists them). */
 export function groupLevels(list: { id: string; label: string }[]): ModelOption[] {
